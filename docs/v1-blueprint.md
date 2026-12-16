@@ -237,7 +237,7 @@ campus_run_match/
 ### 4.7 BLE / 局域网取舍
 
 - v1.0 不做，只在 `room/data/` 留抽象接口，v1.1 能直接插。
-- v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现，「到场确认」留后续。
+- v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现。M17 的「到场确认」采用本地定位校验（集合点 150 米内）并只在本机记录，不依赖 BLE，也不做服务端核验。
 - v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
 
@@ -281,8 +281,9 @@ campus_run_match/
 | M14 | 校区数据远程更新（GitHub raw + ETag 缓存） | M2 | 是（可注入假数据源） | 启动优先用内置 / 较新缓存，后台带 ETag 条件请求；304 不重复处理，200 校验 schema 后写缓存并刷新校区列表；失败 / 超时 / 非法数据静默回退本地；设置页显示版本并可手动检查；`dart analyze` / 测试全过 |
 | M15 | 房间二维码图片分享（PNG + 系统分享） | M13 | 是（可注入假导出器 / 渲染器） | 二维码页可把房间二维码渲染为 1024×1024 白底黑码 PNG，写本机 `exports/room_<code>.png` 后调系统分享；失败有提示可重试；PNG 不含设备 ID、不上传；`dart analyze` / 测试全过 |
 | M16 | 蓝牙 BLE 前台发现 | M12 | 是（可注入假传输；真机互通待验证） | 房间详情页「共享给附近设备」同时开启局域网 UDP 与蓝牙前台广播（任意一路成功即可）；附近房间页同时搜索 Wi-Fi 与蓝牙，按当前校区 / 未过期过滤、合并去重并标注来源；只读 GATT 特征携带房间 offer（≤480 字节，超长备注自动截断），不含设备 ID；失败提示不崩溃；`dart analyze` / 测试全过 |
+| M17 | 集合点到场确认（本地定位校验 + 本机记录） | M11 | 是（可注入假定位 / 假到场记录） | 本地房间详情页在集合点有坐标时显示「到场确认」；单次定位在集合点 150 米内记为已到场并存本机，超出范围提示距离；权限 / 定位异常有提示；退出房间或清除本地数据一并删除到场记录；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）与蓝牙 BLE 前台发现（M16）已完成；轻云房间仍未做（需先确定后端方案）。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）与集合点到场确认（M17）已完成；轻云房间仍未做（需先确定后端方案）。
 
 ---
 
@@ -445,7 +446,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -481,3 +482,6 @@ dev_dependencies:
 
 - M16 验收：本地房间详情页点「共享给附近设备」同时启动局域网 UDP 与蓝牙 BLE 前台广播（任意一路成功即显示共享中，两路都失败才提示「共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。」；再点或退出页面同时停止两路）；校区主页「附近房间」同时搜索同一 Wi-Fi 与附近蓝牙房间，只保留当前校区且未过期的房间，合并去重按出发时间排序并标注「Wi-Fi / 蓝牙」来源；点进详情为只读远程详情，底部提示「来自附近设备（局域网 / 蓝牙）…」；蓝牙广播只暴露自定义 Service UUID（`6d2f6a1e-7b3c-4c8e-9f42-0a1b2c3d4e5f`），完整房间 offer 放在只读 GATT 特征（`6d2f6a1f-7b3c-4c8e-9f42-0a1b2c3d4e5f`）中，单次读取上限 480 字节，超长备注自动截断；offer 不含设备 ID；新增 `bluetooth_low_energy` 依赖、Android 蓝牙权限与 iOS `NSBluetoothAlwaysUsageDescription`；新增 `test/ble_room_test.dart` 9 条，`dart analyze` 0 issue、153 条测试全过。
 - M16 备注：协议 `lib/features/room/domain/ble_room_protocol.dart`（复用 `lan_room_protocol.dart` 的 offer 校验，`encodeBleRoomOffer` / `decodeBleRoomOffer`，`bleMaxOfferBytes = 480`）；传输抽象 `lib/features/room/data/ble_room_transport.dart`（`BleRoomTransport` 可注入内存假传输，`PlatformBleRoomTransport` 封装 `bluetooth_low_energy`：Android 申请权限后广播 / 扫描，扫描端连接后读特征再断开，单设备失败不影响其它设备）；广播端 `ble_room_announcer.dart`（`BluetoothBleRoomAnnouncer`，失败清理）；发现端 `ble_room_finder.dart`（`BleNearbyRoomFinder`，按校区 / 过期过滤去重排序，来源 `NearbyRoomSource.ble`）与 `composite_nearby_room_finder.dart`（局域网 + 蓝牙合并，任一路成功即可）；`LanRoom` 新增默认 `source = NearbyRoomSource.lan`。权限：Android `BLUETOOTH_SCAN`（`neverForLocation`）/ `ADVERTISE` / `CONNECT` + 旧版 `BLUETOOTH` / `BLUETOOTH_ADMIN`（maxSdk 30）+ `android.hardware.bluetooth_le`（`required=false`），`minSdk` 沿用 Flutter 默认 24；iOS 添加 `NSBluetoothAlwaysUsageDescription`。仍只做前台、手动开启，不后台扫描；蓝牙不参与定位。**待办：两台真机（Android / iOS）互通验证**；剩余 v1.1：轻云房间（需先定后端方案）。
+
+- M17 验收：本地房间详情页在集合点有坐标时显示「到场确认」：点按后单次定位（`LocationFix.normalized()` 自动把 GCJ-02 转 WGS-84），在集合点 150 米内则记录「已到场 · 时间」并写本机，按钮变为「重新确认到场」；超出范围提示「距离集合点约 X 米，进入 150 米内再确认。」；权限被拒 / 定位服务关闭 / 超时 / 其它失败分别提示，不崩溃；重新打开房间仍显示已到场时间；远程只读房间与无集合点坐标时不显示到场确认；退出房间或设置「清除本地数据」一并删掉到场记录；新增 `test/room_arrival_test.dart` 5 条，`dart analyze` 0 issue、158 条测试全过。
+- M17 备注：纯函数 `lib/features/room/domain/arrival_check.dart`（`arrivalRadiusM = 150`、`evaluateArrival` 复用 `haversineMeters`、`formatArrivalDistance`）；本机记录 `lib/features/room/data/room_arrival_store.dart`（`RoomArrivalStore` 接口 + `SharedPreferencesRoomArrivalStore`，键前缀 `room_arrival_v1_`，可注入测试）；`RoomDetailPage` 新增可选 `spotCoordinate` / `locationService` / `arrivalStore`，沿用现有定位权限不新增权限；`CampusHomePage`（创建房间）与 `JoinRoomPage`（输入房间码）从校区数据取集合点坐标传入；`LocalRoomRepository.clear()` 同步清理 `room_arrival_v1_` 键；`RoomDetailPage` 退出房间时也清理该房间的到场键。到场确认只是本机弱校验，不上传、不同步给其他成员，也不做服务端核验；剩余 v1.1：轻云房间（需先定后端方案）。

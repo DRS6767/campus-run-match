@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 
+import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -70,12 +71,21 @@ class CampusHomePage extends StatelessWidget {
       repository: repository,
     );
     if (room == null || !context.mounted) return;
+    Coordinate? spotCoordinate;
+    for (final spot in campus.spots) {
+      if (spot.id == room.spotId) {
+        spotCoordinate = spot.coordinate;
+        break;
+      }
+    }
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => RoomDetailPage(
           room: room,
           campusName: campus.displayName,
           repository: repository,
+          spotCoordinate: spotCoordinate,
+          locationService: locationService,
         ),
       ),
     );
@@ -85,8 +95,11 @@ class CampusHomePage extends StatelessWidget {
     final repository = _roomRepository();
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) =>
-            JoinRoomPage(repository: repository, campuses: controller.campuses),
+        builder: (_) => JoinRoomPage(
+          repository: repository,
+          campuses: controller.campuses,
+          locationService: locationService,
+        ),
       ),
     );
   }

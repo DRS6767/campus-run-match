@@ -1,9 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
+import '../../location/data/location_service.dart';
 import '../data/room_repository.dart';
 import '../domain/run_room.dart';
 import 'room_detail_page.dart';
@@ -15,11 +17,13 @@ class JoinRoomPage extends StatefulWidget {
     required this.repository,
     required this.campuses,
     this.clock,
+    this.locationService,
   });
 
   final RoomRepository repository;
   final List<Campus> campuses;
   final DateTime Function()? clock;
+  final LocationService? locationService;
 
   @override
   State<JoinRoomPage> createState() => _JoinRoomPageState();
@@ -41,6 +45,17 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
       if (campus.id == campusId) return campus.displayName;
     }
     return campusId;
+  }
+
+  Coordinate? _spotCoordinateFor(RunRoom room) {
+    for (final campus in widget.campuses) {
+      if (campus.id != room.campusId) continue;
+      for (final spot in campus.spots) {
+        if (spot.id == room.spotId) return spot.coordinate;
+      }
+      return null;
+    }
+    return null;
   }
 
   Future<void> _submit() async {
@@ -94,6 +109,8 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
           campusName: _campusNameFor(room.campusId),
           repository: widget.repository,
           clock: widget.clock,
+          spotCoordinate: _spotCoordinateFor(room),
+          locationService: widget.locationService,
         ),
       ),
     );

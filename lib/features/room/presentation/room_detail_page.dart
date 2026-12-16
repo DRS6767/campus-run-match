@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 
+import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../../location/data/location_service.dart';
 import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
+import '../data/room_arrival_store.dart';
 import '../data/room_repository.dart';
+import '../domain/arrival_check.dart';
 import '../domain/run_room.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
@@ -37,6 +41,9 @@ class RoomDetailPage extends StatefulWidget {
     this.remote = false,
     this.announcerFactory,
     this.bleAnnouncerFactory,
+    this.spotCoordinate,
+    this.locationService,
+    this.arrivalStore,
   }) : assert(remote || repository != null, '本地房间需要 repository');
 
   final RunRoom room;
@@ -53,6 +60,15 @@ class RoomDetailPage extends StatefulWidget {
   /// 测试注入假蓝牙共享器；正常为 null（BLE 前台广播 + 只读 GATT 特征）。
   final BleAnnouncerFactory? bleAnnouncerFactory;
 
+  /// 集合点 WGS-84 坐标；为 null（如远程房间或测试未提供）时不显示到场确认。
+  final Coordinate? spotCoordinate;
+
+  /// 测试注入假定位；正常为 null（geolocator 单次定位）。
+  final LocationService? locationService;
+
+  /// 测试注入假到场记录仓库；正常为 null（SharedPreferences）。
+  final RoomArrivalStore? arrivalStore;
+
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
@@ -64,6 +80,85 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _shareFailed = false;
   LanRoomAnnouncer? _lanAnnouncer;
   BleRoomAnnouncer? _bleAnnouncer;
+  RoomArrivalStore? _arrivalStore;
+  DateTime? _arrivalAt;
+  bool _arrivalBusy = false;
+  String? _arrivalMessage;
+
+  bool get _showArrival =>
+      !widget.remote && widget.spotCoordinate != null && _arrivalStore != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.remote && widget.spotCoordinate != null) {
+      _arrivalStore =
+          widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
+      unawaited(_loadArrival());
+    }
+  }
+
+  Future<void> _loadArrival() async {
+    try {
+      final at = await _arrivalStore?.read(widget.room.code);
+      if (!mounted || at == null) return;
+      setState(() => _arrivalAt = at);
+    } catch (_) {
+      // 读取失败按未到场处理，不影响其它功能。
+    }
+  }
+
+  Future<void> _confirmArrival() async {
+    if (_arrivalBusy || !_showArrival) return;
+    final spot = widget.spotCoordinate;
+    final store = _arrivalStore;
+    if (spot == null || store == null) return;
+    setState(() {
+      _arrivalBusy = true;
+      _arrivalMessage = null;
+    });
+    final service = widget.locationService ?? const GeolocatorLocationService();
+    try {
+      final fix = (await service.getCurrentFix()).normalized();
+      final check = evaluateArrival(userWgs84: fix.coordinate, spotWgs84: spot);
+      if (!mounted) return;
+      if (!check.arrived) {
+        setState(() {
+          _arrivalBusy = false;
+          _arrivalMessage =
+              '距离集合点约 ${formatArrivalDistance(check.distanceM)}，'
+              '进入 ${arrivalRadiusM.round()} 米内再确认。';
+        });
+        return;
+      }
+      final at = (widget.clock ?? DateTime.now)();
+      await store.write(widget.room.code, at);
+      if (!mounted) return;
+      setState(() {
+        _arrivalAt = at;
+        _arrivalBusy = false;
+        _arrivalMessage = null;
+      });
+    } on LocationException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.kind) {
+        LocationFailureKind.permissionDenied => '未开启定位权限，无法到场确认。',
+        LocationFailureKind.serviceDisabled => '定位服务已关闭，无法到场确认。',
+        LocationFailureKind.timeout => '定位超时，请重试。',
+        LocationFailureKind.unknown => '定位失败，请重试。',
+      };
+      setState(() {
+        _arrivalBusy = false;
+        _arrivalMessage = message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _arrivalBusy = false;
+        _arrivalMessage = '到场确认失败，请重试。';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -187,6 +282,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     setState(() => _leaving = true);
     try {
       await widget.repository!.leave(widget.room.id);
+      try {
+        await _arrivalStore?.clear(widget.room.code);
+      } catch (_) {
+        // 房间已删除，到场记录清理失败不阻塞退出。
+      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (_) {
@@ -273,6 +373,48 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(label: '备注', value: room.note ?? '无'),
                   const SizedBox(height: AppSpacing.s3),
+                  if (_showArrival) ...[
+                    Text(
+                      '到场确认',
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
+                    if (_arrivalAt != null) ...[
+                      Text(
+                        '已到场 · ${formatRoomDateTime(_arrivalAt!)}',
+                        key: const ValueKey('arrival-status'),
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(color: c.textPrimary),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                    ],
+                    if (_arrivalMessage != null) ...[
+                      Text(
+                        _arrivalMessage!,
+                        key: const ValueKey('arrival-message'),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(color: c.textPrimary),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                    ],
+                    SecondaryButton(
+                      key: const ValueKey('arrival-confirm-button'),
+                      label: _arrivalBusy
+                          ? '定位中…'
+                          : _arrivalAt != null
+                          ? '重新确认到场'
+                          : '到场确认',
+                      onPressed: _arrivalBusy ? null : _confirmArrival,
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      '只在本机记录：需在集合点 ${arrivalRadiusM.round()} 米内定位成功。',
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.s3),
+                  ],
                   if (!widget.remote) ...[
                     Text(
                       '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
