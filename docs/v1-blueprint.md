@@ -232,7 +232,7 @@ campus_run_match/
 - v1.0：内置 `assets/data/campuses.json`；PR 修改 → 人工 review + CI `dart run tool/validate_campus_data.dart`（校验 schema、id 唯一、经纬度范围、status 枚举、source 必填、spot 属于 campus）。
 - status 流转：`pending` →（有人复核）→ `verified`；错了就 `rejected` 并留记录。
 - OSM / Overpass 只生成 `pending` 候选，`source.type = "osm"`，注明 © OpenStreetMap contributors（ODbL）。
-- v1.1：启动时可从 GitHub raw 拉最新 JSON（ETag 缓存；失败静默用内置版）。
+- v1.1：启动时从 GitHub raw 拉最新 JSON（ETag 缓存；M14 已做：内置 / 缓存优先秒开，后台静默条件请求，失败静默用本地数据；设置页可查看版本并手动检查）。
 
 ### 4.7 BLE / 局域网取舍
 
@@ -278,8 +278,9 @@ campus_run_match/
 | M11 | 跑步记录详情 + 导出 GPX | M6 | 是 | 列表点击记录进详情（日期 / 三项数据 / 轨迹地图 / 轨迹点数）；导出 GPX 1.1 文件并可调系统分享；无轨迹点不可导出；`dart analyze` / 测试全过 |
 | M12 | 局域网房间发现（UDP 广播，前台手动共享） | M7 | 是（可注入假传输） | 房间详情可手动开启 / 停止共享并前台回应 probe；校区主页「附近房间」可发现同 Wi-Fi 房间并按出发时间排序；远程详情只读可关闭；协议拒绝非法 / 超长 / 无版本数据包；`dart analyze` / 测试全过 |
 | M13 | 房间二维码 + 扫码加入 | M7 | 是（可注入假扫码） | 本地房间详情可显示房间二维码（不带设备 ID，深色模式仍高对比可扫）；校区主页「扫码加入」识别有效二维码进入只读远程详情；非法 / 过期二维码有提示且不跳转；相机权限与用途说明已声明；`dart analyze` / 测试全过 |
+| M14 | 校区数据远程更新（GitHub raw + ETag 缓存） | M2 | 是（可注入假数据源） | 启动优先用内置 / 较新缓存，后台带 ETag 条件请求；304 不重复处理，200 校验 schema 后写缓存并刷新校区列表；失败 / 超时 / 非法数据静默回退本地；设置页显示版本并可手动检查；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）与房间二维码（M13）已完成；BLE 前台发现、轻云房间仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）与校区数据远程更新（M14）已完成；BLE 前台发现、轻云房间仍未做。
 
 ---
 
@@ -439,7 +440,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -466,3 +467,6 @@ dev_dependencies:
 
 - M13 验收：本地房间详情页底部点「显示房间二维码」进入二维码页，显示白底黑码二维码（载荷为 `campusrun:room:1:` + 局域网 offer JSON，不含设备 ID）、房间码与出发信息；校区主页「扫码加入」用相机识别有效二维码后进入只读远程详情（房间码 / 校区 / 集合点 / 出发时间 / 距离 · 配速 / 人数 / 备注 + 底部「关闭」，无退出房间 / 共享 / 二维码按钮）；扫到非房间二维码提示「不是有效的房间二维码」、过期房间提示「房间已过期」，均停留扫码页不跳转；新增 `test/room_qr_test.dart` 6 条，`dart analyze` 0 issue、135 条测试全过。
 - M13 备注：二维码载荷编码 / 解码在 `lib/features/room/domain/room_qr.dart`（复用 `lan_room_protocol.dart` 的 offer 格式与校验，过期在扫码页判定）；页面 `room_qr_page.dart`（`qr_flutter`，用 `AppColors.qrBackground / qrForeground` 固定白底黑码，避免深色主题反色不可扫）、`scan_room_qr_page.dart`（`mobile_scanner`，可注入 `scannerBuilder` 测试，仅本地识别、不保存照片、不依赖网络）；`AppColors` 新增 `qrBackground` / `qrForeground` token。Android 新增 `CAMERA` 权限与 `android.hardware.camera`（`required=false`），iOS 新增 `NSCameraUsageDescription`。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。
+
+- M14 验收：启动先显示内置或较新的本地缓存校区数据，后台静默 GET GitHub raw `assets/data/campuses.json`（User-Agent + `If-None-Match`，5 s 总超时，512 KB 上限）：收到 304 保持当前数据；200 经 `CampusDataset.decode` 校验通过后写缓存并刷新当前校区列表；断网 / 超时 / 非 200 / 非法 JSON 均静默回退本地数据，不崩溃；设置页「校区数据」显示 `内置 · 日期` / `已更新 · 日期`，点按可手动检查并提示「校区数据已更新 / 已是最新版本 / 更新失败」。新增 `test/campus_remote_data_test.dart` 5 条（含本地 `HttpServer` 验证 304 / ETag / 500），`dart analyze` 0 issue、140 条测试全过。
+- M14 备注：请求 `lib/features/campus/data/campus_remote_fetcher.dart`（纯 `dart:io`，不新增依赖）、缓存 `campus_data_cache.dart`（SharedPreferences `campus_data_body_v1` / `campus_data_etag_v1`，读取时重新校验）、编排 `campus_data_updater.dart`；`CampusSelectionController` 增加可空 `updater`（不注入就不联网，测试不受影响），生产在 `HomeShell` 默认注入；`AppConfig.campusDataUrl` 可用 `--dart-define=CAMPUS_DATA_URL=...` 覆盖。只拉公开校区 JSON，不上传设备 / 用户信息。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。

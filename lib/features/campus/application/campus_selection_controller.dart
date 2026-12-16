@@ -1,9 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../data/campus_data_updater.dart';
 import '../data/campus_repository.dart';
 import '../data/campus_selection_store.dart';
 import '../domain/campus.dart';
 import '../domain/campus_selection.dart';
+
+/// 当前校区数据来自哪里。
+enum CampusDataOrigin { bundled, cache, remote }
+
+/// 一次「检查校区数据更新」的结果（给设置页提示用）。
+enum CampusRefreshOutcome { updated, upToDate, failed, unavailable }
 
 /// 校区选择状态：校区数据 + 本机已确认校区。
 ///
@@ -12,21 +21,34 @@ class CampusSelectionController extends ChangeNotifier {
   CampusSelectionController({
     this.store = const CampusSelectionStore(),
     this.repository = const CampusRepository(),
+    this.updater,
   });
 
   final CampusSelectionStore store;
   final CampusRepository repository;
 
+  /// 远程更新器；null 时不联网（测试 / 未注入）。
+  final CampusDataUpdater? updater;
+
   CampusSelection? _selection;
   List<Campus> _campuses = const <Campus>[];
+  CampusDataOrigin _dataOrigin = CampusDataOrigin.bundled;
+  String _dataUpdatedAt = '';
+  String? _currentEtag;
   bool _loaded = false;
+  bool _isRefreshing = false;
+  bool _disposed = false;
   Future<void>? _loading;
+  Future<CampusRefreshOutcome>? _refreshFuture;
 
   CampusSelection? get selection => _selection;
   List<Campus> get campuses => _campuses;
   bool get isLoaded => _loaded;
+  CampusDataOrigin get dataOrigin => _dataOrigin;
+  String get dataUpdatedAt => _dataUpdatedAt;
+  bool get isRefreshing => _isRefreshing;
 
-  /// 已确认且能在内置数据里找到的校区；数据里找不到时当未确认处理。
+  /// 已确认且能在当前校区数据里找到的校区；数据里找不到时当未确认处理。
   Campus? get selectedCampus {
     final id = _selection?.campusId;
     if (id == null) return null;
@@ -47,17 +69,82 @@ class CampusSelectionController extends ChangeNotifier {
       selection = null;
     }
 
-    var campuses = const <Campus>[];
+    CampusDataset? bundled;
     try {
-      campuses = (await repository.loadBundled()).campuses;
+      bundled = await repository.loadBundled();
     } catch (_) {
-      campuses = const <Campus>[];
+      bundled = null;
     }
 
+    final cached = await updater?.readCache();
+    final useCached =
+        cached != null &&
+        (bundled == null ||
+            cached.dataset.updatedAt.compareTo(bundled.updatedAt) >= 0);
+
     _selection = selection;
-    _campuses = campuses;
+    if (useCached) {
+      _campuses = cached.dataset.campuses;
+      _dataUpdatedAt = cached.dataset.updatedAt;
+      _dataOrigin = CampusDataOrigin.cache;
+    } else {
+      _campuses = bundled?.campuses ?? const <Campus>[];
+      _dataUpdatedAt = bundled?.updatedAt ?? '';
+      _dataOrigin = CampusDataOrigin.bundled;
+    }
+    _currentEtag = cached?.etag;
     _loaded = true;
-    notifyListeners();
+    _notify();
+
+    // 启动时后台静默检查更新；失败不影响当前数据。
+    if (updater != null) unawaited(refreshCampusData());
+  }
+
+  /// 手动 / 启动时检查远程校区数据更新（并发调用共用同一次请求）。
+  Future<CampusRefreshOutcome> refreshCampusData() async {
+    if (updater == null) return CampusRefreshOutcome.unavailable;
+    final running = _refreshFuture;
+    if (running != null) return running;
+    final future = _refreshCampusData();
+    _refreshFuture = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_refreshFuture, future)) _refreshFuture = null;
+    }
+  }
+
+  Future<CampusRefreshOutcome> _refreshCampusData() async {
+    if (!_loaded) await ensureLoaded();
+    return _refreshRemote();
+  }
+
+  Future<CampusRefreshOutcome> _refreshRemote() async {
+    final updater = this.updater;
+    if (updater == null) return CampusRefreshOutcome.unavailable;
+    _isRefreshing = true;
+    _notify();
+    try {
+      final result = await updater.refresh(knownEtag: _currentEtag);
+      switch (result) {
+        case CampusRemoteNotModified():
+          return CampusRefreshOutcome.upToDate;
+        case CampusRemoteUpdated(:final dataset, :final etag):
+          _campuses = dataset.campuses;
+          _dataUpdatedAt = dataset.updatedAt;
+          _dataOrigin = CampusDataOrigin.remote;
+          _currentEtag = etag;
+          _notify();
+          return CampusRefreshOutcome.updated;
+        case CampusRemoteFailed():
+          return CampusRefreshOutcome.failed;
+      }
+    } catch (_) {
+      return CampusRefreshOutcome.failed;
+    } finally {
+      _isRefreshing = false;
+      _notify();
+    }
   }
 
   /// 用户点按确认（或改选）后才调用：写内存 + 写本地。
@@ -68,17 +155,27 @@ class CampusSelectionController extends ChangeNotifier {
       manual: true,
     );
     _selection = selection;
-    notifyListeners();
+    _notify();
     await store.save(selection);
   }
 
   /// 重置校区（只清已确认校区，不删其它本地数据）。
   Future<void> reset() async {
     _selection = null;
-    notifyListeners();
+    _notify();
     await store.clear();
   }
 
   /// 设置页「清除本地数据」：清已确认校区；跑步记录由 RunListController.clearAll 一起清。
   Future<void> clearLocalData() => reset();
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }

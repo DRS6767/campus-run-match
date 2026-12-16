@@ -35,8 +35,9 @@
 - **M11 完成（v1.1 第三项）**：跑步记录详情 + 导出 GPX。记录列表点击一条记录进入详情页，显示日期、距离 / 时长 / 配速、轨迹地图与轨迹点数；点「导出 GPX」生成 GPX 1.1 文件（`<app documents>/exports/run_<id>.gpx`，WGS-84 坐标 + UTC 时间，不补造轨迹点），再调系统分享面板发送或保存。没有轨迹点的记录显示占位且不能导出；导出失败有提示不崩溃。
 - **M12 完成（v1.1 第四项）**：局域网房间发现（UDP 广播，前台手动开启）。房间详情页新增「共享给附近设备」开关，开启后仅在当前页面前台回应局域网发现请求，退出页面自动停止；校区主页新增「附近房间」入口，自动搜索同一 Wi-Fi / 热点内正在共享的房间并按出发时间排序，点进可查看房间码、校区、集合点、出发时间、距离 · 配速、人数、备注，只读展示不落盘（底部为「关闭」）。协议只收发房间信息，不带设备 ID、不上传互联网；校园网 AP 隔离 / 访客网络可能发现不到，页面有提示。
 - **M13 完成（v1.1 第五项）**：房间二维码 + 扫码加入。本地房间详情页底部可「显示房间二维码」（白底黑码，深色模式也不反色），二维码载荷复用局域网 offer 协议并加 `campusrun:room:1:` 前缀，不包含设备 ID；校区主页新增「扫码加入」，用相机识别二维码后直接进入只读远程房间详情（不落盘、不依赖网络，也可在 AP 隔离 / UDP 不通时作为后备）。非法二维码提示「不是有效的房间二维码」，过期房间提示「房间已过期」且不跳转；相机仅本地识别，不拍照、不保存、不上传；Android / iOS 已声明相机权限与用途说明。
+- **M14 完成（v1.1 第六项）**：校区数据远程更新（GitHub raw + ETag 缓存）。启动先用内置或较新的本地缓存数据，再后台静默请求 `assets/data/campuses.json`（带 User-Agent 与 `If-None-Match` 条件请求、5 s 超时）：304 表示没变；200 重新校验 schema 后写入本机缓存（`campus_data_body_v1` / `campus_data_etag_v1`）并刷新当前校区列表。网络失败、超时、非 200、非法 JSON 都静默回退本地数据，不弹窗不崩溃。设置页新增「校区数据」行显示当前版本（内置 / 已更新 · 日期），点按可手动检查更新并提示结果。只拉公开校区 JSON，不上传任何设备或用户信息；默认源可用 `--dart-define=CAMPUS_DATA_URL=...` 覆盖。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 的数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）已完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；BLE 前台发现、轻云房间需另立里程碑（轻云需先确定后端方案）。
+- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 的数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）已完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；BLE 前台发现、轻云房间需另立里程碑（轻云需先确定后端方案）。
 
 ## 运行与构建
 
@@ -47,6 +48,7 @@ flutter run
 
 - 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
 - 默认 OSM 瓦片源为 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（官方 `tile.openstreetmap.org` 在当前网络实测超时）；要换成其它合规 OSM 瓦片源：`flutter run --dart-define=OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png`。
+- 远程校区数据默认从 `https://raw.githubusercontent.com/DRS6767/campus-run-match/main/assets/data/campuses.json` 拉取（GitHub raw 在部分网络不可达时自动静默回退内置数据）；要换源：`flutter run --dart-define=CAMPUS_DATA_URL=https://你的域名/campuses.json`。
 - 本地打 APK：`flutter build apk --release --split-per-abi`，产物在 `build/app/outputs/flutter-apk/`（按 ABI 拆分，现代手机通常装 `app-arm64-v8a-release.apk`）。
 - 校验校区数据：`dart run tool/validate_campus_data.dart`；跑测试：`flutter test --timeout 30s`。
 
@@ -74,7 +76,7 @@ flutter run
 lib/
 ├─ core/            # 设计 token、主题、公共组件、坐标工具、配置
 ├─ features/
-│  ├─ campus/       # 校区数据、匹配打分、定位页、校区主页与地图
+│  ├─ campus/       # 校区数据（内置 + GitHub raw ETag 更新）、匹配打分、定位页、校区主页与地图
 │  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
 │  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
 │  ├─ room/         # 本地房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期 / 局域网 UDP 发现 / 房间二维码与扫码加入
@@ -96,4 +98,5 @@ docs/v1-blueprint.md
 - 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正（改完跑 `dart run tool/validate_campus_data.dart`）。
 - 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传；导出 GPX 时写到 `<app documents>/exports/run_<id>.gpx`，是否分享由你在系统分享面板决定。
 - 房间仅保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。局域网共享需手动开启，仅在房间详情页前台用 UDP 广播收发房间信息（不包含设备 ID、不上传互联网），退出页面即停止。房间二维码同样只包含房间信息（不含设备 ID）；「扫码加入」仅本地识别二维码，照片 / 相机画面不保存、不上传。
+- 校区数据默认用安装包内置的 `assets/data/campuses.json`；启动时后台 GET 公开的 GitHub raw JSON（只带 User-Agent / `If-None-Match`，不带设备或用户信息），成功后缓存到本机 SharedPreferences（`campus_data_body_v1` / `campus_data_etag_v1`）；失败静默回退本地数据。设置页「校区数据」可查看当前版本并手动检查。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

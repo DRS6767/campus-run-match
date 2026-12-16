@@ -37,6 +37,17 @@ abstract final class AppConfig {
   static const double runMinPointDistanceM = 2.0;
   static const double runMaxAccuracyM = 100.0;
 
+  /// 远程校区数据（v1.1）：默认从项目 GitHub raw 拉 `assets/data/campuses.json`。
+  /// 可用 `--dart-define=CAMPUS_DATA_URL=...` 换成其它合规 HTTPS 源。
+  static const String campusDataUrl = String.fromEnvironment(
+    'CAMPUS_DATA_URL',
+    defaultValue: 'https://raw.githubusercontent.com/DRS6767/campus-run-match/main/assets/data/campuses.json',
+  );
+
+  /// 远程校区数据：总超时与响应大小上限（防止异常大包）。
+  static const Duration campusDataTimeout = Duration(seconds: 5);
+  static const int campusDataMaxBytes = 512 * 1024;
+
   /// 本地演示房间默认有效期：24 小时。
   static const Duration roomTtl = Duration(hours: 24);
 }

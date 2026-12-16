@@ -51,6 +51,22 @@ class SettingsPage extends StatelessWidget {
               ),
               _Separator(color: c.separator),
               _SettingsRow(
+                key: const ValueKey('campus-data-row'),
+                label: '校区数据',
+                detail: _campusDataDetail(controller),
+                trailing: controller.isRefreshing
+                    ? const CupertinoActivityIndicator()
+                    : Icon(
+                        CupertinoIcons.chevron_forward,
+                        size: 20,
+                        color: c.textTertiary,
+                      ),
+                onTap: controller.isRefreshing
+                    ? null
+                    : () => _checkCampusUpdates(context),
+              ),
+              _Separator(color: c.separator),
+              _SettingsRow(
                 label: '清除本地数据',
                 onTap: () => _confirmClearLocalData(context),
               ),
@@ -126,6 +142,47 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
+  String _campusDataDetail(CampusSelectionController controller) {
+    if (controller.isRefreshing) return '正在检查…';
+    final version = controller.dataUpdatedAt;
+    final prefix = controller.dataOrigin == CampusDataOrigin.bundled
+        ? '内置'
+        : '已更新';
+    return version.isEmpty ? prefix : '$prefix · $version';
+  }
+
+  Future<void> _checkCampusUpdates(BuildContext context) async {
+    final outcome = await controller.refreshCampusData();
+    if (!context.mounted) return;
+    final version = controller.dataUpdatedAt;
+    final (title, message) = switch (outcome) {
+      CampusRefreshOutcome.updated => (
+        '校区数据已更新',
+        version.isEmpty ? '已更新到最新版本。' : '已更新到 $version 版本。',
+      ),
+      CampusRefreshOutcome.upToDate => (
+        '已是最新版本',
+        version.isEmpty ? '当前校区数据已是最新。' : '当前校区数据为 $version 版本。',
+      ),
+      CampusRefreshOutcome.failed => ('更新失败', '未能获取远程校区数据，继续使用本地数据。'),
+      CampusRefreshOutcome.unavailable => ('未配置更新源', '当前使用内置校区数据。'),
+    };
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('好'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmClearLocalData(BuildContext context) async {
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
@@ -157,6 +214,7 @@ class SettingsPage extends StatelessWidget {
 
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
+    super.key,
     required this.label,
     this.detail,
     this.trailing,
@@ -180,10 +238,7 @@ class _SettingsRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Text(
-              label,
-              style: AppText.body.copyWith(color: c.textPrimary),
-            ),
+            Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
             if (detail != null) ...[
               const SizedBox(width: AppSpacing.s1),
               Expanded(
@@ -226,10 +281,7 @@ class _Separator extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-      child: SizedBox(
-        height: 0.5,
-        child: ColoredBox(color: color),
-      ),
+      child: SizedBox(height: 0.5, child: ColoredBox(color: color)),
     );
   }
 }

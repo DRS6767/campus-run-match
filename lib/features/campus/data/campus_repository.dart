@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../domain/campus.dart';
 
-/// 校区数据入口：M2 只读内置 JSON 资产。
+/// 校区数据入口：读取内置 JSON 资产（远程更新见 `campus_data_updater.dart`）。
 class CampusRepository {
   const CampusRepository();
 

@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../campus/application/campus_selection_controller.dart';
+import '../../campus/data/campus_data_updater.dart';
+import '../../campus/data/campus_remote_fetcher.dart';
 import '../../campus/presentation/campus_root_page.dart';
 import '../../location/data/location_service.dart';
 import '../../room/data/local_room_repository.dart';
@@ -35,7 +37,10 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late final CampusSelectionController _controller =
-      widget.campusController ?? CampusSelectionController();
+      widget.campusController ??
+      CampusSelectionController(
+        updater: const CampusDataUpdater(fetcher: HttpCampusRemoteFetcher()),
+      );
   late final bool _ownsController = widget.campusController == null;
   late final RunListController _runController =
       widget.runController ?? RunListController();

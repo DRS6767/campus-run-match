@@ -1,0 +1,57 @@
+import '../domain/campus.dart';
+import 'campus_data_cache.dart';
+import 'campus_remote_fetcher.dart';
+
+sealed class CampusRemoteUpdateResult {
+  const CampusRemoteUpdateResult();
+}
+
+final class CampusRemoteNotModified extends CampusRemoteUpdateResult {
+  const CampusRemoteNotModified();
+}
+
+final class CampusRemoteUpdated extends CampusRemoteUpdateResult {
+  const CampusRemoteUpdated({required this.dataset, this.etag});
+
+  final CampusDataset dataset;
+  final String? etag;
+}
+
+final class CampusRemoteFailed extends CampusRemoteUpdateResult {
+  const CampusRemoteFailed();
+}
+
+/// 拉远程校区数据 → 校验 → 写缓存。任何异常都归一化为 [CampusRemoteFailed]。
+class CampusDataUpdater {
+  const CampusDataUpdater({
+    required this.fetcher,
+    this.cache = const CampusDataCache(),
+  });
+
+  final CampusRemoteFetcher fetcher;
+  final CampusDataCache cache;
+
+  Future<CachedCampusData?> readCache() async {
+    try {
+      return await cache.read();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<CampusRemoteUpdateResult> refresh({String? knownEtag}) async {
+    try {
+      final fetched = await fetcher.fetch(etag: knownEtag);
+      switch (fetched) {
+        case CampusFetchNotModified():
+          return const CampusRemoteNotModified();
+        case CampusFetchUpdated(:final body, :final etag):
+          final dataset = CampusDataset.decode(body);
+          await cache.write(body: body, etag: etag);
+          return CampusRemoteUpdated(dataset: dataset, etag: etag);
+      }
+    } catch (_) {
+      return const CampusRemoteFailed();
+    }
+  }
+}
