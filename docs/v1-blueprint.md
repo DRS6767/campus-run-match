@@ -433,15 +433,8 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**下一块只做 M1：Flutter 工程骨架 + 设计令牌 + 3 个 tab 空壳 + 空状态组件。** 纯 UI、不接数据，假数据即可跑。
+**已完成 M1 → M3；下一块只做 M4：候选列表 + 确认 sheet + 搜索 + 本地持久化 + 纠错。** 假数据可跑。
 
-- 运行：
-  ```
-  cd D:\repos\校园跑组团匹配软件
-  flutter create --project-name campus_run_match --platforms android,ios .
-  flutter pub get
-  flutter run
-  ```
-- 验收：`flutter analyze` 0 issue；三 tab 可切换；所有字号 / 色值 / 间距来自 `app_tokens.dart`（grep 不到硬编码 hex）；空状态符合 7.6 表格。
+- 验收：确认后重启仍记住并置顶；「都不是」可搜可改选；已确认后不弹窗。
 
-之后按 M2 → M3 → M4 → … → M8，每次只交付一块 + 验收方式。
+之后按 M5 → M6 → M7 → M8，每次只交付一块 + 验收方式。

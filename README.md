@@ -22,8 +22,9 @@
 
 - **M1 完成**：Flutter 工程骨架（Android + iOS）、设计令牌（字号 / 色板 / 间距 / 圆角）、三个 tab 空壳、空状态组件。
 - **M2 完成**：校区模型 + `assets/data/campuses.json`（4 条广州大学城 OSM 待核验示例）+ matcher 打分纯函数 + 坐标工具（WGS-84 / GCJ-02）+ 单测。
+- **M3 完成**：定位页接入 `geolocator`（8 s 超时、高精度、权限拒绝 / 定位关闭 / 超时三种空状态都有出口），显示经纬度与 ±精度，并只读展示 matcher 候选；Android / iOS 定位权限声明已配。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：M3 定位页（真实定位，显示经纬度 / 精度，失败分支有出口）。
+- 下一步：M4 候选列表交互 + 确认 sheet + 搜索 + 本地持久化 + 纠错。
 
 ## 运行
 
