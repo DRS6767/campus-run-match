@@ -1,0 +1,205 @@
+import 'dart:convert';
+
+import 'package:campus_run_match/features/campus/data/campus_repository.dart';
+import 'package:campus_run_match/features/campus/domain/campus.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _baseCampus() => <String, dynamic>{
+  'id': 'demo-univ',
+  'school': '示例大学',
+  'campus': '主校区',
+  'region': {'province': '广东省', 'city': '广州市', 'district': '番禺区'},
+  'center': {'lat': 23.04, 'lon': 113.36},
+  'radius_m': 500,
+  'status': 'pending',
+  'source': {
+    'type': 'sample',
+    'ref': '',
+    'updated_at': '2026-12-17',
+  },
+  'spots': <Map<String, dynamic>>[],
+};
+
+Map<String, dynamic> _baseDataset() => <String, dynamic>{
+  'schema_version': 1,
+  'updated_at': '2026-12-17',
+  'campuses': [_baseCampus()],
+};
+
+Map<String, dynamic> _clone(Map<String, dynamic> map) =>
+    jsonDecode(jsonEncode(map)) as Map<String, dynamic>;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('内置 campuses.json', () {
+    test('CampusRepository 读取内置资产', () async {
+      final dataset = await const CampusRepository().loadBundled();
+
+      expect(dataset.schemaVersion, 1);
+      expect(dataset.campuses, hasLength(4));
+      expect(
+        dataset.campuses.map((c) => c.id).toSet(),
+        {'gzdx-dxc', 'gafa-dxc', 'scnu-dxc', 'gdut-dxc'},
+      );
+      expect(dataset.note, contains('OpenStreetMap'));
+
+      for (final campus in dataset.campuses) {
+        expect(campus.status, CampusStatus.pending);
+        expect(campus.source.type, CampusSourceType.osm);
+        expect(campus.center.isValid, isTrue);
+        expect(campus.radiusM, greaterThan(0));
+        expect(campus.displayName, contains(' · '));
+        expect(campus.city, '广州市');
+      }
+    });
+  });
+
+  group('CampusDataset 解析', () {
+    test('最小合法数据', () {
+      final dataset = CampusDataset.decode(jsonEncode(_baseDataset()));
+
+      expect(dataset.schemaVersion, 1);
+      expect(dataset.updatedAt, '2026-12-17');
+      expect(dataset.campuses, hasLength(1));
+
+      final campus = dataset.campuses.single;
+      expect(campus.id, 'demo-univ');
+      expect(campus.school, '示例大学');
+      expect(campus.campusName, '主校区');
+      expect(campus.province, '广东省');
+      expect(campus.city, '广州市');
+      expect(campus.district, '番禺区');
+      expect(campus.center.lat, 23.04);
+      expect(campus.center.lon, 113.36);
+      expect(campus.radiusM, 500);
+      expect(campus.status, CampusStatus.pending);
+      expect(campus.source.type, CampusSourceType.sample);
+      expect(campus.spots, isEmpty);
+
+      // 列表不可修改。
+      expect(() => dataset.campuses.clear(), throwsUnsupportedError);
+    });
+
+    test('spots 集合点解析', () {
+      final map = _baseDataset();
+      (map['campuses'] as List).first['spots'] = [
+        {
+          'id': 'track',
+          'name': '田径场',
+          'lat': 23.0401,
+          'lon': 113.3602,
+          'status': 'pending',
+        },
+      ];
+
+      final dataset = CampusDataset.decode(jsonEncode(map));
+      final spot = dataset.campuses.single.spots.single;
+
+      expect(spot.id, 'track');
+      expect(spot.name, '田径场');
+      expect(spot.coordinate.lat, 23.0401);
+      expect(spot.status, CampusStatus.pending);
+    });
+
+    test('拒绝不支持的 schema_version', () {
+      final map = _baseDataset()..['schema_version'] = 2;
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝浮点 schema_version 与非整数', () {
+      final map = _baseDataset()..['schema_version'] = 1.0;
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝缺少 campuses', () {
+      final map = _baseDataset()..remove('campuses');
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝重复 id', () {
+      final map = _baseDataset();
+      final list = map['campuses'] as List;
+      list.add(_baseCampus());
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝缺失必填字段', () {
+      for (final field in ['id', 'school', 'campus', 'center', 'region', 'source']) {
+        final map = _baseDataset();
+        (map['campuses'] as List).first.remove(field);
+        expect(
+          () => CampusDataset.decode(jsonEncode(map)),
+          throwsA(isA<FormatException>()),
+          reason: '缺 $field 应报 FormatException',
+        );
+      }
+    });
+
+    test('拒绝非法 status', () {
+      final map = _baseDataset();
+      (map['campuses'] as List).first['status'] = 'approved';
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝非法坐标与非正半径', () {
+      final badLat = _baseDataset();
+      (badLat['campuses'] as List).first['center'] = {'lat': 91, 'lon': 113.0};
+      expect(
+        () => CampusDataset.decode(jsonEncode(badLat)),
+        throwsA(isA<FormatException>()),
+      );
+
+      final badLon = _baseDataset();
+      (badLon['campuses'] as List).first['center'] = {'lat': 23.0, 'lon': 200};
+      expect(
+        () => CampusDataset.decode(jsonEncode(badLon)),
+        throwsA(isA<FormatException>()),
+      );
+
+      final badRadius = _baseDataset();
+      (badRadius['campuses'] as List).first['radius_m'] = 0;
+      expect(
+        () => CampusDataset.decode(jsonEncode(badRadius)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝非法 source.type', () {
+      final map = _baseDataset();
+      (map['campuses'] as List).first['source']['type'] = 'scraped';
+      expect(
+        () => CampusDataset.decode(jsonEncode(map)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('拒绝根节点不是对象或不是合法 JSON', () {
+      expect(() => CampusDataset.decode('[]'), throwsFormatException);
+      expect(() => CampusDataset.decode('{bad json'), throwsFormatException);
+    });
+
+    test('多余字段不影响解析（向前兼容）', () {
+      final map = _baseDataset()..['future_field'] = true;
+      final clone = _clone(map);
+      (clone['campuses'] as List).first['extra'] = 123;
+      final dataset = CampusDataset.decode(jsonEncode(clone));
+      expect(dataset.campuses, hasLength(1));
+    });
+  });
+}

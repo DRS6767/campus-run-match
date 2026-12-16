@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-17",
+  "note": "待核验示例数据：由 OSM Nominatim 的校区范围生成（status=pending），未人工核验。© OpenStreetMap contributors (ODbL)",
+  "campuses": [
+    {
+      "id": "gzdx-dxc",
+      "school": "广州大学",
+      "campus": "大学城校区",
+      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
+      "center": {"lat": 23.044662, "lon": 113.367198},
+      "radius_m": 650,
+      "status": "pending",
+      "source": {"type": "osm", "ref": "nominatim: 广州大学(大学城校区)", "updated_at": "2026-12-17"},
+      "spots": []
+    },
+    {
+      "id": "gafa-dxc",
+      "school": "广州美术学院",
+      "campus": "大学城校区",
+      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
+      "center": {"lat": 23.041452, "lon": 113.377235},
+      "radius_m": 300,
+      "status": "pending",
+      "source": {"type": "osm", "ref": "nominatim: 广州美术学院(大学城校区)", "updated_at": "2026-12-17"},
+      "spots": []
+    },
+    {
+      "id": "scnu-dxc",
+      "school": "华南师范大学",
+      "campus": "大学城校区",
+      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
+      "center": {"lat": 23.055293, "lon": 113.374845},
+      "radius_m": 700,
+      "status": "pending",
+      "source": {"type": "osm", "ref": "nominatim: 华南师范大学(广州校区大学城校园)", "updated_at": "2026-12-17"},
+      "spots": []
+    },
+    {
+      "id": "gdut-dxc",
+      "school": "广东工业大学",
+      "campus": "大学城校区",
+      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
+      "center": {"lat": 23.041715, "lon": 113.387819},
+      "radius_m": 850,
+      "status": "pending",
+      "source": {"type": "osm", "ref": "nominatim: 广东工业大学(大学城校区)", "updated_at": "2026-12-17"},
+      "spots": []
+    }
+  ]
+}

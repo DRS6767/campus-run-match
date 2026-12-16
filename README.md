@@ -21,8 +21,9 @@
 ## 当前状态
 
 - **M1 完成**：Flutter 工程骨架（Android + iOS）、设计令牌（字号 / 色板 / 间距 / 圆角）、三个 tab 空壳、空状态组件。
+- **M2 完成**：校区模型 + `assets/data/campuses.json`（4 条广州大学城 OSM 待核验示例）+ matcher 打分纯函数 + 坐标工具（WGS-84 / GCJ-02）+ 单测。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：M2 校区模型 + 匹配打分（纯 Dart，假数据可跑）。
+- 下一步：M3 定位页（真实定位，显示经纬度 / 精度，失败分支有出口）。
 
 ## 运行
 
