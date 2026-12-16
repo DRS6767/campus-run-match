@@ -275,8 +275,9 @@ campus_run_match/
 | M8 | Android CI 打 APK + README 完善 | M1–M7 | — | push 后 Actions 产出可下载 APK artifact |
 | M9 | 记录页数据可视化（本周 / 本月汇总 + 近 7 天柱状图） | M6 | 是 | 统计口径正确（周一为一周起点、本地自然日）；空列表保持空状态；`dart analyze` / 测试全过 |
 | M10 | 配速工具（算配速 / 算用时 / 算距离） | M1, M6 | 是 | 记录页右上角可进入；三种模式实时计算且非法输入不编造结果；切换模式保留输入；`dart analyze` / 测试全过 |
+| M11 | 跑步记录详情 + 导出 GPX | M6 | 是 | 列表点击记录进详情（日期 / 三项数据 / 轨迹地图 / 轨迹点数）；导出 GPX 1.1 文件并可调系统分享；无轨迹点不可导出；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）与配速工具（M10）已完成；BLE 前台发现、局域网、轻云房间、二维码仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）与轨迹导出 GPX（M11）已完成；BLE 前台发现、局域网、轻云房间、二维码仍未做。
 
 ---
 
@@ -405,6 +406,7 @@ dependencies:
   shared_preferences: ^2.5.6
   path_provider: ^2.1.6
   uuid: ^4.7.0
+  share_plus: ^13.3.1       # M11 GPX 导出：调系统分享面板，不上传
 dev_dependencies:
   flutter_test: {sdk: flutter}
   flutter_lints: ^6.x
@@ -435,7 +437,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（v1.1：数据可视化）→ M10（v1.1：配速工具）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -453,3 +455,6 @@ dev_dependencies:
 
 - M10 验收：记录页右上角「配速工具」入口（空记录状态也可见）进入独立配速页；算配速（距离 + 用时 → 配速）、算用时（距离 + 目标配速 → 预计用时）、算距离（用时 + 目标配速 → 可跑距离）三模式实时计算；例如 5 km + 25:00 → `5'00"`，5 km + 5'30"/km → `27:30`，30:00 + 6'00"/km → `5.00 km`；空输入显示占位不报错，分 / 秒超出 0–59 或距离 ≤ 0 给出提示并回占位；切换模式保留已填输入；新增 `test/pace_calculator_test.dart`，`dart analyze` 0 issue、112 条测试全过。
 - M10 备注：计算为纯函数 `lib/features/run/domain/pace_math.dart`（不合法返回 null）；页面 `lib/features/run/presentation/pace_calculator_page.dart` 只用现有 token（无红色、无新依赖、无新权限、不存储输入）；`TabPageScaffold` 增加可选 `trailing`，记录页标题右侧放入口。后续 v1.1 剩余项：BLE 前台发现、局域网、轻云房间、二维码。
+
+- M11 验收：记录列表点击一条记录进入详情页，显示日期、距离 / 时长 / 配速、轨迹地图（OSM 底图 + polyline + 署名）与轨迹点数；点「导出 GPX」生成 GPX 1.1 文件（`<?xml ...?>`、`<gpx version="1.1" creator="campus-run-match">`、每个轨迹点含 6 位小数 WGS-84 `lat` / `lon` 与 UTC `<time>`，不补造点），写 `<app documents>/exports/run_<id>.gpx` 后调系统分享；无轨迹点的记录显示占位且按钮不可用；导出失败弹提示。新增 `test/gpx_test.dart` 7 条，`dart analyze` 0 issue、119 条测试全过。
+- M11 备注：纯函数 `lib/features/run/domain/gpx.dart`（含 XML 转义与安全文件名）；导出封装 `lib/features/run/data/run_gpx_exporter.dart`（`ShareGpxExporter`，测试可注入假导出器）；新增依赖 `share_plus`（仅系统分享，不联网上传；iPad 分享以按钮位置为锚点）。后续 v1.1 剩余项：BLE 前台发现、局域网、轻云房间、二维码。

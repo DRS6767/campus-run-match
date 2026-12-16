@@ -32,8 +32,9 @@
 - **M8 完成**：新增 `.github/workflows/android.yml`（push main / PR / tag `v*` / 手动触发）：校验校区数据 → `flutter analyze` → `flutter test` → `flutter build apk --release --split-per-abi` → 上传 APK artifact；配置签名 Secrets 时用 release 签名，否则回退 debug 签名且 artifact 名标 `debug-signed`；新增纯 Dart 校验脚本 `tool/validate_campus_data.dart`；Android 应用名改为「校园跑组团匹配」；README 补齐 APK 下载、签名、CI、iOS 边界说明。
 - **M9 完成（v1.1 首项）**：记录 tab 有记录时顶部显示「本周 / 本月」跑步汇总（总距离 + 次数 · 总时长）与「近 7 天」距离柱状图。统计按本地时区计算（周一为一周起点、自然月、近 7 天含今天），空列表保持原空状态不显示零统计；纯 Flutter 绘制，不引图表库，不改跑步记录存储格式。
 - **M10 完成（v1.1 第二项）**：配速工具。记录页右上角「配速工具」进入独立页面，支持三种模式实时计算：算配速（距离 + 用时 → 每公里配速）、算用时（距离 + 目标配速 → 预计用时）、算距离（用时 + 目标配速 → 可跑距离）。切换模式保留已填输入；空输入或非法输入只显示占位并给出文案提示，不编造结果；分 / 秒超出 0–59 或距离 ≤ 0 时提示并回占位。
+- **M11 完成（v1.1 第三项）**：跑步记录详情 + 导出 GPX。记录列表点击一条记录进入详情页，显示日期、距离 / 时长 / 配速、轨迹地图与轨迹点数；点「导出 GPX」生成 GPX 1.1 文件（`<app documents>/exports/run_<id>.gpx`，WGS-84 坐标 + UTC 时间，不补造轨迹点），再调系统分享面板发送或保存。没有轨迹点的记录显示占位且不能导出；导出失败有提示不崩溃。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 的数据可视化（M9）、配速工具（M10）已完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；BLE / 局域网 / 轻云房间 / 二维码需另立里程碑。
+- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 的数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）已完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；BLE / 局域网 / 轻云房间 / 二维码需另立里程碑。
 
 ## 运行与构建
 
@@ -73,7 +74,7 @@ lib/
 │  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
 │  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
 │  ├─ room/         # 本地房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期
-│  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表、统计汇总、配速工具
+│  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表、统计汇总、配速工具、详情与 GPX 导出
 │  └─ settings/     # 校区切换 / 重置、清除本地数据、关于
 assets/data/campuses.json
 tool/validate_campus_data.dart
@@ -89,6 +90,6 @@ docs/v1-blueprint.md
 ## 数据与版权
 
 - 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正（改完跑 `dart run tool/validate_campus_data.dart`）。
-- 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传。
+- 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传；导出 GPX 时写到 `<app documents>/exports/run_<id>.gpx`，是否分享由你在系统分享面板决定。
 - 房间仅保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

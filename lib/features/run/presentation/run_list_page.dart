@@ -7,8 +7,10 @@ import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
+import '../data/run_gpx_exporter.dart';
 import '../domain/run_session.dart';
 import 'pace_calculator_page.dart';
+import 'run_detail_page.dart';
 import 'run_stats_section.dart';
 import 'run_tracking_page.dart';
 
@@ -21,6 +23,7 @@ class RunListPage extends StatefulWidget {
     this.locationService,
     this.tileProvider,
     this.clock,
+    this.gpxExporter,
   });
 
   /// 测试 / 共享注入；正常由 HomeShell 传入同一个 controller。
@@ -30,6 +33,9 @@ class RunListPage extends StatefulWidget {
 
   /// 仅用于测试统计口径的当前时间；正常为 null（取系统时间）。
   final DateTime Function()? clock;
+
+  /// 测试注入假导出；正常为 null（系统分享）。
+  final GpxExporter? gpxExporter;
 
   @override
   State<RunListPage> createState() => _RunListPageState();
@@ -70,6 +76,18 @@ class _RunListPageState extends State<RunListPage> {
     );
   }
 
+  void _openRunDetail(RunSession session) {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => RunDetailPage(
+          session: session,
+          tileProvider: widget.tileProvider,
+          exporter: widget.gpxExporter ?? const ShareGpxExporter(),
+        ),
+      ),
+    );
+  }
+
   Future<bool> _confirmDelete(BuildContext context, RunSession session) async {
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
@@ -107,10 +125,7 @@ class _RunListPageState extends State<RunListPage> {
           padding: EdgeInsets.zero,
           minimumSize: const Size(0, AppSpacing.minTouch),
           onPressed: _openPaceTool,
-          child: Text(
-            '配速工具',
-            style: AppText.body.copyWith(color: c.accent),
-          ),
+          child: Text('配速工具', style: AppText.body.copyWith(color: c.accent)),
         ),
       ),
       child: ListenableBuilder(
@@ -140,7 +155,7 @@ class _RunListPageState extends State<RunListPage> {
                   AppSpacing.s1,
                 ),
                 child: Text(
-                  '左滑记录可删除',
+                  '左滑记录可删除，点击查看详情',
                   style: AppText.caption.copyWith(color: c.textSecondary),
                 ),
               ),
@@ -149,6 +164,7 @@ class _RunListPageState extends State<RunListPage> {
                   session: session,
                   confirmDismiss: () => _confirmDelete(context, session),
                   onDismissed: () => _controller.delete(session.id),
+                  onTap: () => _openRunDetail(session),
                 ),
                 Container(
                   height: 0.5,
@@ -180,11 +196,13 @@ class _RunRow extends StatelessWidget {
     required this.session,
     required this.confirmDismiss,
     required this.onDismissed,
+    required this.onTap,
   });
 
   final RunSession session;
   final Future<bool> Function() confirmDismiss;
   final VoidCallback onDismissed;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -206,49 +224,60 @@ class _RunRow extends StatelessWidget {
       ),
       confirmDismiss: (_) => confirmDismiss(),
       onDismissed: (_) => onDismissed(),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.page,
-          vertical: AppSpacing.s1,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: GestureDetector(
+        key: ValueKey('run-detail-open-${session.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.page,
+            vertical: AppSpacing.s1,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _formatRunDate(session.startedAt),
+                      style: AppText.body.copyWith(color: c.textPrimary),
+                    ),
+                    Text(
+                      "配速 ${session.formattedPace}/km",
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s2),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _formatRunDate(session.startedAt),
-                    style: AppText.body.copyWith(color: c.textPrimary),
+                    session.formattedDistance,
+                    style: AppText.body.copyWith(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   Text(
-                    "配速 ${session.formattedPace}/km",
+                    session.formattedDuration,
                     style: AppText.caption.copyWith(color: c.textSecondary),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: AppSpacing.s2),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  session.formattedDistance,
-                  style: AppText.body.copyWith(
-                    color: c.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  session.formattedDuration,
-                  style: AppText.caption.copyWith(color: c.textSecondary),
-                ),
-              ],
-            ),
-          ],
+              const SizedBox(width: AppSpacing.s1),
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 20,
+                color: c.textTertiary,
+              ),
+            ],
+          ),
         ),
       ),
     );

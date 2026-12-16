@@ -1,0 +1,293 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/osm_attribution.dart';
+import '../../../core/widgets/primary_button.dart';
+import '../data/run_gpx_exporter.dart';
+import '../domain/run_session.dart';
+
+/// 跑步记录详情：日期、三项汇总、轨迹地图与「导出 GPX」。
+class RunDetailPage extends StatefulWidget {
+  const RunDetailPage({
+    super.key,
+    required this.session,
+    this.tileProvider,
+    this.exporter = const ShareGpxExporter(),
+  });
+
+  final RunSession session;
+
+  /// 测试注入假瓦片源；正常启动为 null。
+  final TileProvider? tileProvider;
+
+  final GpxExporter exporter;
+
+  @override
+  State<RunDetailPage> createState() => _RunDetailPageState();
+}
+
+class _RunDetailPageState extends State<RunDetailPage> {
+  final GlobalKey _exportButtonKey = GlobalKey();
+  bool _exporting = false;
+
+  Future<void> _export() async {
+    if (_exporting || widget.session.points.isEmpty) return;
+    setState(() => _exporting = true);
+    try {
+      Rect? origin;
+      final box =
+          _exportButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        origin = box.localToGlobal(Offset.zero) & box.size;
+      }
+      await widget.exporter.export(widget.session, sharePositionOrigin: origin);
+      if (!mounted) return;
+      setState(() => _exporting = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exporting = false);
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('导出失败'),
+          content: const Text('没有生成 GPX，请再试一次。'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final session = widget.session;
+    final hasTrack = session.points.isNotEmpty;
+
+    return CupertinoPageScaffold(
+      backgroundColor: c.bg,
+      navigationBar: CupertinoNavigationBar(
+        backgroundColor: c.bg,
+        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
+        middle: Text(
+          '跑步记录',
+          style: AppText.title.copyWith(color: c.textPrimary),
+        ),
+      ),
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.s2,
+            AppSpacing.page,
+            AppSpacing.s3,
+          ),
+          children: [
+            Text(
+              _formatDetailDate(session.startedAt),
+              key: const ValueKey('run-detail-date'),
+              style: AppText.title.copyWith(color: c.textPrimary),
+            ),
+            const SizedBox(height: AppSpacing.s2),
+            Row(
+              children: [
+                _StatColumn(
+                  valueKey: const ValueKey('run-detail-distance'),
+                  value: session.formattedDistance,
+                  label: '距离',
+                ),
+                _StatColumn(
+                  valueKey: const ValueKey('run-detail-duration'),
+                  value: session.formattedDuration,
+                  label: '时长',
+                ),
+                _StatColumn(
+                  valueKey: const ValueKey('run-detail-pace'),
+                  value: session.formattedPace,
+                  label: '配速',
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s3),
+            if (hasTrack)
+              _RunDetailMap(
+                points: session.points,
+                tileProvider: widget.tileProvider,
+              )
+            else
+              Container(
+                key: const ValueKey('run-detail-no-track'),
+                height: AppConfig.runMapHeight,
+                decoration: BoxDecoration(
+                  color: c.bgSecondary,
+                  borderRadius: BorderRadius.circular(AppRadius.l),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '这次记录没有轨迹点',
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.s1),
+            Text(
+              '轨迹点 ${session.points.length} 个',
+              key: const ValueKey('run-detail-point-count'),
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s3),
+            SizedBox(
+              key: _exportButtonKey,
+              child: PrimaryButton(
+                key: const ValueKey('export-gpx-button'),
+                label: _exporting ? '导出中…' : '导出 GPX',
+                onPressed: _exporting || !hasTrack ? null : _export,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s2),
+            Text(
+              hasTrack
+                  ? '导出为 GPX 1.1 文件，可通过系统分享发送或保存；仅包含本机记录的轨迹点。'
+                  : '没有轨迹点，无法导出 GPX。',
+              key: const ValueKey('run-detail-export-hint'),
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatColumn extends StatelessWidget {
+  const _StatColumn({
+    required this.valueKey,
+    required this.value,
+    required this.label,
+  });
+
+  final Key valueKey;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              key: valueKey,
+              maxLines: 1,
+              style: AppText.display.copyWith(color: c.textPrimary),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
+        ],
+      ),
+    );
+  }
+}
+
+class _RunDetailMap extends StatelessWidget {
+  const _RunDetailMap({required this.points, required this.tileProvider});
+
+  final List<RunPoint> points;
+  final TileProvider? tileProvider;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final latLngs = [
+      for (final p in points) LatLng(p.coordinate.lat, p.coordinate.lon),
+    ];
+    final initialFit = latLngs.length >= 2
+        ? CameraFit.coordinates(
+            coordinates: latLngs,
+            padding: const EdgeInsets.all(AppSpacing.s4),
+            maxZoom: AppConfig.mapFitMaxZoom,
+          )
+        : null;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.l),
+      child: SizedBox(
+        height: AppConfig.runMapHeight,
+        child: FlutterMap(
+          key: const ValueKey('run-detail-map'),
+          options: MapOptions(
+            initialCenter: latLngs.first,
+            initialZoom: 16,
+            initialCameraFit: initialFit,
+            minZoom: AppConfig.mapMinZoom.toDouble(),
+            maxZoom: AppConfig.mapMaxZoom.toDouble(),
+            backgroundColor: c.bgSecondary,
+            backgroundGridOptions: null,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.none,
+            ),
+          ),
+          children: [
+            TileLayer(
+              key: const ValueKey('run-detail-map-tiles'),
+              urlTemplate: AppConfig.osmTileUrlTemplate,
+              userAgentPackageName: AppConfig.userAgentPackageName,
+              tileProvider: tileProvider ?? NetworkTileProvider(),
+              maxNativeZoom: AppConfig.osmMaxNativeZoom,
+            ),
+            if (latLngs.length >= 2)
+              PolylineLayer(
+                key: const ValueKey('run-detail-polyline'),
+                polylines: [
+                  Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
+                ],
+              ),
+            MarkerLayer(
+              key: const ValueKey('run-detail-end-marker-layer'),
+              markers: [
+                Marker(
+                  point: latLngs.last,
+                  width: 24,
+                  height: 24,
+                  child: Center(
+                    child: Container(
+                      key: const ValueKey('run-detail-end-marker'),
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.bg, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const OsmAttribution(key: ValueKey('run-detail-attribution')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 详情日期：本地时区「2026年12月17日 08:30」。
+String _formatDetailDate(DateTime time) {
+  final local = time.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${local.year}年${local.month}月${local.day}日 '
+      '${two(local.hour)}:${two(local.minute)}';
+}
