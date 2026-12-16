@@ -20,8 +20,18 @@
 
 ## 当前状态
 
-- **v0.1 设计阶段**：只有设计文档，尚未写业务代码。
-- 完整设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
+- **M1 完成**：Flutter 工程骨架（Android + iOS）、设计令牌（字号 / 色板 / 间距 / 圆角）、三个 tab 空壳、空状态组件。
+- 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
+- 下一步：M2 校区模型 + 匹配打分（纯 Dart，假数据可跑）。
+
+## 运行
+
+```bash
+flutter pub get
+flutter run
+```
+
+> 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
 
 ## 文档
 

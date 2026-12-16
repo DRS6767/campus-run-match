@@ -1,0 +1,129 @@
+import 'package:flutter/cupertino.dart';
+
+/// 设计令牌唯一出处（docs/v1-blueprint.md §7）。
+///
+/// 规矩：
+/// - 全站只允许出现 [AppText] 里的 4 档字号；
+/// - 颜色一律从 [AppColors] 取，不写零散 hex；
+/// - 间距只用 8 的倍数（最小触控 44 是唯一的例外）。
+abstract final class AppTextSize {
+  static const double display = 28;
+  static const double title = 20;
+  static const double body = 17;
+  static const double caption = 13;
+}
+
+abstract final class AppText {
+  static const TextStyle display = TextStyle(
+    fontSize: AppTextSize.display,
+    height: 34 / AppTextSize.display,
+    fontWeight: FontWeight.w600,
+  );
+
+  static const TextStyle title = TextStyle(
+    fontSize: AppTextSize.title,
+    height: 26 / AppTextSize.title,
+    fontWeight: FontWeight.w600,
+  );
+
+  static const TextStyle body = TextStyle(
+    fontSize: AppTextSize.body,
+    height: 24 / AppTextSize.body,
+    fontWeight: FontWeight.w400,
+  );
+
+  static const TextStyle caption = TextStyle(
+    fontSize: AppTextSize.caption,
+    height: 18 / AppTextSize.caption,
+    fontWeight: FontWeight.w400,
+  );
+
+  /// 仅用于测试断言：全站字号恰好这 4 档。
+  static const List<TextStyle> all = [display, title, body, caption];
+}
+
+@immutable
+class AppColors {
+  const AppColors({
+    required this.bg,
+    required this.bgSecondary,
+    required this.separator,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textTertiary,
+    required this.accent,
+    required this.onAccent,
+    required this.scrim,
+  });
+
+  /// 页面背景。
+  final Color bg;
+
+  /// 分组底、输入框底。
+  final Color bgSecondary;
+
+  /// 0.5 pt 分隔线。
+  final Color separator;
+
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textTertiary;
+
+  /// 唯一主色：只用于主按钮、选中态、关键操作。
+  final Color accent;
+  final Color onAccent;
+
+  /// sheet 遮罩。
+  final Color scrim;
+
+  static const AppColors light = AppColors(
+    bg: Color(0xFFFFFFFF),
+    bgSecondary: Color(0xFFF4F4F5),
+    separator: Color(0xFFE5E5EA),
+    textPrimary: Color(0xFF0A0A0B),
+    textSecondary: Color(0xFF6B6B70),
+    textTertiary: Color(0xFFA1A1A6),
+    accent: Color(0xFF2563EB),
+    onAccent: Color(0xFFFFFFFF),
+    scrim: Color(0x66000000),
+  );
+
+  static const AppColors dark = AppColors(
+    bg: Color(0xFF0B0B0C),
+    bgSecondary: Color(0xFF1C1C1E),
+    separator: Color(0xFF2C2C2E),
+    textPrimary: Color(0xFFF5F5F7),
+    textSecondary: Color(0xFF9C9CA3),
+    textTertiary: Color(0xFF6B6B70),
+    accent: Color(0xFF6B8AFD),
+    onAccent: Color(0xFFFFFFFF),
+    scrim: Color(0x99000000),
+  );
+
+  static AppColors of(BuildContext context) =>
+      CupertinoTheme.brightnessOf(context) == Brightness.dark ? dark : light;
+}
+
+abstract final class AppSpacing {
+  static const double s1 = 8;
+  static const double s2 = 16;
+  static const double s3 = 24;
+  static const double s4 = 32;
+
+  /// 页面左右边距（= s2）。
+  static const double page = s2;
+
+  /// 区块之间的间距（= s3）。
+  static const double section = s3;
+
+  /// 最小触控目标（iOS 惯例 44，不参与 8 的倍数约束）。
+  static const double minTouch = 44;
+}
+
+abstract final class AppRadius {
+  /// 按钮、输入框。
+  static const double s = 8;
+
+  /// sheet 顶部、地图容器。
+  static const double l = 16;
+}

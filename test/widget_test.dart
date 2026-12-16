@@ -1,0 +1,67 @@
+import 'package:campus_run_match/app.dart';
+import 'package:campus_run_match/core/theme/app_theme.dart';
+import 'package:campus_run_match/core/theme/app_tokens.dart';
+import 'package:campus_run_match/core/widgets/empty_state.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('三个 tab 可以切换，各自显示空状态', (tester) async {
+    await tester.pumpWidget(const CampusRunApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('还没有定位'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有跑步记录'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.pumpAndSettle();
+    expect(find.text('已确认校区'), findsOneWidget);
+    expect(find.text('未设置'), findsOneWidget);
+  });
+
+  testWidgets('EmptyState 显示标题，主操作可点', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: CupertinoPageScaffold(
+          child: EmptyState(
+            title: '还没有定位',
+            primaryLabel: '获取定位',
+            onPrimary: () => taps++,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('还没有定位'), findsOneWidget);
+    await tester.tap(find.text('获取定位'));
+    expect(taps, 1);
+  });
+
+  test('字号恰好 4 档：28 / 20 / 17 / 13', () {
+    final sizes = AppText.all.map((s) => s.fontSize).toSet();
+    expect(sizes, {28.0, 20.0, 17.0, 13.0});
+    expect(AppText.all, hasLength(4));
+  });
+
+  test('间距 token 都是 8 的倍数（触控 44 除外）', () {
+    const values = [
+      AppSpacing.s1,
+      AppSpacing.s2,
+      AppSpacing.s3,
+      AppSpacing.s4,
+      AppSpacing.page,
+      AppSpacing.section,
+      AppRadius.s,
+      AppRadius.l,
+    ];
+    for (final v in values) {
+      expect(v % 8, 0, reason: '$v 不是 8 的倍数');
+    }
+    expect(AppSpacing.minTouch, 44);
+  });
+}
