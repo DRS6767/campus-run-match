@@ -279,8 +279,9 @@ campus_run_match/
 | M12 | 局域网房间发现（UDP 广播，前台手动共享） | M7 | 是（可注入假传输） | 房间详情可手动开启 / 停止共享并前台回应 probe；校区主页「附近房间」可发现同 Wi-Fi 房间并按出发时间排序；远程详情只读可关闭；协议拒绝非法 / 超长 / 无版本数据包；`dart analyze` / 测试全过 |
 | M13 | 房间二维码 + 扫码加入 | M7 | 是（可注入假扫码） | 本地房间详情可显示房间二维码（不带设备 ID，深色模式仍高对比可扫）；校区主页「扫码加入」识别有效二维码进入只读远程详情；非法 / 过期二维码有提示且不跳转；相机权限与用途说明已声明；`dart analyze` / 测试全过 |
 | M14 | 校区数据远程更新（GitHub raw + ETag 缓存） | M2 | 是（可注入假数据源） | 启动优先用内置 / 较新缓存，后台带 ETag 条件请求；304 不重复处理，200 校验 schema 后写缓存并刷新校区列表；失败 / 超时 / 非法数据静默回退本地；设置页显示版本并可手动检查；`dart analyze` / 测试全过 |
+| M15 | 房间二维码图片分享（PNG + 系统分享） | M13 | 是（可注入假导出器 / 渲染器） | 二维码页可把房间二维码渲染为 1024×1024 白底黑码 PNG，写本机 `exports/room_<code>.png` 后调系统分享；失败有提示可重试；PNG 不含设备 ID、不上传；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）与校区数据远程更新（M14）已完成；BLE 前台发现、轻云房间仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）与房间二维码图片分享（M15）已完成；BLE 前台发现、轻云房间仍未做。
 
 ---
 
@@ -440,7 +441,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -470,3 +471,6 @@ dev_dependencies:
 
 - M14 验收：启动先显示内置或较新的本地缓存校区数据，后台静默 GET GitHub raw `assets/data/campuses.json`（User-Agent + `If-None-Match`，5 s 总超时，512 KB 上限）：收到 304 保持当前数据；200 经 `CampusDataset.decode` 校验通过后写缓存并刷新当前校区列表；断网 / 超时 / 非 200 / 非法 JSON 均静默回退本地数据，不崩溃；设置页「校区数据」显示 `内置 · 日期` / `已更新 · 日期`，点按可手动检查并提示「校区数据已更新 / 已是最新版本 / 更新失败」。新增 `test/campus_remote_data_test.dart` 5 条（含本地 `HttpServer` 验证 304 / ETag / 500），`dart analyze` 0 issue、140 条测试全过。
 - M14 备注：请求 `lib/features/campus/data/campus_remote_fetcher.dart`（纯 `dart:io`，不新增依赖）、缓存 `campus_data_cache.dart`（SharedPreferences `campus_data_body_v1` / `campus_data_etag_v1`，读取时重新校验）、编排 `campus_data_updater.dart`；`CampusSelectionController` 增加可空 `updater`（不注入就不联网，测试不受影响），生产在 `HomeShell` 默认注入；`AppConfig.campusDataUrl` 可用 `--dart-define=CAMPUS_DATA_URL=...` 覆盖。只拉公开校区 JSON，不上传设备 / 用户信息。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。
+
+- M15 验收：本地房间二维码页新增「分享二维码图片」按钮，将当前二维码（`campusrun:room:1:` + 局域网 offer JSON，不含设备 ID）渲染为 1024×1024 白底黑码 PNG（四边留白 128 px），写到 `<app documents>/exports/room_<code>.png` 后调用系统分享面板（`image/png`，主题含房间码与校区名，iPad 以按钮位置为锚点）；成功后提示「生成白底黑码 PNG，可通过系统分享发送或保存。」，生成 / 分享失败提示「分享失败，请重试。」且可再次点击重试、不崩溃；原有二维码展示、说明文案与 `test/room_qr_test.dart` 保持通过；新增 `test/room_qr_share_test.dart` 4 条（含真实 PNG 头与 IHDR 1024×1024 校验、导出文件路径 / 字节 / 分享参数、页面成功与失败重试），`dart analyze` 0 issue、144 条测试全过。
+- M15 备注：纯函数与渲染 `lib/features/room/domain/room_qr_image.dart`（`roomQrImageSize=1024`、`roomQrImageMargin=128`、`roomQrFileName` 把非 `[0-9A-Za-z_-]` 替换为 `_`、`renderRoomQrPng` 用 `QrPainter` + `toImage` 输出 PNG，非法数据 / 尺寸抛 `ArgumentError`）；导出封装 `lib/features/room/data/room_qr_exporter.dart`（`RoomQrExporter` 接口 + `ShareRoomQrExporter`，可注入 `directoryProvider` / `shareInvoker` 测试，不新增依赖）；二维码页 `room_qr_page.dart` 改为 StatefulWidget，可注入 `exporter` / `pngRenderer`，颜色取 `AppColors.qrForeground / qrBackground`。只写本机 exports 并调系统分享，PNG 只含房间二维码数据，不包含设备 ID、不上传。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。
