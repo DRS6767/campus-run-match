@@ -30,8 +30,9 @@
 - **M6 完成**：记录 tab + 校区主页「开始跑步」入口；跑步页三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 继续 / 结束（二次确认，确认期间暂停计时）；仅前台定位流（Android 5 s 或位移 ≥ 10 m，iOS 位移 ≥ 10 m），过滤抖动与 >100 m 的低精度点，暂停期间不计时、不跨段累计距离；结束后写本机 `<app documents>/runs/<runId>.json`（`schema_version: 1`）；记录列表按时间倒序、左滑确认删除；设置页「清除本地数据」同时清校区选择与全部跑步记录；权限被拒 / 定位关闭 / 超时都有去设置或重试出口。
 - **M7 完成**：房间码本地演示（`rooms_v1` + 匿名 `device_id_v1`）。校区主页可「创建房间」（选集合点 / 出发时间 / 可选距离与配速 / 人数上限 2–20 / 备注）→ 生成 6 位房间码并进入详情；也可「输入房间码加入」查本机已保存的房间（非法码 / 未找到 / 已过期分别提示）；详情显示房间码、校区、集合点、出发时间、距离 · 配速、人数、备注，未填项显示「未设置 / 无」，底部说明仅本机演示；「退出房间」二次确认后删除本机记录；房间创建后 24 小时自动过期；设置页「清除本地数据」同步清空房间与匿名设备 ID。房间不联网、不收集成员身份信息。
 - **M8 完成**：新增 `.github/workflows/android.yml`（push main / PR / tag `v*` / 手动触发）：校验校区数据 → `flutter analyze` → `flutter test` → `flutter build apk --release --split-per-abi` → 上传 APK artifact；配置签名 Secrets 时用 release 签名，否则回退 debug 签名且 artifact 名标 `debug-signed`；新增纯 Dart 校验脚本 `tool/validate_campus_data.dart`；Android 应用名改为「校园跑组团匹配」；README 补齐 APK 下载、签名、CI、iOS 边界说明。
+- **M9 完成（v1.1 首项）**：记录 tab 有记录时顶部显示「本周 / 本月」跑步汇总（总距离 + 次数 · 总时长）与「近 7 天」距离柱状图。统计按本地时区计算（周一为一周起点、自然月、近 7 天含今天），空列表保持原空状态不显示零统计；纯 Flutter 绘制，不引图表库，不改跑步记录存储格式。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：v1.0 蓝图里程碑 M1–M8 已全部完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets、再另立里程碑接云端 / 局域网房间。
+- 下一步：v1.0 蓝图里程碑 M1–M8 与数据可视化 M9 已完成。后续可选：配速工具、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；BLE / 局域网 / 轻云房间需另立里程碑。
 
 ## 运行与构建
 
@@ -71,7 +72,7 @@ lib/
 │  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
 │  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
 │  ├─ room/         # 本地房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期
-│  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表
+│  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表、统计汇总
 │  └─ settings/     # 校区切换 / 重置、清除本地数据、关于
 assets/data/campuses.json
 tool/validate_campus_data.dart

@@ -273,8 +273,9 @@ campus_run_match/
 | M6 | 跑步记录（前台定位、保存、列表、删除） | M3 | 否（真机） | 走 / 跑 ~100 m 保存后距离合理；记录页可见；清除数据后消失 |
 | M7 | 房间码本地演示（创建 / 输入码 / 房间详情） | M2, M4 | 是 | 创建出 6 位码 + 房间字段齐；本机输入码进详情；过期时间生效 |
 | M8 | Android CI 打 APK + README 完善 | M1–M7 | — | push 后 Actions 产出可下载 APK artifact |
+| M9 | 记录页数据可视化（本周 / 本月汇总 + 近 7 天柱状图） | M6 | 是 | 统计口径正确（周一为一周起点、本地自然日）；空列表保持空状态；`dart analyze` / 测试全过 |
 
-**v1.1（本轮不做）**：BLE 前台发现、局域网、轻云房间、二维码、配速工具、数据可视化。
+**v1.1（逐步做）**：数据可视化已完成（M9）；BLE 前台发现、局域网、轻云房间、二维码、配速工具仍未做。
 
 ---
 
@@ -433,7 +434,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8；v1.0 蓝图全部里程碑完成。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（v1.1 首项：数据可视化）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -446,4 +447,5 @@ dev_dependencies:
 - M8 验收：`.github/workflows/android.yml` 在 push main / PR / tag `v*` / 手动触发时跑校区数据校验、`flutter analyze`、`flutter test`、`flutter build apk --release --split-per-abi` 并上传 APK artifact；未配签名 Secrets 时回退 debug 签名且 artifact 名标 `debug-signed`；`dart run tool/validate_campus_data.dart` 通过；`dart analyze` 0 issue、98 条测试全过；README 补齐 APK 下载、签名、CI 与 iOS 边界说明。
 - M8 备注：签名 Secrets 为 `ANDROID_KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，workflow 解码生成 `android/app/upload-keystore.jks` 与 `android/key.properties`（永不进仓库）；`android/app/build.gradle.kts` 检测到 `android/key.properties` 时用 release 签名，否则回退 debug 签名。CI 只构建 Android，不跑 iOS。
 
-v1.0 蓝图到此收尾；后续另立里程碑再接云端 / 局域网房间、真实成员列表与真机数据核验。
+- M9 验收：记录 tab 有记录时顶部显示「本周 / 本月」汇总（距离 + 次数 · 时长）和「近 7 天」距离柱状图；本周按本地时区周一 00:00 起算，本月按自然月，近 7 天含今天并按本地自然日合并；空列表保持「还没有跑步记录」空状态、不显示零统计；新增 `test/run_stats_test.dart`，`dart analyze` 0 issue、105 条测试全过。
+- M9 备注：统计为纯函数 `lib/features/run/domain/run_stats.dart`，不改动记录的存储结构；柱状图只用 accent / bgSecondary 与 8 的倍数高度，无新依赖、无图表库；`RunListPage` 支持注入 `clock` 便于固定日期测试。后续 v1.1 候选：配速工具、二维码（等房间能跨设备加入再议）、BLE / 局域网 / 轻云房间。

@@ -208,8 +208,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('run-finish-button')), findsNothing);
     expect(find.text('还没有跑步记录'), findsNothing);
-    expect(find.text('0.10 km'), findsOneWidget);
-    expect(find.text('00:30'), findsOneWidget);
+    expect(find.text('0.10 km'), findsWidgets);
+    expect(find.text('00:30'), findsWidgets);
     expect(_rowsWithKeyPrefix('run-row-'), findsOneWidget);
 
     final saved = await repo.list();
@@ -436,7 +436,7 @@ void main() {
     // 先确认记录 tab 有这条记录。
     await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
     await tester.pumpAndSettle();
-    expect(find.text('0.10 km'), findsOneWidget);
+    expect(find.text('0.10 km'), findsWidgets);
 
     await tester.tap(find.byIcon(CupertinoIcons.settings));
     await tester.pumpAndSettle();

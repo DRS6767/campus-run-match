@@ -8,21 +8,27 @@ import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
 import '../domain/run_session.dart';
+import 'run_stats_section.dart';
 import 'run_tracking_page.dart';
 
-/// 记录 tab：跑步记录列表（日期 + 距离 + 时长），左滑删除，底部开始一次跑步。
+/// 记录 tab：本周 / 本月汇总 + 近 7 天柱状图 + 跑步记录列表
+/// （日期 + 距离 + 时长），左滑删除，底部开始一次跑步。
 class RunListPage extends StatefulWidget {
   const RunListPage({
     super.key,
     this.controller,
     this.locationService,
     this.tileProvider,
+    this.clock,
   });
 
   /// 测试 / 共享注入；正常由 HomeShell 传入同一个 controller。
   final RunListController? controller;
   final LocationService? locationService;
   final TileProvider? tileProvider;
+
+  /// 仅用于测试统计口径的当前时间；正常为 null（取系统时间）。
+  final DateTime Function()? clock;
 
   @override
   State<RunListPage> createState() => _RunListPageState();
@@ -102,10 +108,14 @@ class _RunListPageState extends State<RunListPage> {
           return ListView(
             padding: const EdgeInsets.only(bottom: AppSpacing.s3),
             children: [
+              RunStatsSection(
+                sessions: sessions,
+                now: (widget.clock ?? DateTime.now)(),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.page,
-                  AppSpacing.s2,
+                  AppSpacing.s1,
                   AppSpacing.page,
                   AppSpacing.s1,
                 ),
