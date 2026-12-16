@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../campus/application/campus_selection_controller.dart';
@@ -9,11 +10,17 @@ import '../../settings/presentation/settings_page.dart';
 
 /// 底部三 tab 外壳：约跑 / 记录 / 设置。
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.campusController, this.locationService});
+  const HomeShell({
+    super.key,
+    this.campusController,
+    this.locationService,
+    this.tileProvider,
+  });
 
   /// 测试 / 假数据注入；默认自建并负责释放。
   final CampusSelectionController? campusController;
   final LocationService? locationService;
+  final TileProvider? tileProvider;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -65,6 +72,7 @@ class _HomeShellState extends State<HomeShell> {
           0 => CampusRootPage(
             controller: _controller,
             locationService: widget.locationService,
+            tileProvider: widget.tileProvider,
           ),
           1 => const RunListPage(),
           _ => SettingsPage(

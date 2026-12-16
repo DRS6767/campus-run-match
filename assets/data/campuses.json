@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "updated_at": "2026-12-17",
-  "note": "待核验示例数据：由 OSM Nominatim 的校区范围生成（status=pending），未人工核验。© OpenStreetMap contributors (ODbL)",
+  "note": "待核验示例数据：校区范围来自 OSM Nominatim，集合点来自 OSM Overpass（status=pending），未人工核验。© OpenStreetMap contributors (ODbL)",
   "campuses": [
     {
       "id": "gzdx-dxc",
@@ -12,7 +12,10 @@
       "radius_m": 650,
       "status": "pending",
       "source": {"type": "osm", "ref": "nominatim: 广州大学(大学城校区)", "updated_at": "2026-12-17"},
-      "spots": []
+      "spots": [
+        {"id": "gzdx-north-track", "name": "北区运动场主场", "lat": 23.0478252, "lon": 113.3649334, "status": "pending"},
+        {"id": "gzdx-library", "name": "广州大学图书馆 (总馆)", "lat": 23.0432925, "lon": 113.3649366, "status": "pending"}
+      ]
     },
     {
       "id": "gafa-dxc",
@@ -23,7 +26,9 @@
       "radius_m": 300,
       "status": "pending",
       "source": {"type": "osm", "ref": "nominatim: 广州美术学院(大学城校区)", "updated_at": "2026-12-17"},
-      "spots": []
+      "spots": [
+        {"id": "gafa-gate", "name": "广美正门", "lat": 23.0386186, "lon": 113.3763862, "status": "pending"}
+      ]
     },
     {
       "id": "scnu-dxc",
@@ -34,7 +39,10 @@
       "radius_m": 700,
       "status": "pending",
       "source": {"type": "osm", "ref": "nominatim: 华南师范大学(广州校区大学城校园)", "updated_at": "2026-12-17"},
-      "spots": []
+      "spots": [
+        {"id": "scnu-south-football", "name": "南区足球场", "lat": 23.052674, "lon": 113.3772267, "status": "pending"},
+        {"id": "scnu-library", "name": "华南师范大学图书馆(大学城校区分馆)", "lat": 23.0536746, "lon": 113.3749812, "status": "pending"}
+      ]
     },
     {
       "id": "gdut-dxc",
@@ -45,7 +53,10 @@
       "radius_m": 850,
       "status": "pending",
       "source": {"type": "osm", "ref": "nominatim: 广东工业大学(大学城校区)", "updated_at": "2026-12-17"},
-      "spots": []
+      "spots": [
+        {"id": "gdut-stadium", "name": "广东工业大学大学城校区中心体育场", "lat": 23.0422839, "lon": 113.3859003, "status": "pending"},
+        {"id": "gdut-library", "name": "广东工业大学图书馆", "lat": 23.0401521, "lon": 113.3897539, "status": "pending"}
+      ]
     }
   ]
 }

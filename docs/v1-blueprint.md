@@ -397,8 +397,8 @@ campus_run_match/
 dependencies:
   flutter: {sdk: flutter}
   cupertino_icons: ^1.0.8
-  flutter_map: ^8.x          # 以 pub 当前稳定版为准，首次 pub get 后锁 pubspec.lock
-  latlong2: ^0.9.x
+  flutter_map: ^8.4.0        # 首次 pub get 后已锁 pubspec.lock
+  latlong2: ^0.10.1
   geolocator: ^14.x
   shared_preferences: ^2.x
   path_provider: ^2.x
@@ -433,8 +433,9 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M4；下一块只做 M5：地图 + 集合点（flutter_map）。** 假数据可跑。
+**已完成 M1 → M5；下一块只做 M6：跑步记录（前台定位 + 本地保存 + 列表 + 删除）。** 假数据可跑。
 
-- 验收：底图加载 + attribution 可见；marker 与集合点列表一致。
+- M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
+- M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
 
 之后按 M6 → M7 → M8，每次只交付一块 + 验收方式。

@@ -1,25 +1,32 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../location/data/location_service.dart';
 import '../application/campus_selection_controller.dart';
 import '../domain/campus.dart';
+import 'campus_map.dart';
 import 'location_page.dart';
 
 /// 校区主页（已确认校区后的约跑 tab）。
 ///
-/// M4 先落头部「‹ 切换校区 + 校区名」与集合点区；地图 / 房间 / 跑步在 M5–M7 接入。
+/// 头部「‹ 切换校区 + 校区名」→ 校区地图（中心圈 + 集合点 marker + 署名）
+/// → 集合点列表。房间 / 跑步在 M6–M7 接入。
 class CampusHomePage extends StatelessWidget {
   const CampusHomePage({
     super.key,
     required this.campus,
     required this.controller,
     this.locationService,
+    this.tileProvider,
   });
 
   final Campus campus;
   final CampusSelectionController controller;
   final LocationService? locationService;
+
+  /// 测试注入假瓦片源；正常启动为 null。
+  final TileProvider? tileProvider;
 
   void _openSwitcher(BuildContext context) {
     Navigator.of(context).push(
@@ -79,25 +86,26 @@ class CampusHomePage extends StatelessWidget {
               style: AppText.title.copyWith(color: c.textPrimary),
             ),
             const SizedBox(height: AppSpacing.s2),
-            Container(height: 0.5, color: c.separator),
+            CampusMap(campus: campus, tileProvider: tileProvider),
             const SizedBox(height: AppSpacing.s3),
             Text('集合点', style: AppText.title.copyWith(color: c.textPrimary)),
             const SizedBox(height: AppSpacing.s1),
             if (campus.spots.isEmpty)
               Text(
-                '地图与集合点下一阶段接入。',
+                '这个校区还没有集合点。',
                 style: AppText.caption.copyWith(color: c.textSecondary),
               )
             else
               for (final spot in campus.spots)
                 ConstrainedBox(
+                  key: ValueKey('spot-row-${spot.id}'),
                   constraints: const BoxConstraints(
                     minHeight: AppSpacing.minTouch,
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      spot.name,
+                      '· ${spot.name}',
                       style: AppText.body.copyWith(color: c.textPrimary),
                     ),
                   ),

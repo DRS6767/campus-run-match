@@ -23,9 +23,10 @@
 - **M1 完成**：Flutter 工程骨架（Android + iOS）、设计令牌（字号 / 色板 / 间距 / 圆角）、三个 tab 空壳、空状态组件。
 - **M2 完成**：校区模型 + `assets/data/campuses.json`（4 条广州大学城 OSM 待核验示例）+ matcher 打分纯函数 + 坐标工具（WGS-84 / GCJ-02）+ 单测。
 - **M3 完成**：定位页接入 `geolocator`（8 s 超时、高精度、权限拒绝 / 定位关闭 / 超时三种空状态都有出口），显示经纬度与 ±精度，并展示 matcher 候选；Android / iOS 定位权限声明已配。
-- **M4 完成**：候选可点选 → 确认 sheet（校区名 + 距离 + 精度）→ 点「在此校区约跑」才写本地（`selected_campus_v1`）；重启直接进校区主页、不自动定位不弹窗；已确认校区候选置顶打 ✓；搜索校区可改选；设置页可切换 / 重置校区、清除本地数据（二次确认）。校区主页目前只有「切换校区 + 校区名 + 集合点占位」，地图 / 房间 / 跑步在 M5–M7 接入。
+- **M4 完成**：候选可点选 → 确认 sheet（校区名 + 距离 + 精度）→ 点「在此校区约跑」才写本地（`selected_campus_v1`）；重启直接进校区主页、不自动定位不弹窗；已确认校区候选置顶打 ✓；搜索校区可改选；设置页可切换 / 重置校区、清除本地数据（二次确认）。
+- **M5 完成**：校区主页接入 `flutter_map` 地图（OSM 瓦片 + 固定显示「© OpenStreetMap contributors (ODbL)」署名、校区中心圈按 `radius_m` 绘制、集合点 marker 与列表一一对应）；4 个校区各补 1–2 个 OSM 待核验集合点；Android 加 `INTERNET` 权限；地图瓦片源可在 `lib/core/config/app_config.dart` 改，或用 `--dart-define=OSM_TILE_URL=...` 覆盖（默认用本机实测可达的 OSM 社区瓦片 `tile.openstreetmap.de`）。房间 / 跑步在 M6–M7 接入。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：M5 地图 + 集合点（flutter_map + OSM 底图与署名）。
+- 下一步：M6 跑步记录（前台定位 + 本地保存 + 列表 + 删除）。
 
 ## 运行
 
@@ -35,6 +36,7 @@ flutter run
 ```
 
 > 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
+> 默认 OSM 瓦片源为 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（官方 `tile.openstreetmap.org` 在当前网络实测超时）；要换成其它合规 OSM 瓦片源：`flutter run --dart-define=OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png`。
 
 ## 文档
 
@@ -42,5 +44,5 @@ flutter run
 
 ## 数据与版权
 
-- 地图底图：© OpenStreetMap contributors（ODbL）
+- 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

@@ -13,8 +13,15 @@ import 'package:campus_run_match/features/campus/domain/location_fix.dart';
 import 'package:campus_run_match/features/campus/presentation/campus_search_page.dart';
 import 'package:campus_run_match/features/location/data/location_service.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeTileProvider extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
+      MemoryImage(TileProvider.transparentImage);
+}
 
 class _FakeCampusRepository extends CampusRepository {
   const _FakeCampusRepository(this.dataset);
@@ -33,9 +40,7 @@ class _FakeLocationService implements LocationService {
 
   @override
   Future<LocationFix> getCurrentFix() async {
-    final index = fixCalls < responses.length
-        ? fixCalls
-        : responses.length - 1;
+    final index = fixCalls < responses.length ? fixCalls : responses.length - 1;
     fixCalls++;
     final response = responses[index];
     if (response is LocationException) throw response;
@@ -62,9 +67,8 @@ LocationFix _fixAt(Coordinate coordinate, {double accuracyM = 12}) =>
 
 late CampusDataset _dataset;
 
-CampusSelectionController _newController() => CampusSelectionController(
-  repository: _FakeCampusRepository(_dataset),
-);
+CampusSelectionController _newController() =>
+    CampusSelectionController(repository: _FakeCampusRepository(_dataset));
 
 void _seedSelection(String campusId) {
   SharedPreferences.setMockInitialValues({
@@ -87,6 +91,7 @@ Future<void> _pumpApp(
       key: UniqueKey(),
       campusController: controller,
       locationService: service,
+      tileProvider: _FakeTileProvider(),
     ),
   );
   await tester.pumpAndSettle();
@@ -227,7 +232,10 @@ void main() {
     await tester.enterText(find.byType(CupertinoSearchTextField), '华南师范');
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('search-result-scnu-dxc')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-result-scnu-dxc')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('search-result-scnu-dxc')));
@@ -268,7 +276,10 @@ void main() {
 
     await tester.enterText(find.byType(CupertinoSearchTextField), '华南师范');
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('search-result-scnu-dxc')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-result-scnu-dxc')),
+      findsOneWidget,
+    );
     expect(find.text('没有找到这个校区'), findsNothing);
   });
 

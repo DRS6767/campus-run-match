@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/campus/application/campus_selection_controller.dart';
@@ -10,11 +11,13 @@ class CampusRunApp extends StatelessWidget {
     super.key,
     this.campusController,
     this.locationService,
+    this.tileProvider,
   });
 
   /// 测试 / 假数据注入；正常启动为 null。
   final CampusSelectionController? campusController;
   final LocationService? locationService;
+  final TileProvider? tileProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +37,7 @@ class CampusRunApp extends StatelessWidget {
       home: HomeShell(
         campusController: campusController,
         locationService: locationService,
+        tileProvider: tileProvider,
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
@@ -14,10 +15,12 @@ class CampusRootPage extends StatefulWidget {
     super.key,
     required this.controller,
     this.locationService,
+    this.tileProvider,
   });
 
   final CampusSelectionController controller;
   final LocationService? locationService;
+  final TileProvider? tileProvider;
 
   @override
   State<CampusRootPage> createState() => _CampusRootPageState();
@@ -56,6 +59,7 @@ class _CampusRootPageState extends State<CampusRootPage> {
             campus: campus,
             controller: controller,
             locationService: widget.locationService,
+            tileProvider: widget.tileProvider,
           );
         }
         return LocationPage(

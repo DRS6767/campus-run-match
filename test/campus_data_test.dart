@@ -12,11 +12,7 @@ Map<String, dynamic> _baseCampus() => <String, dynamic>{
   'center': {'lat': 23.04, 'lon': 113.36},
   'radius_m': 500,
   'status': 'pending',
-  'source': {
-    'type': 'sample',
-    'ref': '',
-    'updated_at': '2026-12-17',
-  },
+  'source': {'type': 'sample', 'ref': '', 'updated_at': '2026-12-17'},
   'spots': <Map<String, dynamic>>[],
 };
 
@@ -38,10 +34,12 @@ void main() {
 
       expect(dataset.schemaVersion, 1);
       expect(dataset.campuses, hasLength(4));
-      expect(
-        dataset.campuses.map((c) => c.id).toSet(),
-        {'gzdx-dxc', 'gafa-dxc', 'scnu-dxc', 'gdut-dxc'},
-      );
+      expect(dataset.campuses.map((c) => c.id).toSet(), {
+        'gzdx-dxc',
+        'gafa-dxc',
+        'scnu-dxc',
+        'gdut-dxc',
+      });
       expect(dataset.note, contains('OpenStreetMap'));
 
       for (final campus in dataset.campuses) {
@@ -52,6 +50,25 @@ void main() {
         expect(campus.displayName, contains(' · '));
         expect(campus.city, '广州市');
       }
+    });
+
+    test('内置集合点：四个校区都有 OSM 待核验集合点', () async {
+      final dataset = await const CampusRepository().loadBundled();
+
+      expect(dataset.note, contains('Overpass'));
+      for (final campus in dataset.campuses) {
+        expect(campus.spots, isNotEmpty, reason: '${campus.id} 至少要有 1 个集合点');
+        final ids = <String>{};
+        for (final spot in campus.spots) {
+          expect(ids.add(spot.id), isTrue, reason: '集合点 id 不能重复');
+          expect(spot.name, isNotEmpty);
+          expect(spot.coordinate.isValid, isTrue);
+          expect(spot.status, CampusStatus.pending);
+        }
+      }
+
+      final gzdx = dataset.campuses.firstWhere((c) => c.id == 'gzdx-dxc');
+      expect(gzdx.spots.map((s) => s.name), contains('北区运动场主场'));
     });
   });
 
@@ -137,7 +154,14 @@ void main() {
     });
 
     test('拒绝缺失必填字段', () {
-      for (final field in ['id', 'school', 'campus', 'center', 'region', 'source']) {
+      for (final field in [
+        'id',
+        'school',
+        'campus',
+        'center',
+        'region',
+        'source',
+      ]) {
         final map = _baseDataset();
         (map['campuses'] as List).first.remove(field);
         expect(
