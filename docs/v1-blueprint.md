@@ -433,7 +433,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M7；下一块只做 M8：Android CI 打 APK + README 完善。** 假数据可跑。
+**已完成 M1 → M8；v1.0 蓝图全部里程碑完成。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -443,4 +443,7 @@ dev_dependencies:
 - M7 验收：校区主页「创建房间」填集合点 / 出发时间 / 可选距离与配速 / 人数上限（默认 4，2–20）/ 备注 → 生成 6 位房间码并进详情；详情字段齐全；「输入房间码加入」非法码（非 6 位数字）/ 未找到 / 已过期分别提示，有效码进详情；「退出房间」确认后本机记录删除；创建 24 h 后过期（输入码提示「房间已过期」，详情仍可查看并标「已过期」）；`dart analyze` 0 issue、98 条测试全过。
 - M7 备注：v1.0 为纯本地演示，`RoomRepository` 接口 + `LocalRoomRepository`（SharedPreferences `rooms_v1` + 匿名 `device_id_v1`）；房间不联网、不收集成员身份信息，详情固定显示「1 / maxMembers 人」与本地演示说明；设置页「清除本地数据」同时清房间与设备 ID。云端/BLE 房间与真实成员列表留待后续里程碑。
 
-之后按 M8，每次只交付一块 + 验收方式。
+- M8 验收：`.github/workflows/android.yml` 在 push main / PR / tag `v*` / 手动触发时跑校区数据校验、`flutter analyze`、`flutter test`、`flutter build apk --release --split-per-abi` 并上传 APK artifact；未配签名 Secrets 时回退 debug 签名且 artifact 名标 `debug-signed`；`dart run tool/validate_campus_data.dart` 通过；`dart analyze` 0 issue、98 条测试全过；README 补齐 APK 下载、签名、CI 与 iOS 边界说明。
+- M8 备注：签名 Secrets 为 `ANDROID_KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，workflow 解码生成 `android/app/upload-keystore.jks` 与 `android/key.properties`（永不进仓库）；`android/app/build.gradle.kts` 检测到 `android/key.properties` 时用 release 签名，否则回退 debug 签名。CI 只构建 Android，不跑 iOS。
+
+v1.0 蓝图到此收尾；后续另立里程碑再接云端 / 局域网房间、真实成员列表与真机数据核验。

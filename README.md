@@ -2,6 +2,8 @@
 
 > 校园跑步约伴 App（Flutter）· 开源 · 自用 · 无账号 · 无商业化
 
+[![Android CI](https://github.com/DRS6767/campus-run-match/actions/workflows/android.yml/badge.svg)](https://github.com/DRS6767/campus-run-match/actions/workflows/android.yml)
+
 定位 → 给出附近「学校 + 校区」候选 → 用户确认或修正 → 进入对应校区匹配池 → 用房间码 / 局域网 / 轻云约跑。
 
 **自动识别只负责猜候选，永远不替你拍板。**
@@ -27,18 +29,56 @@
 - **M5 完成**：校区主页接入 `flutter_map` 地图（OSM 瓦片 + 固定显示「© OpenStreetMap contributors (ODbL)」署名、校区中心圈按 `radius_m` 绘制、集合点 marker 与列表一一对应）；4 个校区各补 1–2 个 OSM 待核验集合点；Android 加 `INTERNET` 权限；地图瓦片源可在 `lib/core/config/app_config.dart` 改，或用 `--dart-define=OSM_TILE_URL=...` 覆盖（默认用本机实测可达的 OSM 社区瓦片 `tile.openstreetmap.de`）。
 - **M6 完成**：记录 tab + 校区主页「开始跑步」入口；跑步页三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 继续 / 结束（二次确认，确认期间暂停计时）；仅前台定位流（Android 5 s 或位移 ≥ 10 m，iOS 位移 ≥ 10 m），过滤抖动与 >100 m 的低精度点，暂停期间不计时、不跨段累计距离；结束后写本机 `<app documents>/runs/<runId>.json`（`schema_version: 1`）；记录列表按时间倒序、左滑确认删除；设置页「清除本地数据」同时清校区选择与全部跑步记录；权限被拒 / 定位关闭 / 超时都有去设置或重试出口。
 - **M7 完成**：房间码本地演示（`rooms_v1` + 匿名 `device_id_v1`）。校区主页可「创建房间」（选集合点 / 出发时间 / 可选距离与配速 / 人数上限 2–20 / 备注）→ 生成 6 位房间码并进入详情；也可「输入房间码加入」查本机已保存的房间（非法码 / 未找到 / 已过期分别提示）；详情显示房间码、校区、集合点、出发时间、距离 · 配速、人数、备注，未填项显示「未设置 / 无」，底部说明仅本机演示；「退出房间」二次确认后删除本机记录；房间创建后 24 小时自动过期；设置页「清除本地数据」同步清空房间与匿名设备 ID。房间不联网、不收集成员身份信息。
+- **M8 完成**：新增 `.github/workflows/android.yml`（push main / PR / tag `v*` / 手动触发）：校验校区数据 → `flutter analyze` → `flutter test` → `flutter build apk --release --split-per-abi` → 上传 APK artifact；配置签名 Secrets 时用 release 签名，否则回退 debug 签名且 artifact 名标 `debug-signed`；新增纯 Dart 校验脚本 `tool/validate_campus_data.dart`；Android 应用名改为「校园跑组团匹配」；README 补齐 APK 下载、签名、CI、iOS 边界说明。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：M8 Android CI 打 APK + README 完善。
+- 下一步：v1.0 蓝图里程碑 M1–M8 已全部完成。后续可选：真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets、再另立里程碑接云端 / 局域网房间。
 
-## 运行
+## 运行与构建
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-> 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
-> 默认 OSM 瓦片源为 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（官方 `tile.openstreetmap.org` 在当前网络实测超时）；要换成其它合规 OSM 瓦片源：`flutter run --dart-define=OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png`。
+- 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
+- 默认 OSM 瓦片源为 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（官方 `tile.openstreetmap.org` 在当前网络实测超时）；要换成其它合规 OSM 瓦片源：`flutter run --dart-define=OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png`。
+- 本地打 APK：`flutter build apk --release --split-per-abi`，产物在 `build/app/outputs/flutter-apk/`（按 ABI 拆分，现代手机通常装 `app-arm64-v8a-release.apk`）。
+- 校验校区数据：`dart run tool/validate_campus_data.dart`；跑测试：`flutter test --timeout 30s`。
+
+## 下载 APK（GitHub Actions）
+
+- 触发条件：push 到 `main`、PR 到 `main`、推送 `v*` tag，或手动运行 `Android CI` workflow。
+- 流程：校验校区数据 → `flutter analyze` → `flutter test` → 构建 release APK（按 ABI 拆分）→ 上传 artifact。
+- 在 Actions 运行详情页底部 **Artifacts** 下载：有签名 Secrets 时叫 `campus-run-match-release-signed`，没有时回退 debug 签名并标为 `campus-run-match-debug-signed`。也可用 `gh run download -n campus-run-match-debug-signed`。
+- 签名 Secrets（Settings → Secrets and variables → Actions，四项都配齐才启用 release 签名）：
+  - `ANDROID_KEYSTORE_BASE64`：keystore 文件的 Base64（macOS/Linux：`base64 -i upload-keystore.jks | tr -d '\n'`；Windows PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks"))`）
+  - `KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`
+- 本地签名：新建 `android/key.properties`（已在 `.gitignore` 中排除，永不提交），填 `storePassword=...`、`keyPassword=...`、`keyAlias=...`、`storeFile=...`（相对 `android/app/` 的路径或绝对路径）；没有该文件时自动回退 debug 签名。
+
+## iOS 第一版边界
+
+- 只承诺 Android APK 能直接分发；CI 只构建 Android，不跑 iOS 构建。
+- iOS 没有「一键安装」：需要 macOS + Xcode 自签；免费 Apple ID 签名 7 天过期，到期需重新签名。不承诺普通用户零门槛安装。
+- iOS 对后台 BLE 广播 / 扫描限制严格：后续如果做 BLE 近场约跑，不能承诺 iOS 后台可用或常驻；当前 v1.0 只有本地房间码演示，尚未接入 BLE / 局域网 / 云端。跑步记录也只在前台采集，不申请后台定位权限。
+
+## 项目结构
+
+```text
+lib/
+├─ core/            # 设计 token、主题、公共组件、坐标工具、配置
+├─ features/
+│  ├─ campus/       # 校区数据、匹配打分、定位页、校区主页与地图
+│  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
+│  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
+│  ├─ room/         # 本地房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期
+│  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表
+│  └─ settings/     # 校区切换 / 重置、清除本地数据、关于
+assets/data/campuses.json
+tool/validate_campus_data.dart
+test/
+docs/v1-blueprint.md
+.github/workflows/android.yml
+```
 
 ## 文档
 
@@ -46,7 +86,7 @@ flutter run
 
 ## 数据与版权
 
-- 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正。
+- 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正（改完跑 `dart run tool/validate_campus_data.dart`）。
 - 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传。
 - 房间仅保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

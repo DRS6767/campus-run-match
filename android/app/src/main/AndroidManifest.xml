@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
-        android:label="campus_run_match"
+        android:label="校园跑组团匹配"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
