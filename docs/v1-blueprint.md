@@ -277,8 +277,9 @@ campus_run_match/
 | M10 | 配速工具（算配速 / 算用时 / 算距离） | M1, M6 | 是 | 记录页右上角可进入；三种模式实时计算且非法输入不编造结果；切换模式保留输入；`dart analyze` / 测试全过 |
 | M11 | 跑步记录详情 + 导出 GPX | M6 | 是 | 列表点击记录进详情（日期 / 三项数据 / 轨迹地图 / 轨迹点数）；导出 GPX 1.1 文件并可调系统分享；无轨迹点不可导出；`dart analyze` / 测试全过 |
 | M12 | 局域网房间发现（UDP 广播，前台手动共享） | M7 | 是（可注入假传输） | 房间详情可手动开启 / 停止共享并前台回应 probe；校区主页「附近房间」可发现同 Wi-Fi 房间并按出发时间排序；远程详情只读可关闭；协议拒绝非法 / 超长 / 无版本数据包；`dart analyze` / 测试全过 |
+| M13 | 房间二维码 + 扫码加入 | M7 | 是（可注入假扫码） | 本地房间详情可显示房间二维码（不带设备 ID，深色模式仍高对比可扫）；校区主页「扫码加入」识别有效二维码进入只读远程详情；非法 / 过期二维码有提示且不跳转；相机权限与用途说明已声明；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）与局域网房间发现（M12）已完成；BLE 前台发现、轻云房间、二维码仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）与房间二维码（M13）已完成；BLE 前台发现、轻云房间仍未做。
 
 ---
 
@@ -438,7 +439,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -462,3 +463,6 @@ dev_dependencies:
 
 - M12 验收：房间详情页点「共享给附近设备」开启（再点停止 / 退出页面自动停止），同一 Wi-Fi 下另一台设备从校区主页「附近房间（局域网）」能看到房间并按出发时间排序；点进详情只读显示房间码 / 校区 / 集合点 / 出发时间 / 距离 · 配速 / 人数 / 备注，底部「关闭」返回；UDP probe / offer 协议对 app、版本、类型、房间码、人数、距离、时间、长度做校验，坏包 / 超长包忽略；无设备 ID 外泄；共享开启失败或搜索失败有文案提示不崩溃；新增 `test/lan_room_test.dart` 10 条，`dart analyze` 0 issue、129 条测试全过。
 - M12 备注：协议与传输 `lib/features/room/domain/lan_room_protocol.dart`、`lib/features/room/data/lan_transport.dart`（`LanTransport` 可注入内存假网络）、`lan_room_announcer.dart`、`lan_room_finder.dart`；只在房间详情页前台且用户手动开启时监听固定 UDP 端口 45454，发现端用临时端口广播 probe、共享端单播回 offer；发现页 2.5 s 收集结果。iOS 已加 `NSLocalNetworkUsageDescription`，Android 沿用 `INTERNET`；校园网 AP 隔离 / 访客网络可能发现不到。剩余 v1.1：BLE 前台发现、轻云房间、二维码。
+
+- M13 验收：本地房间详情页底部点「显示房间二维码」进入二维码页，显示白底黑码二维码（载荷为 `campusrun:room:1:` + 局域网 offer JSON，不含设备 ID）、房间码与出发信息；校区主页「扫码加入」用相机识别有效二维码后进入只读远程详情（房间码 / 校区 / 集合点 / 出发时间 / 距离 · 配速 / 人数 / 备注 + 底部「关闭」，无退出房间 / 共享 / 二维码按钮）；扫到非房间二维码提示「不是有效的房间二维码」、过期房间提示「房间已过期」，均停留扫码页不跳转；新增 `test/room_qr_test.dart` 6 条，`dart analyze` 0 issue、135 条测试全过。
+- M13 备注：二维码载荷编码 / 解码在 `lib/features/room/domain/room_qr.dart`（复用 `lan_room_protocol.dart` 的 offer 格式与校验，过期在扫码页判定）；页面 `room_qr_page.dart`（`qr_flutter`，用 `AppColors.qrBackground / qrForeground` 固定白底黑码，避免深色主题反色不可扫）、`scan_room_qr_page.dart`（`mobile_scanner`，可注入 `scannerBuilder` 测试，仅本地识别、不保存照片、不依赖网络）；`AppColors` 新增 `qrBackground` / `qrForeground` token。Android 新增 `CAMERA` 权限与 `android.hardware.camera`（`required=false`），iOS 新增 `NSCameraUsageDescription`。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。

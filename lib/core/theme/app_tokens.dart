@@ -54,6 +54,8 @@ class AppColors {
     required this.accent,
     required this.onAccent,
     required this.scrim,
+    required this.qrBackground,
+    required this.qrForeground,
   });
 
   /// 页面背景。
@@ -76,6 +78,10 @@ class AppColors {
   /// sheet 遮罩。
   final Color scrim;
 
+  /// 房间二维码专用高对比配色：黑白两套主题一致，保证扫码可识别。
+  final Color qrBackground;
+  final Color qrForeground;
+
   static const AppColors light = AppColors(
     bg: Color(0xFFFFFFFF),
     bgSecondary: Color(0xFFF4F4F5),
@@ -86,6 +92,8 @@ class AppColors {
     accent: Color(0xFF2563EB),
     onAccent: Color(0xFFFFFFFF),
     scrim: Color(0x66000000),
+    qrBackground: Color(0xFFFFFFFF),
+    qrForeground: Color(0xFF000000),
   );
 
   static const AppColors dark = AppColors(
@@ -98,6 +106,8 @@ class AppColors {
     accent: Color(0xFF6B8AFD),
     onAccent: Color(0xFFFFFFFF),
     scrim: Color(0x99000000),
+    qrBackground: Color(0xFFFFFFFF),
+    qrForeground: Color(0xFF000000),
   );
 
   static AppColors of(BuildContext context) =>

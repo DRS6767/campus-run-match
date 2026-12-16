@@ -7,6 +7,7 @@ import '../../../core/widgets/secondary_button.dart';
 import '../data/lan_room_announcer.dart';
 import '../data/room_repository.dart';
 import '../domain/run_room.dart';
+import 'room_qr_page.dart';
 import 'room_text.dart';
 
 typedef LanAnnouncerFactory = LanRoomAnnouncer Function(
@@ -228,6 +229,19 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                     const SizedBox(height: AppSpacing.s2),
+                    SecondaryButton(
+                      key: const ValueKey('show-room-qr'),
+                      label: '显示房间二维码',
+                      onPressed: () => Navigator.of(context).push(
+                        CupertinoPageRoute<void>(
+                          builder: (_) => RoomQrPage(
+                            room: widget.room,
+                            campusName: widget.campusName,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
                     if (_sharing) ...[
                       Text(
                         '正在共享给附近设备：仅前台可见，退出页面自动停止。',

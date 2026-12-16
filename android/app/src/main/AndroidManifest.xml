@@ -4,6 +4,9 @@
     <!-- 仅前台单次定位：给出附近校区候选，不做后台定位 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 仅「扫码加入」时使用相机识别房间二维码，不拍照、不上传 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:label="校园跑组团匹配"

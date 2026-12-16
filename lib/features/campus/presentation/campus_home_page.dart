@@ -12,6 +12,7 @@ import '../../room/presentation/create_room_sheet.dart';
 import '../../room/presentation/join_room_page.dart';
 import '../../room/presentation/nearby_rooms_page.dart';
 import '../../room/presentation/room_detail_page.dart';
+import '../../room/presentation/scan_room_qr_page.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_tracking_page.dart';
 import '../application/campus_selection_controller.dart';
@@ -33,6 +34,7 @@ class CampusHomePage extends StatelessWidget {
     this.runController,
     this.roomRepository,
     this.nearbyRoomFinder,
+    this.qrScannerBuilder,
   });
 
   final Campus campus;
@@ -50,6 +52,9 @@ class CampusHomePage extends StatelessWidget {
 
   /// 测试注入假局域网发现器；正常为 null（UDP 广播）。
   final NearbyRoomFinder? nearbyRoomFinder;
+
+  /// 测试注入假扫码区域；正常为 null（相机扫描）。
+  final RoomQrScannerBuilder? qrScannerBuilder;
 
   RoomRepository _roomRepository() => roomRepository ?? LocalRoomRepository();
 
@@ -86,6 +91,14 @@ class CampusHomePage extends StatelessWidget {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => NearbyRoomsPage(finder: nearbyRoomFinder),
+      ),
+    );
+  }
+
+  void _scanRoomQr(BuildContext context) {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => ScanRoomQrPage(scannerBuilder: qrScannerBuilder),
       ),
     );
   }
@@ -218,10 +231,30 @@ class CampusHomePage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.s1),
-            SecondaryButton(
-              key: const ValueKey('nearby-rooms-button'),
-              label: '附近房间（局域网）',
-              onPressed: () => _openNearbyRooms(context),
+            Row(
+              children: [
+                Expanded(
+                  child: SecondaryButton(
+                    key: const ValueKey('nearby-rooms-button'),
+                    label: '附近房间',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s1,
+                    ),
+                    onPressed: () => _openNearbyRooms(context),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s2),
+                Expanded(
+                  child: SecondaryButton(
+                    key: const ValueKey('scan-room-qr-button'),
+                    label: '扫码加入',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s1,
+                    ),
+                    onPressed: () => _scanRoomQr(context),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.s2),
             PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
