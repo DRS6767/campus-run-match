@@ -274,8 +274,9 @@ campus_run_match/
 | M7 | 房间码本地演示（创建 / 输入码 / 房间详情） | M2, M4 | 是 | 创建出 6 位码 + 房间字段齐；本机输入码进详情；过期时间生效 |
 | M8 | Android CI 打 APK + README 完善 | M1–M7 | — | push 后 Actions 产出可下载 APK artifact |
 | M9 | 记录页数据可视化（本周 / 本月汇总 + 近 7 天柱状图） | M6 | 是 | 统计口径正确（周一为一周起点、本地自然日）；空列表保持空状态；`dart analyze` / 测试全过 |
+| M10 | 配速工具（算配速 / 算用时 / 算距离） | M1, M6 | 是 | 记录页右上角可进入；三种模式实时计算且非法输入不编造结果；切换模式保留输入；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化已完成（M9）；BLE 前台发现、局域网、轻云房间、二维码、配速工具仍未做。
+**v1.1（逐步做）**：数据可视化（M9）与配速工具（M10）已完成；BLE 前台发现、局域网、轻云房间、二维码仍未做。
 
 ---
 
@@ -434,7 +435,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（v1.1 首项：数据可视化）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（v1.1：数据可视化）→ M10（v1.1：配速工具）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -449,3 +450,6 @@ dev_dependencies:
 
 - M9 验收：记录 tab 有记录时顶部显示「本周 / 本月」汇总（距离 + 次数 · 时长）和「近 7 天」距离柱状图；本周按本地时区周一 00:00 起算，本月按自然月，近 7 天含今天并按本地自然日合并；空列表保持「还没有跑步记录」空状态、不显示零统计；新增 `test/run_stats_test.dart`，`dart analyze` 0 issue、105 条测试全过。
 - M9 备注：统计为纯函数 `lib/features/run/domain/run_stats.dart`，不改动记录的存储结构；柱状图只用 accent / bgSecondary 与 8 的倍数高度，无新依赖、无图表库；`RunListPage` 支持注入 `clock` 便于固定日期测试。后续 v1.1 候选：配速工具、二维码（等房间能跨设备加入再议）、BLE / 局域网 / 轻云房间。
+
+- M10 验收：记录页右上角「配速工具」入口（空记录状态也可见）进入独立配速页；算配速（距离 + 用时 → 配速）、算用时（距离 + 目标配速 → 预计用时）、算距离（用时 + 目标配速 → 可跑距离）三模式实时计算；例如 5 km + 25:00 → `5'00"`，5 km + 5'30"/km → `27:30`，30:00 + 6'00"/km → `5.00 km`；空输入显示占位不报错，分 / 秒超出 0–59 或距离 ≤ 0 给出提示并回占位；切换模式保留已填输入；新增 `test/pace_calculator_test.dart`，`dart analyze` 0 issue、112 条测试全过。
+- M10 备注：计算为纯函数 `lib/features/run/domain/pace_math.dart`（不合法返回 null）；页面 `lib/features/run/presentation/pace_calculator_page.dart` 只用现有 token（无红色、无新依赖、无新权限、不存储输入）；`TabPageScaffold` 增加可选 `trailing`，记录页标题右侧放入口。后续 v1.1 剩余项：BLE 前台发现、局域网、轻云房间、二维码。

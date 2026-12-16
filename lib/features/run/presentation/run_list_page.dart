@@ -8,6 +8,7 @@ import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
 import '../domain/run_session.dart';
+import 'pace_calculator_page.dart';
 import 'run_stats_section.dart';
 import 'run_tracking_page.dart';
 
@@ -63,6 +64,12 @@ class _RunListPageState extends State<RunListPage> {
     );
   }
 
+  void _openPaceTool() {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(builder: (_) => const PaceCalculatorPage()),
+    );
+  }
+
   Future<bool> _confirmDelete(BuildContext context, RunSession session) async {
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
@@ -93,6 +100,19 @@ class _RunListPageState extends State<RunListPage> {
     final c = AppColors.of(context);
     return TabPageScaffold(
       title: '记录',
+      trailing: SizedBox(
+        height: AppSpacing.minTouch,
+        child: CupertinoButton(
+          key: const ValueKey('pace-tool-entry'),
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(0, AppSpacing.minTouch),
+          onPressed: _openPaceTool,
+          child: Text(
+            '配速工具',
+            style: AppText.body.copyWith(color: c.accent),
+          ),
+        ),
+      ),
       child: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
