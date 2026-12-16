@@ -1,0 +1,447 @@
+# v1 设计蓝图 · 校园跑组团匹配软件
+
+> 状态：v0.1 设计稿（2026-12-16）· 本轮只做设计，不写业务代码
+
+一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网 / 轻云约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。
+
+---
+
+## 1. 需求复述 + 风险清单
+
+### 1.1 需求复述
+
+- **核心闭环**：获取定位 → 附近「学校 + 校区」候选 → 用户确认或修正 → 进入对应校区匹配池 → 房间码 / 局域网 / 蓝牙 / 轻云约跑。
+- **最小单位是「学校 + 校区」**（如「广州大学 · 大学城校区」），不是学校名。
+- **自动识别只负责猜候选**，永远不替用户拍板；大学城、相邻学校挨在一起时，相邻校区全部列出、带距离、让用户选。
+- **用户手动选择权重最高**，本地记住，下次优先。
+- 必须有纠错入口；定位漂移时可手动覆盖；**不反复弹确认**。
+- Wi-Fi、蓝牙、基站只做弱辅助，不做强判定。
+- 第一版不做账号、不做重社交。
+- 红线 7 条已写进 README。
+
+### 1.2 先说清楚：不现实的点
+
+1. **iOS 锁屏 / 后台「附近找人」不现实。** iOS 后台扫描 BLE 必须预先指定 service UUID，外设后台广播会被系统裁剪；锁屏后不能指望它长期找人。Android 12+ 蓝牙还要 BLUETOOTH_SCAN / ADVERTISE / CONNECT 新权限。→ 只做前台近场。
+2. **国内坐标系是个隐藏大坑。** OSM 是 WGS-84；国内 iOS 定位普遍返回 GCJ-02，Android 原生 GPS 多为 WGS-84（各 ROM 可能不同）。不处理会整体偏 300–600 m，比「隔壁学校误判」还严重。→ 全链路统一存 WGS-84，入口按来源转换，并在真机实测两平台。
+3. **OSM 公共瓦片不是随便用的。** OSM 基金会 tile 有 usage policy（要设可识别 UA、不能大流量）；国内访问偶尔慢。→ tile URL 做成可配置项，并固定显示署名。
+4. **「全国校区骨架」无授权数据源时做不精。** 只能做校名 + 校区名 + 粗略中心 / 半径；v1 只内置 2–3 条**示例**数据且 `status = pending`，不能当真实数据用。先把自己学校做对，之后走 PR 增量。
+5. **无账号 + 开源客户端没法防刷。** 只能靠匿名设备 + 限流 + 房间有效期，第一版本地演示即可。
+6. **没有云的 v1，「匹配」其实是「同校区 + 房间码约定」。** 跨网络的真实时匹配要等 v1.1 轻云；v1 的「本地演示」只能演示数据流与 UI。
+
+### 1.3 风险清单
+
+| # | 风险 | 具体表现 | 对策 |
+|---|------|---------|------|
+| R1 | iOS 后台 BLE | 后台扫描须指定 service UUID；后台广播会被裁剪；锁屏不可依赖；Android 12+ 需新蓝牙权限 | v1.0 不做 BLE；v1.1 只做前台发现 / 到场确认；README 明说「锁屏不保证」，不承诺长期找人 |
+| R2 | 定位误判 | 大学城相邻校区只隔一条路；GPS 精度 5–200 m；室内 / 城市峡谷更差 | 永不单点判定；按「到校区边缘距离」分档列出**全部**候选；精度差时标低置信；用户确认优先并本地记忆；纠错入口常驻；已确认后不反复弹 |
+| R3 | 坐标系偏移 | GCJ-02 / WGS-84 混用，整体偏 300–600 m | 全程 WGS-84；`Fix.source` 决定是否转；真机实测两平台后写死策略并单测 |
+| R4 | 数据维护 | 全国校区没人维护会烂；OSM / 公开 POI 质量参差 | 只做骨架 + 少量集合点；pending / verified / rejected + source；PR + CI 校验；OSM 只生成 pending 候选 |
+| R5 | 合规（PIPL） | 位置属敏感个人信息，需明示目的、单独同意、最小必要、可删除 | 不收集学号 / 姓名 / 手机号；位置只本地用；用的时候才申请权限（不默认「始终允许」）；不做后台静默上报；设置页一键删除本地数据 |
+| R6 | 地图协议 | 商业地图瓦片禁止爬取；OSM 瓦片有 usage policy；OSM 数据 ODbL 需署名 | flutter_map + 可配置 tile 源；设 User-Agent；固定署「© OpenStreetMap contributors」；不碰高德 / 百度 / 腾讯瓦片 |
+| R7 | 匿名滥用 | 没账号没人可封；6 位房间码可被猜 | v1 本地演示级；v1.1 云端匿名设备 + 限流 + 房间有效期 |
+| R8 | 范围失控 | 一旦想做聊天 / 排行榜就做不完 | 2.3 不做清单写死；新想法一律只进 v1.1+ |
+
+---
+
+## 2. 第一版范围
+
+### 2.1 必须做（v1.0）
+
+1. **定位页**：显示经纬度与精度（±xx m）。
+2. **少量内置校区数据**（2–3 条示例，标 `pending`）→ 排序后的候选。
+3. **用户确认 / 修正校区** → 本地持久化 → 下次打开优先。
+4. **地图显示本校写死的集合点**（flutter_map + 可配置 tile 源）。
+5. **个人跑步轨迹记录**（仅本地、仅自用统计）。
+6. **房间码 / 本地演示组队雏形**（房间最小字段：校区 ID、集合点、出发时间、可选距离 / 配速、人数上限、备注）。
+7. **README 写清项目性质与红线**；设置页有「清除本地数据」。
+
+**我对必须项的两处增、两处砍（给理由）：**
+
+- **增**：`tool/validate_campus_data.dart` + CI 数据校验。数据文件是纯 JSON、全靠人改，最容易出重复 id / 坐标写反 / 缺 source；一个小的纯 Dart 校验脚本成本极低，能守住社区 PR 的底线。
+- **增**：设置页（切换校区 / 重置校区 / 清除本地数据 / 关于）。隐私要求里的「本地数据删除入口」必须有地方放，切换校区的纠错入口也放这里。
+- **砍 → v1.1**：BLE 前台发现、局域网发现、轻云跨网络房间。权限矩阵和真机测试成本高；v1 用「房间码 + 本地 repository」把数据流和 UI 演示清楚即可，核心闭环不依赖它们。
+- **明确不做**：见 2.3。
+
+### 2.2 建议 / 可选（不默认进 v1.0）
+
+- **v1.1 建议**：BLE 前台近场发现 + 到场确认；轻云房间（跨网络）；从 GitHub raw 拉校区数据（ETag 缓存）。
+- **可选练手模块**（要的话单独开题，不默认做）：配速工具、房间二维码、本地数据可视化、轨迹导出 GPX。
+
+### 2.3 明确不做（v1 及可见未来）
+
+全国全量校区、账号体系、好友、聊天、排行榜、跑团、支付、积分；任何校园跑官方接口 / 成绩上传 / 虚拟定位 / 轨迹伪造 / 步频模拟 / 代登录 / 多开 / 接力 / 防检测；商业地图 SDK；高精度测绘；强制收集学号 / 真实姓名 / 手机号。
+
+---
+
+## 3. 技术对比与推荐组合
+
+### 3.1 地图路线
+
+| 方案 | 成本 / Key | 协议与限制 | 坐标 | 结论 |
+|---|---|---|---|---|
+| **flutter_map + OSM**（推荐） | 无 key | OSM 数据 ODbL（署名）；OSM 公共 tile 有 usage policy（可识别 UA、不能大流量）；国内访问偶尔慢 | WGS-84 | v1 用 |
+| 高德 / 腾讯地图 SDK | 实名 key、配额、商用条款 | 闭源、SDK 重，与「不绑定商业」冲突 | GCJ-02 | 不用 |
+| Mapbox | key + 计费 | 商业条款 | WGS-84 | 不用 |
+| 自托管瓦片（Protomaps / PMTiles） | 自己托管 | 自由 | WGS-84 | v1.1 想离线 / 稳定再说 |
+
+落地：`MapOptions(urlTemplate: AppConfig.tileUrlTemplate)`，默认 OSM 公共端点；`userAgentPackageName` 设成 Android 包名；attribution 常显；不碰任何商业地图瓦片。
+
+### 3.2 组队 / 通信路线
+
+| 方案 | 成本 | 覆盖 | 现实问题 | 计划 |
+|---|---|---|---|---|
+| 纯本地（单机） | 0 | 只能本机 | 不是真匹配，只演示数据流 | **v1.0** |
+| 局域网（UDP 广播 / mDNS + WebSocket） | 0 | 同 Wi-Fi / 热点 | 校园网常开 AP 隔离（广播不通）；iOS 需本地网络权限；Android 需 multicast | v1.1 可选 |
+| BLE | 0 | 10–50 m，前台 | 权限多、后台限制大 | v1.1 可选，仅前台 |
+| 轻云 | 免费层 | 跨网络 | 选型、滥用、合规、国内网络 | v1.1 主路线 |
+
+轻云候选：**Supabase**（Postgres + Realtime + 匿名 Auth，免费层够用，国内访问一般）；**Cloudflare Workers + D1 + Durable Objects**（便宜、要自己写 API，国内访问一般）；**轻 VPS**（可控、有运维）。到 v1.1 再按当时情况定，不在 v1 引入。
+
+**推荐组合**：v1.0 `RoomRepository` 接口 + `LocalRoomRepository`（纯本地）；v1.1 `SupabaseRoomRepository` 为主，BLE / 局域网做可选增强。
+
+---
+
+## 4. 架构
+
+### 4.1 目录结构（feature-first）
+
+```
+campus_run_match/
+├─ lib/
+│  ├─ main.dart
+│  ├─ app.dart                          # CupertinoApp 壳 + 主题 + 路由
+│  ├─ core/
+│  │  ├─ theme/app_tokens.dart          # 字号 / 色板 / 间距 / 圆角（唯一出处）
+│  │  ├─ theme/app_theme.dart
+│  │  ├─ widgets/                       # 大标题导航、分组列表、PrimaryButton、EmptyState、Loading
+│  │  ├─ geo/geo_utils.dart             # haversine、GCJ-02↔WGS-84、坐标校验
+│  │  └─ config/app_config.dart         # tile URL、候选阈值等
+│  ├─ features/
+│  │  ├─ campus/
+│  │  │  ├─ domain/campus.dart          # Campus, MeetingSpot, Coordinate, CampusStatus
+│  │  │  ├─ domain/location_fix.dart    # Fix(lat, lon, accuracyM, source, at)
+│  │  │  ├─ domain/campus_matcher.dart  # 纯函数：候选 + 打分 + 分档（单测主战场）
+│  │  │  ├─ data/campus_repository.dart        # 内置 JSON 读取 + 校验
+│  │  │  ├─ data/campus_selection_store.dart   # 本地记住的校区
+│  │  │  └─ presentation/ (location_page, campus_confirm_sheet, campus_search_page, campus_home_page)
+│  │  ├─ location/                      # geolocator 封装：权限、定位、错误归一化
+│  │  ├─ room/
+│  │  │  ├─ domain/run_room.dart        # RunRoom + RoomCode
+│  │  │  ├─ data/room_repository.dart   # 接口
+│  │  │  ├─ data/local_room_repository.dart
+│  │  │  └─ presentation/ (create_room_sheet, join_room_page, room_detail_page)
+│  │  ├─ run/
+│  │  │  ├─ domain/run_session.dart
+│  │  │  ├─ data/run_store.dart         # runs/<id>.json
+│  │  │  └─ presentation/ (run_page, run_summary_page, run_list_page)
+│  │  └─ settings/presentation/settings_page.dart
+├─ assets/data/campuses.json
+├─ tool/validate_campus_data.dart
+├─ test/
+├─ docs/v1-blueprint.md
+├─ .github/workflows/android.yml
+└─ pubspec.yaml
+```
+
+### 4.2 模块职责
+
+| 模块 | 职责 | 不负责 |
+|---|---|---|
+| `core` | token、通用组件、几何 / 坐标工具、配置 | 业务状态 |
+| `campus` | 校区数据读取、候选打分、确认 / 记忆 / 搜索 | 地图绘制、定位权限本身 |
+| `location` | geolocator 封装：权限状态、单次定位、错误归一化 | 决定去哪个校区 |
+| `room` | 房间模型、房间码生成、创建 / 加入 / 过期 | 聊天、成员社交 |
+| `run` | 跑步会话、点位采样、本地保存、统计 | 云端上传、成绩 |
+| `settings` | 当前校区切换 / 重置、清除本地数据、关于 | — |
+
+### 4.3 校区打分思路
+
+输入 `Fix{lat, lon, accuracyM, source, at}`；候选只取 `status != rejected`。
+
+1. 统一到 WGS-84（`source` 标明是 GCJ-02 才转换）。
+2. 到校区**边缘**的距离：`edgeM = max(0, haversine(fix, campus.center) − campus.radiusM)`（比只算中心点公平，用半径做粗修正）。
+3. 分档（`reach = max(300, accuracyM)`）：
+   - **主候选**：`edgeM ≤ reach`
+   - **备选**：`reach < edgeM ≤ 1000`
+   - **不进候选**：`edgeM > 1000` → 只给「搜索校区」入口
+   - `accuracyM > 200` → 标「低置信」，仍列全部 / 不隐藏相邻校区
+4. 排序分：`score = edgeM − memoryBonus`
+   - `memoryBonus = 200 m`：仅当该校区是用户上次**手动确认**的，且本次 `edgeM ≤ 1000`
+   - 并列按 campus 名称排，保证结果确定
+5. matcher 只返回 `List<CampusCandidate>`，**永不自动选中**；写入「已确认」只能来自用户点按。
+6. 纯函数 + 单测：相邻校区 case（如 A 120 m、B 260 m、精度 20 m）断言排序与分档。
+
+### 4.4 数据 Schema
+
+`assets/data/campuses.json`（schema_version = 1）：
+
+```json
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-16",
+  "campuses": [
+    {
+      "id": "sample-gzdx-dxc",
+      "school": "广州大学",
+      "campus": "大学城校区",
+      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
+      "center": {"lat": 23.0, "lon": 113.0},
+      "radius_m": 800,
+      "status": "pending",
+      "source": {"type": "sample", "ref": "", "updated_at": "2026-12-16"},
+      "spots": [
+        {"id": "sample-gzdx-dxc-track", "name": "田径场", "lat": 23.0, "lon": 113.0, "status": "pending"}
+      ]
+    }
+  ]
+}
+```
+
+- `id`：全局唯一 kebab-case；`status ∈ pending | verified | rejected`；`source.type ∈ sample | manual | osm | pr`。
+- **v1 内置的坐标是占位示例，不是真实测绘**；唯一要「verified」的校区（你自己的学校）等你真机核验后填。
+- 只存：校区中心、粗略半径、集合点名称、粗略坐标。
+
+`RunRoom`（房间最小字段）：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| id | string | 是 | `room_<uuid>` |
+| code | string(6) | 是 | 6 位数字，本地演示用 |
+| campusId | string | 是 | 校区 ID |
+| spotId / spotName | string | 是 | 集合点 |
+| startAt | ISO-8601 | 是 | 出发时间 |
+| distanceKm | double? | 否 | 可选距离 |
+| paceText | string? | 否 | 可选配速（自由文本，如 `6'00"`） |
+| maxMembers | int | 是 | 2–20，默认 4 |
+| note | string? | 否 | 备注 |
+| hostDeviceId | string | 是 | 本地随机 UUID（不是账号） |
+| createdAt / expiresAt | ISO-8601 | 是 | 默认 24 h 过期 |
+
+`RunSession`（仅本地）：`id, startedAt, endedAt, distanceM, durationS, avgPaceSPerKm, points[{lat, lon, accuracyM, tMs}]`。
+
+### 4.5 本地存储
+
+- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`。
+- 跑步记录：`<app documents>/runs/<runId>.json`，一条一个文件（无需 sqflite，可整目录删，方便导出），文件内带 `schemaVersion`。
+- 键名统一带 `_v1` 后缀，方便以后升级。
+- **不存**：账号、IMEI、广告 ID、通讯录、学号 / 姓名 / 手机号。
+- **清除本地数据**：设置页 → 删全部 prefs 键 + 删 runs 目录（二次确认）。
+
+### 4.6 数据更新方式
+
+- v1.0：内置 `assets/data/campuses.json`；PR 修改 → 人工 review + CI `dart run tool/validate_campus_data.dart`（校验 schema、id 唯一、经纬度范围、status 枚举、source 必填、spot 属于 campus）。
+- status 流转：`pending` →（有人复核）→ `verified`；错了就 `rejected` 并留记录。
+- OSM / Overpass 只生成 `pending` 候选，`source.type = "osm"`，注明 © OpenStreetMap contributors（ODbL）。
+- v1.1：启动时可从 GitHub raw 拉最新 JSON（ETag 缓存；失败静默用内置版）。
+
+### 4.7 BLE / 局域网取舍
+
+- v1.0 不做，只在 `room/data/` 留抽象接口，v1.1 能直接插。
+- v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只带 campusId 短哈希 + room code 片段（不放用户标识）；只做「近场发现 + 到场确认」。
+- v1.1 局域网：同 Wi-Fi UDP 广播 / mDNS；遇 AP 隔离提示改用热点。
+- 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
+
+---
+
+## 5. 关键流程
+
+```
+启动 → 已有确认校区？ ─ 否 → 定位页 → 权限 → 定位 → 候选 → 确认 sheet → 写入本地 → 校区主页
+                     └ 是 → 校区主页 → 创建 / 加入房间 → 房间详情
+                                      └ 开始跑步 → 跑步中 → 结束 → 保存 → 记录 Tab
+```
+
+1. **首次打开**：无引导长文。就是定位页：大标题「约跑」+ 定位读数区（经纬度、精度）+ 主按钮「获取定位」。点按才弹系统权限（先一句用途：仅用于给出附近校区候选，仅本机使用）。
+2. **定位**：`geolocator.getCurrentPosition`（timeout 8 s，high accuracy）→ 展示「纬度 23.039200°N / 经度 113.384500°E」「±12 m」→ 立即跑 matcher。失败分支：拒绝 → 空状态「去设置」；系统定位关闭 → 「打开定位设置」；超时 → 「重试」。
+3. **候选**：按 score 排序，每行 = 学校 · 校区 / 右侧「距边界 120 m」/ 上次确认打 ✓；底部永远有「都不是？搜索校区」。精度 > 100 m 时列表上方一行「定位精度较低 ±180 m」。
+4. **确认 / 修正**：点候选 → 底部 sheet（校区名 + 距离 + 主按钮「在此校区约跑」）→ 写本地（manual=true）→ 校区主页。修正：校区主页「切换校区」，或设置页「重置校区」。**已确认后新的定位只更新候选，不自动覆盖已确认校区**（不反复弹窗）。
+5. **进入校区池**：校区主页 = 大标题校区名 + 地图（flutter_map，中心圈 + 写死的集合点 marker）+ 集合点列表 + 「创建房间」「输入房间码加入」+「开始跑步」。
+6. **开始记录**：跑步 Tab → 「开始」→ 定位权限 → 前台定位流（5 s 一次或位移 ≥ 10 m 才记点）→ 页面只显示三个大数字：距离 / 时长 / 配速 + 「暂停」「结束」→ 结束写 `runs/<id>.json` → 记录列表可见；设置页可清空。
+
+---
+
+## 6. 任务拆分（可验收 / 标依赖 / 假数据可跑）
+
+| # | 任务 | 依赖 | 假数据可跑 | 验收标准 |
+|---|---|---|---|---|
+| M0 | 仓库 + 本蓝图 + README + .gitignore | — | — | 仓库已建、首 commit（本轮完成） |
+| M1 | Flutter 工程骨架 + 设计令牌 + 3 tab 壳 + 空状态组件 | — | 是 | `flutter analyze` / `flutter test` 过；三 tab 可切；只有 4 档字号、色值全部来自 token；空状态符合 7.6 |
+| M2 | 校区模型 + 内置示例 JSON + matcher 纯函数 + 单测 | — | 是 | `flutter test` 全绿；3 组 fake fix 的候选排序符合 4.3（含相邻校区 case） |
+| M3 | 定位页（真实定位，显示经纬度 / 精度） | M1, M2 | 半（可注入 fake fix） | 真机显示经纬度 + ±精度；拒绝 / 关闭 / 超时三种空状态都有出口 |
+| M4 | 候选列表 + 确认 sheet + 搜索 + 本地持久化 + 纠错 | M2, M3 | 是 | 确认后重启仍记住并置顶；「都不是」可搜可改选；已确认后不弹窗 |
+| M5 | 地图 + 集合点（flutter_map） | M1, M2 | 是 | 底图加载 + attribution 可见；marker 与集合点列表一致 |
+| M6 | 跑步记录（前台定位、保存、列表、删除） | M3 | 否（真机） | 走 / 跑 ~100 m 保存后距离合理；记录页可见；清除数据后消失 |
+| M7 | 房间码本地演示（创建 / 输入码 / 房间详情） | M2, M4 | 是 | 创建出 6 位码 + 房间字段齐；本机输入码进详情；过期时间生效 |
+| M8 | Android CI 打 APK + README 完善 | M1–M7 | — | push 后 Actions 产出可下载 APK artifact |
+
+**v1.1（本轮不做）**：BLE 前台发现、局域网、轻云房间、二维码、配速工具、数据可视化。
+
+---
+
+## 7. UI 落地
+
+### 7.1 四档字号（唯一 type scale）
+
+| token | 字号 / 行高 | 字重 | 用途 |
+|---|---|---|---|
+| display | 28 / 34 | 600 | 页面大标题、跑步大数字 |
+| title | 20 / 26 | 600 | 区块标题、弹层标题 |
+| body | 17 / 24 | 400 | 正文、列表项、按钮文字 |
+| caption | 13 / 18 | 400 | 辅助信息、距离、tab 标签 |
+
+其它任何地方不得出现新字号。字体走系统默认（iOS SF / Android Roboto）。
+
+### 7.2 色板 token（语义色，深浅两套；无渐变、无红）
+
+| token | light | dark | 用途 |
+|---|---|---|---|
+| bg | #FFFFFF | #0B0B0C | 页面背景 |
+| bgSecondary | #F4F4F5 | #1C1C1E | 分组底、输入框底 |
+| separator | #E5E5EA | #2C2C2E | 0.5 pt 分隔线 |
+| textPrimary | #0A0A0B | #F5F5F7 | 主文字 |
+| textSecondary | #6B6B70 | #9C9CA3 | 次级 |
+| textTertiary | #A1A1A6 | #6B6B70 | 三级 / 占位 |
+| accent | #2563EB | #6B8AFD | 唯一主色：主按钮、选中、关键操作 |
+| onAccent | #FFFFFF | #FFFFFF | 主按钮文字 |
+| scrim | 黑 40% | 黑 60% | sheet 遮罩 |
+
+- 主色只用于：主按钮、选中态（✓）、链接式操作；不大面积铺。
+- 没有红色：危险操作（清除数据）用 textPrimary 加粗 + 二次确认 sheet。
+- 阴影只给 sheet / 浮层，普通页面不加投影。
+
+### 7.3 间距 / 圆角 / 触控
+
+- `space-1 = 8`、`space-2 = 16`、`space-3 = 24`、`space-4 = 32`；页面左右固定 16；区块间距 24；列表行上下 8；行高 ≥ 44。
+- 圆角：`radius-s = 8`（按钮 / 输入框）、`radius-l = 16`（sheet 顶、地图容器）。
+- 最小触控 44×44；所有页面读 `MediaQuery.padding` 安全区。
+
+### 7.4 图标
+
+- 单一家族：**CupertinoIcons**（内置 `cupertino_icons`，SF Symbols 风格）。不用 emoji。
+- 尺寸：工具栏 / tab 24，列表行内 20；不混用其它图标库。
+- 映射：位置 `location`、校区 `graduationcap`、地图 `map`、记录 `chart_bar`、设置 `settings`、搜索 `search`、加号 `plus`、返回 `chevron_back`、关闭 `xmark`、对勾 `checkmark`。
+
+### 7.5 核心页面线框
+
+**A. 定位页（tab「约跑」，未确认校区）**
+
+```
+[safe area]
+约跑                                  (display 28)
+──────────────────────────────
+纬度 23.039200°N
+经度 113.384500°E        ±12 m        (body + caption)
+[ 重新定位 ]                           (次要按钮)
+
+附近校区                               (title 20)
+广州大学 · 大学城校区          120 m ✓
+华南师范大学 · 大学城校区       460 m
+广州美术学院 · 大学城校区       780 m
+都不是？搜索校区 →                      (caption 链接)
+
+[ tab bar ]  约跑   记录   设置
+```
+
+**B. 确认 sheet**（底部弹层，圆角 16，有阴影）
+
+```
+广州大学 · 大学城校区
+距你约 120 m（定位精度 ±12 m）
+[ 在此校区约跑 ]                       (accent 主按钮，44)
+```
+
+**C. 校区主页**
+
+```
+‹ 切换校区    广州大学 · 大学城校区     (title)
+──────────────────────────────
+[ 地图：中心圈 + 集合点 marker ]       (radius-l)
+集合点
+· 田径场
+· 图书馆前广场
+
+[ 创建房间 ]   [ 输入房间码加入 ]
+[ 开始跑步 ]                           (accent 主按钮)
+```
+
+**D. 创建房间 sheet**：集合点 / 出发时间 / 距离（可选）/ 配速（可选）/ 人数上限（默认 4）/ 备注 → 「创建」→ 显示 6 位房间码（display 字号）。
+
+**E. 房间详情**：房间码（display）/ 校区 + 集合点 / 出发时间 / 距离 · 配速 / 人数 / 备注 / 「退出房间」。
+
+**F. 跑步页**：三列大数字 `0.00 km` · `00:00` · `6'00"`（display 28）+ 小地图 polyline + 「暂停」「结束」（结束二次确认）。
+
+**G. 记录 / 设置**：记录列表（日期 + 距离 + 时长）；设置：已确认校区（切换 / 重置）、清除本地数据、关于（项目性质 + 红线 + 署名）。
+
+### 7.6 空状态规则
+
+| 场景 | 呈现（标题 + 至多一行） | 主操作 |
+|---|---|---|
+| 未定位 | 还没有定位 | 获取定位 → 权限说明 |
+| 权限被拒 | 未开启定位权限 | 去设置 |
+| 系统定位关闭 | 定位服务已关闭 | 打开设置 |
+| 定位失败 / 超时 | 定位失败 | 重试 · 搜索校区 |
+| 无候选 | 附近没有已收录校区 | 搜索校区 |
+| 没有跑步记录 | 还没有跑步记录 | 开始一次跑步 |
+| 没有房间 | 还没有房间 | 创建房间 · 加入 |
+| 搜索无结果 | 没有找到这个校区 | 无（可重输） |
+
+规则：不编造数字；空状态只有一个标题 + 一个主操作，不塞长文。
+
+---
+
+## 8. pubspec / CI / iOS 边界
+
+### 8.1 依赖（v1.0 最少）
+
+```yaml
+dependencies:
+  flutter: {sdk: flutter}
+  cupertino_icons: ^1.0.8
+  flutter_map: ^8.x          # 以 pub 当前稳定版为准，首次 pub get 后锁 pubspec.lock
+  latlong2: ^0.9.x
+  geolocator: ^14.x
+  shared_preferences: ^2.x
+  path_provider: ^2.x
+  uuid: ^4.x
+dev_dependencies:
+  flutter_test: {sdk: flutter}
+  flutter_lints: ^6.x
+```
+
+- 不引状态管理库：`ChangeNotifier` / `ValueNotifier` 够了。版本号以实际 `flutter pub add` 写入的为准。
+- 不引 `permission_handler`：`geolocator` 自带定位权限请求；做 BLE 时再引。
+
+### 8.2 GitHub Actions 打 APK
+
+`.github/workflows/android.yml`，push main / PR / tag 触发：
+1. checkout → setup-java（Temurin 17）→ subosito/flutter-action（3.47.5，开 cache）
+2. `flutter pub get` → `flutter analyze` → `flutter test`
+3. `flutter build apk --release --split-per-abi`
+4. `actions/upload-artifact` 上传 apk
+
+签名：Secrets 里放 `ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；workflow 解码生成 `key.properties`（永不进仓库）。没有 secrets 时回退 debug 签名，artifact 名标 `debug-signed`。
+
+`.gitignore` 已排除 `key.properties`、`*.jks`、`*.keystore`、`local.properties`。
+
+### 8.3 iOS 第一版边界
+
+- 只承诺 Android APK 能直接分发。
+- iOS 没有「一键安装」：要 Mac + Xcode 自签；免费 Apple ID 的 7 天过期限制写进 README；不承诺普通用户零门槛。
+- iOS 后台 BLE 限制（R1）写进 README；CI 不跑 iOS 构建。
+
+---
+
+## 9. 下一步
+
+**下一块只做 M1：Flutter 工程骨架 + 设计令牌 + 3 个 tab 空壳 + 空状态组件。** 纯 UI、不接数据，假数据即可跑。
+
+- 运行：
+  ```
+  cd D:\repos\校园跑组团匹配软件
+  flutter create --project-name campus_run_match --platforms android,ios .
+  flutter pub get
+  flutter run
+  ```
+- 验收：`flutter analyze` 0 issue；三 tab 可切换；所有字号 / 色值 / 间距来自 `app_tokens.dart`（grep 不到硬编码 hex）；空状态符合 7.6 表格。
+
+之后按 M2 → M3 → M4 → … → M8，每次只交付一块 + 验收方式。
