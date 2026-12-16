@@ -238,7 +238,7 @@ campus_run_match/
 
 - v1.0 不做，只在 `room/data/` 留抽象接口，v1.1 能直接插。
 - v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只带 campusId 短哈希 + room code 片段（不放用户标识）；只做「近场发现 + 到场确认」。
-- v1.1 局域网：同 Wi-Fi UDP 广播 / mDNS；遇 AP 隔离提示改用热点。
+- v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
 
 ---
@@ -276,8 +276,9 @@ campus_run_match/
 | M9 | 记录页数据可视化（本周 / 本月汇总 + 近 7 天柱状图） | M6 | 是 | 统计口径正确（周一为一周起点、本地自然日）；空列表保持空状态；`dart analyze` / 测试全过 |
 | M10 | 配速工具（算配速 / 算用时 / 算距离） | M1, M6 | 是 | 记录页右上角可进入；三种模式实时计算且非法输入不编造结果；切换模式保留输入；`dart analyze` / 测试全过 |
 | M11 | 跑步记录详情 + 导出 GPX | M6 | 是 | 列表点击记录进详情（日期 / 三项数据 / 轨迹地图 / 轨迹点数）；导出 GPX 1.1 文件并可调系统分享；无轨迹点不可导出；`dart analyze` / 测试全过 |
+| M12 | 局域网房间发现（UDP 广播，前台手动共享） | M7 | 是（可注入假传输） | 房间详情可手动开启 / 停止共享并前台回应 probe；校区主页「附近房间」可发现同 Wi-Fi 房间并按出发时间排序；远程详情只读可关闭；协议拒绝非法 / 超长 / 无版本数据包；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）与轨迹导出 GPX（M11）已完成；BLE 前台发现、局域网、轻云房间、二维码仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）与局域网房间发现（M12）已完成；BLE 前台发现、轻云房间、二维码仍未做。
 
 ---
 
@@ -437,7 +438,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -458,3 +459,6 @@ dev_dependencies:
 
 - M11 验收：记录列表点击一条记录进入详情页，显示日期、距离 / 时长 / 配速、轨迹地图（OSM 底图 + polyline + 署名）与轨迹点数；点「导出 GPX」生成 GPX 1.1 文件（`<?xml ...?>`、`<gpx version="1.1" creator="campus-run-match">`、每个轨迹点含 6 位小数 WGS-84 `lat` / `lon` 与 UTC `<time>`，不补造点），写 `<app documents>/exports/run_<id>.gpx` 后调系统分享；无轨迹点的记录显示占位且按钮不可用；导出失败弹提示。新增 `test/gpx_test.dart` 7 条，`dart analyze` 0 issue、119 条测试全过。
 - M11 备注：纯函数 `lib/features/run/domain/gpx.dart`（含 XML 转义与安全文件名）；导出封装 `lib/features/run/data/run_gpx_exporter.dart`（`ShareGpxExporter`，测试可注入假导出器）；新增依赖 `share_plus`（仅系统分享，不联网上传；iPad 分享以按钮位置为锚点）。后续 v1.1 剩余项：BLE 前台发现、局域网、轻云房间、二维码。
+
+- M12 验收：房间详情页点「共享给附近设备」开启（再点停止 / 退出页面自动停止），同一 Wi-Fi 下另一台设备从校区主页「附近房间（局域网）」能看到房间并按出发时间排序；点进详情只读显示房间码 / 校区 / 集合点 / 出发时间 / 距离 · 配速 / 人数 / 备注，底部「关闭」返回；UDP probe / offer 协议对 app、版本、类型、房间码、人数、距离、时间、长度做校验，坏包 / 超长包忽略；无设备 ID 外泄；共享开启失败或搜索失败有文案提示不崩溃；新增 `test/lan_room_test.dart` 10 条，`dart analyze` 0 issue、129 条测试全过。
+- M12 备注：协议与传输 `lib/features/room/domain/lan_room_protocol.dart`、`lib/features/room/data/lan_transport.dart`（`LanTransport` 可注入内存假网络）、`lan_room_announcer.dart`、`lan_room_finder.dart`；只在房间详情页前台且用户手动开启时监听固定 UDP 端口 45454，发现端用临时端口广播 probe、共享端单播回 offer；发现页 2.5 s 收集结果。iOS 已加 `NSLocalNetworkUsageDescription`，Android 沿用 `INTERNET`；校园网 AP 隔离 / 访客网络可能发现不到。剩余 v1.1：BLE 前台发现、轻云房间、二维码。

@@ -5,10 +5,12 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/lan_room_finder.dart';
 import '../../room/data/local_room_repository.dart';
 import '../../room/data/room_repository.dart';
 import '../../room/presentation/create_room_sheet.dart';
 import '../../room/presentation/join_room_page.dart';
+import '../../room/presentation/nearby_rooms_page.dart';
 import '../../room/presentation/room_detail_page.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_tracking_page.dart';
@@ -30,6 +32,7 @@ class CampusHomePage extends StatelessWidget {
     this.tileProvider,
     this.runController,
     this.roomRepository,
+    this.nearbyRoomFinder,
   });
 
   final Campus campus;
@@ -44,6 +47,9 @@ class CampusHomePage extends StatelessWidget {
 
   /// 房间仓库（由 HomeShell 共享；直接构造页面时按需自建）。
   final RoomRepository? roomRepository;
+
+  /// 测试注入假局域网发现器；正常为 null（UDP 广播）。
+  final NearbyRoomFinder? nearbyRoomFinder;
 
   RoomRepository _roomRepository() => roomRepository ?? LocalRoomRepository();
 
@@ -70,10 +76,16 @@ class CampusHomePage extends StatelessWidget {
     final repository = _roomRepository();
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => JoinRoomPage(
-          repository: repository,
-          campuses: controller.campuses,
-        ),
+        builder: (_) =>
+            JoinRoomPage(repository: repository, campuses: controller.campuses),
+      ),
+    );
+  }
+
+  void _openNearbyRooms(BuildContext context) {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => NearbyRoomsPage(finder: nearbyRoomFinder),
       ),
     );
   }
@@ -204,6 +216,12 @@ class CampusHomePage extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.s1),
+            SecondaryButton(
+              key: const ValueKey('nearby-rooms-button'),
+              label: '附近房间（局域网）',
+              onPressed: () => _openNearbyRooms(context),
             ),
             const SizedBox(height: AppSpacing.s2),
             PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
