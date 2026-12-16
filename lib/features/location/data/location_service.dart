@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../campus/domain/location_fix.dart';
 
@@ -38,6 +39,10 @@ abstract interface class LocationService {
   /// 取一次当前位置（原始坐标系写在 [LocationFix.coordinateSystem]）。
   Future<LocationFix> getCurrentFix();
 
+  /// 前台定位流：仅在前台记录时订阅；取消订阅即停止定位。
+  /// 权限被拒 / 定位关闭等以 [LocationException] 错误事件发出。
+  Stream<LocationFix> watchForeground();
+
   /// 打开本 App 的系统设置页（权限被拒时）。
   Future<bool> openAppSettings();
 
@@ -56,20 +61,7 @@ class GeolocatorLocationService implements LocationService {
   @override
   Future<LocationFix> getCurrentFix() async {
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        throw const LocationException(LocationFailureKind.serviceDisabled);
-      }
-
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever ||
-          permission == LocationPermission.unableToDetermine) {
-        throw const LocationException(LocationFailureKind.permissionDenied);
-      }
+      await _ensureLocationReady();
 
       final position = await Geolocator.getCurrentPosition(
         locationSettings: LocationSettings(
@@ -78,18 +70,7 @@ class GeolocatorLocationService implements LocationService {
         ),
       );
 
-      final accuracy = position.accuracy;
-      return LocationFix(
-        coordinate: Coordinate(position.latitude, position.longitude),
-        accuracyM: accuracy.isFinite && accuracy > 0 ? accuracy : 0,
-        source: LocationSource.gps,
-        at: position.timestamp,
-        // 国内 iOS CoreLocation 返回 GCJ-02；Android 原生 GPS 按 WGS-84 处理。
-        // 统一在入口标注，matcher 打分前转成 WGS-84。
-        coordinateSystem: defaultTargetPlatform == TargetPlatform.iOS
-            ? CoordinateSystem.gcj02
-            : CoordinateSystem.wgs84,
-      );
+      return _fixFromPosition(position);
     } on LocationException {
       rethrow;
     } on TimeoutException {
@@ -101,6 +82,75 @@ class GeolocatorLocationService implements LocationService {
     } catch (error) {
       throw LocationException(LocationFailureKind.unknown, '$error');
     }
+  }
+
+  @override
+  Stream<LocationFix> watchForeground() async* {
+    try {
+      await _ensureLocationReady();
+      final stream = Geolocator.getPositionStream(
+        locationSettings: _foregroundLocationSettings(),
+      );
+      await for (final position in stream) {
+        yield _fixFromPosition(position);
+      }
+    } on LocationException {
+      rethrow;
+    } on TimeoutException {
+      throw const LocationException(LocationFailureKind.timeout);
+    } on LocationServiceDisabledException {
+      throw const LocationException(LocationFailureKind.serviceDisabled);
+    } on PermissionDeniedException {
+      throw const LocationException(LocationFailureKind.permissionDenied);
+    } catch (error) {
+      throw LocationException(LocationFailureKind.unknown, '$error');
+    }
+  }
+
+  Future<void> _ensureLocationReady() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      throw const LocationException(LocationFailureKind.serviceDisabled);
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever ||
+        permission == LocationPermission.unableToDetermine) {
+      throw const LocationException(LocationFailureKind.permissionDenied);
+    }
+  }
+
+  LocationSettings _foregroundLocationSettings() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: AppConfig.runUpdateDistanceM,
+        intervalDuration: AppConfig.runUpdateInterval,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: AppConfig.runUpdateDistanceM,
+    );
+  }
+
+  LocationFix _fixFromPosition(Position position) {
+    final accuracy = position.accuracy;
+    return LocationFix(
+      coordinate: Coordinate(position.latitude, position.longitude),
+      accuracyM: accuracy.isFinite && accuracy > 0 ? accuracy : 0,
+      source: LocationSource.gps,
+      at: position.timestamp,
+      // 国内 iOS CoreLocation 返回 GCJ-02；Android 原生 GPS 按 WGS-84 处理。
+      // 统一在入口标注，matcher / 跑步轨迹使用前转成 WGS-84。
+      coordinateSystem: defaultTargetPlatform == TargetPlatform.iOS
+          ? CoordinateSystem.gcj02
+          : CoordinateSystem.wgs84,
+    );
   }
 
   @override

@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'features/campus/application/campus_selection_controller.dart';
 import 'features/home/presentation/home_shell.dart';
 import 'features/location/data/location_service.dart';
+import 'features/run/application/run_list_controller.dart';
 
 class CampusRunApp extends StatelessWidget {
   const CampusRunApp({
@@ -12,12 +13,14 @@ class CampusRunApp extends StatelessWidget {
     this.campusController,
     this.locationService,
     this.tileProvider,
+    this.runController,
   });
 
   /// 测试 / 假数据注入；正常启动为 null。
   final CampusSelectionController? campusController;
   final LocationService? locationService;
   final TileProvider? tileProvider;
+  final RunListController? runController;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +41,7 @@ class CampusRunApp extends StatelessWidget {
         campusController: campusController,
         locationService: locationService,
         tileProvider: tileProvider,
+        runController: runController,
       ),
     );
   }

@@ -25,4 +25,15 @@ abstract final class AppConfig {
 
   /// 校区主页地图容器高度（8 的倍数）。
   static const double mapHeight = 320;
+
+  /// 跑步轨迹小地图高度（8 的倍数）。
+  static const double runMapHeight = 192;
+
+  /// 前台定位流：Android 每 5 s 或位移 ≥ 10 m 才回调一次。
+  static const Duration runUpdateInterval = Duration(seconds: 5);
+  static const int runUpdateDistanceM = 10;
+
+  /// 轨迹过滤：相邻点太近（抖动）不计距离；精度太差（>100 m）的点直接丢弃。
+  static const double runMinPointDistanceM = 2.0;
+  static const double runMaxAccuracyM = 100.0;
 }

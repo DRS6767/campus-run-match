@@ -6,6 +6,7 @@ import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/domain/campus.dart';
 import '../../campus/presentation/location_page.dart';
 import '../../location/data/location_service.dart';
+import '../../run/application/run_list_controller.dart';
 import 'about_page.dart';
 
 enum _CampusAction { switchCampus, reset }
@@ -16,10 +17,12 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.controller,
     this.locationService,
+    this.runController,
   });
 
   final CampusSelectionController controller;
   final LocationService? locationService;
+  final RunListController? runController;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +144,7 @@ class SettingsPage extends StatelessWidget {
     );
     if (confirmed == true) {
       await controller.clearLocalData();
+      await runController?.clearAll();
     }
   }
 }

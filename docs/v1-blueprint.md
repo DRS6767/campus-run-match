@@ -399,10 +399,10 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_map: ^8.4.0        # 首次 pub get 后已锁 pubspec.lock
   latlong2: ^0.10.1
-  geolocator: ^14.x
-  shared_preferences: ^2.x
-  path_provider: ^2.x
-  uuid: ^4.x
+  geolocator: ^14.2.0
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
+  uuid: ^4.7.0
 dev_dependencies:
   flutter_test: {sdk: flutter}
   flutter_lints: ^6.x
@@ -433,9 +433,11 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M5；下一块只做 M6：跑步记录（前台定位 + 本地保存 + 列表 + 删除）。** 假数据可跑。
+**已完成 M1 → M6；下一块只做 M7：房间码（创房 / 入房 / 成员列表）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
+- M6 验收：记录 tab / 校区主页「开始跑步」→ 前台定位流；走 / 跑 ~100 m、30 s 保存后距离 0.10 km、配速 5'00"（单测用 +0.0009° 纬度 ≈ 100.08 m）；记录列表可见，左滑确认删除；设置页清除本地数据后记录同步消失；`dart analyze` 0 issue、78 条测试全过。
+- M6 备注：跑步页含三列大数字 + 轨迹小地图（OSM 底图与署名复用同一套配置）+ 暂停 / 继续 / 结束；确认「结束跑步？」期间自动暂停计时；暂停期间不接收点，继续后首点只作新段起点；数据存 `<app documents>/runs/<runId>.json`（`schema_version: 1`），损坏的单个文件读取时跳过；应用前后台切换无后台定位（仅前台记录，页面有说明）。
 
-之后按 M6 → M7 → M8，每次只交付一块 + 验收方式。
+之后按 M7 → M8，每次只交付一块 + 验收方式。

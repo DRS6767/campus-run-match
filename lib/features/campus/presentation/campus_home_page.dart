@@ -2,7 +2,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/primary_button.dart';
 import '../../location/data/location_service.dart';
+import '../../run/application/run_list_controller.dart';
+import '../../run/presentation/run_tracking_page.dart';
 import '../application/campus_selection_controller.dart';
 import '../domain/campus.dart';
 import 'campus_map.dart';
@@ -19,6 +22,7 @@ class CampusHomePage extends StatelessWidget {
     required this.controller,
     this.locationService,
     this.tileProvider,
+    this.runController,
   });
 
   final Campus campus;
@@ -27,6 +31,28 @@ class CampusHomePage extends StatelessWidget {
 
   /// 测试注入假瓦片源；正常启动为 null。
   final TileProvider? tileProvider;
+
+  /// 跑步记录 controller（由 HomeShell 共享；直接构造页面时可为 null）。
+  final RunListController? runController;
+
+  void _startRun(BuildContext context) {
+    final shared = runController;
+    final controller = shared ?? RunListController();
+    Navigator.of(context)
+        .push(
+          CupertinoPageRoute<void>(
+            builder: (_) => RunTrackingPage(
+              runController: controller,
+              locationService: locationService,
+              tileProvider: tileProvider,
+              initialCenter: campus.center,
+            ),
+          ),
+        )
+        .whenComplete(() {
+          if (shared == null) controller.dispose();
+        });
+  }
 
   void _openSwitcher(BuildContext context) {
     Navigator.of(context).push(
@@ -110,6 +136,8 @@ class CampusHomePage extends StatelessWidget {
                     ),
                   ),
                 ),
+            const SizedBox(height: AppSpacing.s3),
+            PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
           ],
         ),
       ),

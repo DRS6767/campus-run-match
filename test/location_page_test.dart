@@ -54,6 +54,9 @@ class _FakeLocationService implements LocationService {
     locationSettingsCalls++;
     return true;
   }
+
+  @override
+  Stream<LocationFix> watchForeground() => const Stream<LocationFix>.empty();
 }
 
 /// 广州美术学院大学城校区中心（与 assets/data/campuses.json 一致）。

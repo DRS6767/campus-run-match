@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
+import '../../run/application/run_list_controller.dart';
 import '../application/campus_selection_controller.dart';
 import 'campus_home_page.dart';
 import 'location_page.dart';
@@ -16,11 +17,13 @@ class CampusRootPage extends StatefulWidget {
     required this.controller,
     this.locationService,
     this.tileProvider,
+    this.runController,
   });
 
   final CampusSelectionController controller;
   final LocationService? locationService;
   final TileProvider? tileProvider;
+  final RunListController? runController;
 
   @override
   State<CampusRootPage> createState() => _CampusRootPageState();
@@ -60,6 +63,7 @@ class _CampusRootPageState extends State<CampusRootPage> {
             controller: controller,
             locationService: widget.locationService,
             tileProvider: widget.tileProvider,
+            runController: widget.runController,
           );
         }
         return LocationPage(

@@ -52,6 +52,9 @@ class _FakeLocationService implements LocationService {
 
   @override
   Future<bool> openLocationSettings() async => true;
+
+  @override
+  Stream<LocationFix> watchForeground() => const Stream<LocationFix>.empty();
 }
 
 const _gafaCenter = Coordinate(23.041452, 113.377235);

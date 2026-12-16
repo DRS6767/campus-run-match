@@ -79,6 +79,6 @@ class CampusSelectionController extends ChangeNotifier {
     await store.clear();
   }
 
-  /// 设置页「清除本地数据」：M4 先清已确认校区；跑步记录目录在 M6 接入。
+  /// 设置页「清除本地数据」：清已确认校区；跑步记录由 RunListController.clearAll 一起清。
   Future<void> clearLocalData() => reset();
 }

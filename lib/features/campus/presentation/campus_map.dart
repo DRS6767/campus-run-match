@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/osm_attribution.dart';
 import '../domain/campus.dart';
 
 /// 校区地图：OSM 底图 + 校区中心圈 + 集合点 marker + 固定署名。
@@ -91,18 +92,7 @@ class CampusMap extends StatelessWidget {
                   ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.s1),
-              child: SimpleAttributionLayer(
-                key: const ValueKey('campus-map-attribution'),
-                backgroundColor: c.bg.withValues(alpha: 0.92),
-                foregroundColor: c.textSecondary,
-                builder: (context) => Text(
-                  AppConfig.osmAttributionText,
-                  style: AppText.caption.copyWith(color: c.textSecondary),
-                ),
-              ),
-            ),
+            const OsmAttribution(key: ValueKey('campus-map-attribution')),
           ],
         ),
       ),

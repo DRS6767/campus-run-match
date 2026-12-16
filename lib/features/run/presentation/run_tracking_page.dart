@@ -1,0 +1,560 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/geo/geo_utils.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/osm_attribution.dart';
+import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/secondary_button.dart';
+import '../../location/data/location_service.dart';
+import '../application/run_list_controller.dart';
+import '../application/run_tracking_controller.dart';
+import '../domain/run_session.dart';
+
+/// 跑步页：三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 结束。
+///
+/// 只做前台定位记录；结束二次确认后写 `runs/<id>.json`。
+class RunTrackingPage extends StatefulWidget {
+  const RunTrackingPage({
+    super.key,
+    required this.runController,
+    this.locationService,
+    this.tileProvider,
+    this.initialCenter,
+  });
+
+  final RunListController runController;
+  final LocationService? locationService;
+  final TileProvider? tileProvider;
+
+  /// 从校区主页进来时先用校区中心当小地图初始视野。
+  final Coordinate? initialCenter;
+
+  @override
+  State<RunTrackingPage> createState() => _RunTrackingPageState();
+}
+
+class _RunTrackingPageState extends State<RunTrackingPage> {
+  late final LocationService _service =
+      widget.locationService ?? const GeolocatorLocationService();
+  final RunTrackingController _tracking = RunTrackingController();
+  bool _allowPop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tracking.start(_service);
+  }
+
+  @override
+  void dispose() {
+    _tracking.dispose();
+    super.dispose();
+  }
+
+  void _popNow() {
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  Future<void> _confirmDiscard() async {
+    final wasRunning = _tracking.status == RunTrackingStatus.running;
+    if (wasRunning) _tracking.pause();
+    final discard = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('放弃这次跑步？'),
+        content: const Text('本次记录不会保存。'),
+        actions: [
+          CupertinoDialogAction(
+            key: const ValueKey('keep-running'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('继续跑'),
+          ),
+          CupertinoDialogAction(
+            key: const ValueKey('confirm-discard-run'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('放弃'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (discard == true) {
+      _popNow();
+    } else if (wasRunning && _tracking.status == RunTrackingStatus.paused) {
+      _tracking.resume();
+    }
+  }
+
+  Future<void> _finish() async {
+    if (_tracking.isSaving) return;
+    final wasRunning = _tracking.status == RunTrackingStatus.running;
+    if (wasRunning) _tracking.pause();
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('结束跑步？'),
+        content: const Text('将保存本次跑步记录。'),
+        actions: [
+          CupertinoDialogAction(
+            key: const ValueKey('continue-running'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('继续跑'),
+          ),
+          CupertinoDialogAction(
+            key: const ValueKey('confirm-finish-run'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('结束'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) {
+      if (wasRunning && _tracking.status == RunTrackingStatus.paused) {
+        _tracking.resume();
+      }
+      return;
+    }
+
+    try {
+      await _tracking.finishAndSave(widget.runController);
+      if (!mounted) return;
+      _popNow();
+    } catch (_) {
+      if (!mounted) return;
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('保存失败'),
+          content: const Text('没有写入本地，请再试一次。'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return CupertinoPageScaffold(
+      backgroundColor: c.bg,
+      child: SafeArea(
+        child: ListenableBuilder(
+          listenable: _tracking,
+          builder: (context, _) {
+            final status = _tracking.status;
+            return PopScope(
+              canPop: !_tracking.isActive || _allowPop,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _confirmDiscard();
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(context, status),
+                  Expanded(
+                    child: status == RunTrackingStatus.failed
+                        ? _failureView(context)
+                        : _trackingView(context, status),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, RunTrackingStatus status) {
+    final c = AppColors.of(context);
+    final statusText = switch (status) {
+      RunTrackingStatus.starting => '等待定位',
+      RunTrackingStatus.running => '记录中',
+      RunTrackingStatus.paused => '已暂停',
+      RunTrackingStatus.failed => '',
+      RunTrackingStatus.finished => '',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.page,
+        vertical: AppSpacing.s1,
+      ),
+      child: SizedBox(
+        height: AppSpacing.minTouch,
+        child: Row(
+          children: [
+            CupertinoButton(
+              key: const ValueKey('run-back'),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, AppSpacing.minTouch),
+              onPressed: _tracking.isActive
+                  ? _confirmDiscard
+                  : () => Navigator.of(context).pop(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(CupertinoIcons.chevron_back, size: 20, color: c.accent),
+                  const SizedBox(width: AppSpacing.s1),
+                  Text('返回', style: AppText.body.copyWith(color: c.accent)),
+                ],
+              ),
+            ),
+            const Spacer(),
+            if (statusText.isNotEmpty)
+              Text(
+                statusText,
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _failureView(BuildContext context) {
+    final kind = _tracking.failureKind;
+    switch (kind) {
+      case LocationFailureKind.permissionDenied:
+        return EmptyState(
+          icon: CupertinoIcons.location,
+          title: '未开启定位权限',
+          message: '跑步记录需要前台定位，仅本机使用。',
+          primaryLabel: '去设置',
+          onPrimary: () => _service.openAppSettings(),
+          secondaryLabel: '重试',
+          onSecondary: _retry,
+        );
+      case LocationFailureKind.serviceDisabled:
+        return EmptyState(
+          icon: CupertinoIcons.location,
+          title: '定位服务已关闭',
+          message: '打开系统定位后再回来重试。',
+          primaryLabel: '打开设置',
+          onPrimary: () => _service.openLocationSettings(),
+          secondaryLabel: '重试',
+          onSecondary: _retry,
+        );
+      case LocationFailureKind.timeout:
+      case LocationFailureKind.unknown:
+      case null:
+        return EmptyState(
+          icon: CupertinoIcons.location,
+          title: '定位失败',
+          message: '没有拿到定位，请重试。',
+          primaryLabel: '重试',
+          onPrimary: _retry,
+        );
+    }
+  }
+
+  void _retry() => _tracking.start(_service);
+
+  Widget _trackingView(BuildContext context, RunTrackingStatus status) {
+    final c = AppColors.of(context);
+    final isStarting = status == RunTrackingStatus.starting;
+    final isPaused = status == RunTrackingStatus.paused;
+    final paceText = formatRunPace(
+      _tracking.avgPaceSPerKm,
+      distanceM: _tracking.distanceM,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.s1,
+        AppSpacing.page,
+        AppSpacing.s2,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: AppSpacing.s1),
+          Row(
+            children: [
+              _StatColumn(
+                valueKey: const ValueKey('run-distance'),
+                value: '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
+                label: '距离',
+              ),
+              _StatColumn(
+                valueKey: const ValueKey('run-duration'),
+                value: formatRunDuration(_tracking.durationS),
+                label: '时长',
+              ),
+              _StatColumn(
+                valueKey: const ValueKey('run-pace'),
+                value: paceText,
+                label: '配速',
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s3),
+          _RunTrackMap(
+            points: _tracking.points,
+            initialCenter: widget.initialCenter,
+            tileProvider: widget.tileProvider,
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          SizedBox(
+            height: AppSpacing.s3,
+            child: Center(
+              child: isStarting
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CupertinoActivityIndicator(),
+                        const SizedBox(width: AppSpacing.s1),
+                        Text(
+                          '正在获取定位…',
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    )
+                  : isPaused
+                  ? Text(
+                      '已暂停，点「继续」接着记录',
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              Expanded(
+                child: SecondaryButton(
+                  key: const ValueKey('run-pause-toggle'),
+                  label: isPaused ? '继续' : '暂停',
+                  onPressed: status == RunTrackingStatus.running
+                      ? _tracking.pause
+                      : isPaused
+                      ? _tracking.resume
+                      : null,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s2),
+              Expanded(
+                child: PrimaryButton(
+                  key: const ValueKey('run-finish-button'),
+                  label: '结束',
+                  onPressed: _tracking.isSaving ? null : _finish,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          Text(
+            '仅在前台记录，锁屏或切到后台不保证继续计速。',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(color: c.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.s1),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatColumn extends StatelessWidget {
+  const _StatColumn({
+    required this.valueKey,
+    required this.value,
+    required this.label,
+  });
+
+  final Key valueKey;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              key: valueKey,
+              maxLines: 1,
+              style: AppText.display.copyWith(color: c.textPrimary),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 轨迹小地图：等待定位时显示占位；有轨迹后画 polyline + 当前点。
+class _RunTrackMap extends StatefulWidget {
+  const _RunTrackMap({
+    required this.points,
+    required this.initialCenter,
+    required this.tileProvider,
+  });
+
+  final List<RunPoint> points;
+  final Coordinate? initialCenter;
+  final TileProvider? tileProvider;
+
+  @override
+  State<_RunTrackMap> createState() => _RunTrackMapState();
+}
+
+class _RunTrackMapState extends State<_RunTrackMap> {
+  final MapController _mapController = MapController();
+
+  @override
+  void didUpdateWidget(covariant _RunTrackMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.points.length != oldWidget.points.length &&
+        widget.points.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fitToPoints();
+      });
+    }
+  }
+
+  void _fitToPoints() {
+    final latLngs = [
+      for (final p in widget.points) LatLng(p.coordinate.lat, p.coordinate.lon),
+    ];
+    if (latLngs.isEmpty) return;
+    if (latLngs.length == 1) {
+      _mapController.move(latLngs.first, 16);
+    } else {
+      _mapController.fitCamera(
+        CameraFit.coordinates(
+          coordinates: latLngs,
+          padding: const EdgeInsets.all(AppSpacing.s4),
+          maxZoom: AppConfig.mapFitMaxZoom,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final latLngs = [
+      for (final p in widget.points) LatLng(p.coordinate.lat, p.coordinate.lon),
+    ];
+
+    if (latLngs.isEmpty && widget.initialCenter == null) {
+      return Container(
+        height: AppConfig.runMapHeight,
+        decoration: BoxDecoration(
+          color: c.bgSecondary,
+          borderRadius: BorderRadius.circular(AppRadius.l),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '等待定位…',
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        ),
+      );
+    }
+
+    final startCenter = latLngs.isNotEmpty
+        ? latLngs.first
+        : LatLng(widget.initialCenter!.lat, widget.initialCenter!.lon);
+    final initialFit = latLngs.length >= 2
+        ? CameraFit.coordinates(
+            coordinates: latLngs,
+            padding: const EdgeInsets.all(AppSpacing.s4),
+            maxZoom: AppConfig.mapFitMaxZoom,
+          )
+        : null;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.l),
+      child: SizedBox(
+        height: AppConfig.runMapHeight,
+        child: FlutterMap(
+          key: const ValueKey('run-map'),
+          mapController: _mapController,
+          options: MapOptions(
+            initialCenter: startCenter,
+            initialZoom: 16,
+            initialCameraFit: initialFit,
+            minZoom: AppConfig.mapMinZoom.toDouble(),
+            maxZoom: AppConfig.mapMaxZoom.toDouble(),
+            backgroundColor: c.bgSecondary,
+            backgroundGridOptions: null,
+            interactionOptions: const InteractionOptions(
+              flags: InteractiveFlag.none,
+            ),
+          ),
+          children: [
+            TileLayer(
+              key: const ValueKey('run-map-tiles'),
+              urlTemplate: AppConfig.osmTileUrlTemplate,
+              userAgentPackageName: AppConfig.userAgentPackageName,
+              tileProvider: widget.tileProvider ?? NetworkTileProvider(),
+              maxNativeZoom: AppConfig.osmMaxNativeZoom,
+            ),
+            if (latLngs.length >= 2)
+              PolylineLayer(
+                key: const ValueKey('run-map-polyline'),
+                polylines: [
+                  Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
+                ],
+              ),
+            if (latLngs.isNotEmpty)
+              MarkerLayer(
+                key: const ValueKey('run-map-current-layer'),
+                markers: [
+                  Marker(
+                    point: latLngs.last,
+                    width: 24,
+                    height: 24,
+                    child: Center(
+                      child: Container(
+                        key: const ValueKey('run-map-current'),
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.bg, width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            const OsmAttribution(key: ValueKey('run-map-attribution')),
+          ],
+        ),
+      ),
+    );
+  }
+}

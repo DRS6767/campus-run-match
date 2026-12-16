@@ -5,6 +5,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/presentation/campus_root_page.dart';
 import '../../location/data/location_service.dart';
+import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_list_page.dart';
 import '../../settings/presentation/settings_page.dart';
 
@@ -15,12 +16,14 @@ class HomeShell extends StatefulWidget {
     this.campusController,
     this.locationService,
     this.tileProvider,
+    this.runController,
   });
 
   /// 测试 / 假数据注入；默认自建并负责释放。
   final CampusSelectionController? campusController;
   final LocationService? locationService;
   final TileProvider? tileProvider;
+  final RunListController? runController;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -30,6 +33,9 @@ class _HomeShellState extends State<HomeShell> {
   late final CampusSelectionController _controller =
       widget.campusController ?? CampusSelectionController();
   late final bool _ownsController = widget.campusController == null;
+  late final RunListController _runController =
+      widget.runController ?? RunListController();
+  late final bool _ownsRunController = widget.runController == null;
 
   @override
   void initState() {
@@ -40,6 +46,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     if (_ownsController) _controller.dispose();
+    if (_ownsRunController) _runController.dispose();
     super.dispose();
   }
 
@@ -73,11 +80,17 @@ class _HomeShellState extends State<HomeShell> {
             controller: _controller,
             locationService: widget.locationService,
             tileProvider: widget.tileProvider,
+            runController: _runController,
           ),
-          1 => const RunListPage(),
+          1 => RunListPage(
+            controller: _runController,
+            locationService: widget.locationService,
+            tileProvider: widget.tileProvider,
+          ),
           _ => SettingsPage(
             controller: _controller,
             locationService: widget.locationService,
+            runController: _runController,
           ),
         },
       ),
