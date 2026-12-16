@@ -1,13 +1,38 @@
+import 'dart:io';
+
 import 'package:campus_run_match/app.dart';
 import 'package:campus_run_match/core/theme/app_theme.dart';
 import 'package:campus_run_match/core/theme/app_tokens.dart';
 import 'package:campus_run_match/core/widgets/empty_state.dart';
+import 'package:campus_run_match/features/campus/application/campus_selection_controller.dart';
+import 'package:campus_run_match/features/campus/data/campus_repository.dart';
+import 'package:campus_run_match/features/campus/domain/campus.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeCampusRepository extends CampusRepository {
+  const _FakeCampusRepository(this.dataset);
+
+  final CampusDataset dataset;
+
+  @override
+  Future<CampusDataset> loadBundled() async => dataset;
+}
+
+CampusSelectionController _controller() {
+  final dataset = CampusDataset.decode(
+    File('assets/data/campuses.json').readAsStringSync(),
+  );
+  return CampusSelectionController(repository: _FakeCampusRepository(dataset));
+}
 
 void main() {
   testWidgets('三个 tab 可以切换，各自显示空状态', (tester) async {
-    await tester.pumpWidget(const CampusRunApp());
+    SharedPreferences.setMockInitialValues({});
+    final controller = _controller();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(CampusRunApp(campusController: controller));
     await tester.pumpAndSettle();
 
     expect(find.text('还没有定位'), findsOneWidget);

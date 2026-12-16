@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:campus_run_match/core/geo/geo_utils.dart';
 import 'package:campus_run_match/core/theme/app_theme.dart';
+import 'package:campus_run_match/features/campus/application/campus_selection_controller.dart';
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
 import 'package:campus_run_match/features/campus/domain/location_fix.dart';
@@ -9,6 +10,7 @@ import 'package:campus_run_match/features/campus/presentation/location_page.dart
 import 'package:campus_run_match/features/location/data/location_service.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 直接同步读内置 JSON，避免 widget 测试的 FakeAsync 卡在资产通道上。
 class _FakeCampusRepository extends CampusRepository {
@@ -64,20 +66,28 @@ LocationFix _gafaFix({double accuracyM = 12}) => LocationFix(
   at: DateTime.utc(2026, 12, 17, 8),
 );
 
-Future<void> _pumpPage(WidgetTester tester, LocationService service) async {
-  final dataset = CampusDataset.decode(
-    File('assets/data/campuses.json').readAsStringSync(),
-  );
+CampusDataset _loadDataset() =>
+    CampusDataset.decode(File('assets/data/campuses.json').readAsStringSync());
+
+Future<CampusSelectionController> _pumpPage(
+  WidgetTester tester,
+  LocationService service, {
+  CampusSelectionController? controller,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final ctrl =
+      controller ??
+      CampusSelectionController(
+        repository: _FakeCampusRepository(_loadDataset()),
+      );
   await tester.pumpWidget(
     CupertinoApp(
       theme: AppTheme.light(),
-      home: LocationPage(
-        locationService: service,
-        campusRepository: _FakeCampusRepository(dataset),
-      ),
+      home: LocationPage(controller: ctrl, locationService: service),
     ),
   );
-  await tester.pump();
+  await tester.pumpAndSettle();
+  return ctrl;
 }
 
 void main() {
@@ -187,7 +197,7 @@ void main() {
     expect(find.text('±12 m'), findsOneWidget);
   });
 
-  testWidgets('失败空状态的搜索校区先给出下一阶段提示，不做假搜索', (tester) async {
+  testWidgets('定位失败空状态的搜索校区入口进入搜索页', (tester) async {
     final fake = _FakeLocationService([
       const LocationException(LocationFailureKind.unknown),
     ]);
@@ -200,9 +210,7 @@ void main() {
     await tester.tap(find.text('搜索校区'));
     await tester.pumpAndSettle();
 
-    expect(find.text('下一阶段接入。'), findsOneWidget);
-    await tester.tap(find.text('好'));
-    await tester.pumpAndSettle();
-    expect(find.text('下一阶段接入。'), findsNothing);
+    expect(find.text('搜索校区'), findsOneWidget);
+    expect(find.text('广州美术学院 · 大学城校区'), findsOneWidget);
   });
 }

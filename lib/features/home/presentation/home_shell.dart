@@ -1,13 +1,40 @@
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
-import '../../campus/presentation/location_page.dart';
+import '../../campus/application/campus_selection_controller.dart';
+import '../../campus/presentation/campus_root_page.dart';
+import '../../location/data/location_service.dart';
 import '../../run/presentation/run_list_page.dart';
 import '../../settings/presentation/settings_page.dart';
 
 /// 底部三 tab 外壳：约跑 / 记录 / 设置。
-class HomeShell extends StatelessWidget {
-  const HomeShell({super.key});
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, this.campusController, this.locationService});
+
+  /// 测试 / 假数据注入；默认自建并负责释放。
+  final CampusSelectionController? campusController;
+  final LocationService? locationService;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  late final CampusSelectionController _controller =
+      widget.campusController ?? CampusSelectionController();
+  late final bool _ownsController = widget.campusController == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.ensureLoaded();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +62,15 @@ class HomeShell extends StatelessWidget {
       ),
       tabBuilder: (context, index) => CupertinoTabView(
         builder: (context) => switch (index) {
-          0 => const LocationPage(),
+          0 => CampusRootPage(
+            controller: _controller,
+            locationService: widget.locationService,
+          ),
           1 => const RunListPage(),
-          _ => const SettingsPage(),
+          _ => SettingsPage(
+            controller: _controller,
+            locationService: widget.locationService,
+          ),
         },
       ),
     );

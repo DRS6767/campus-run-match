@@ -2,13 +2,14 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
-import '../../../core/widgets/next_stage_dialog.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
-import '../../campus/data/campus_repository.dart';
-import '../../campus/domain/campus_matcher.dart';
-import '../../campus/domain/location_fix.dart';
 import '../../location/data/location_service.dart';
+import '../application/campus_selection_controller.dart';
+import '../domain/campus_matcher.dart';
+import '../domain/location_fix.dart';
+import 'campus_confirm_sheet.dart';
+import 'campus_search_page.dart';
 
 sealed class _PageState {
   const _PageState();
@@ -36,15 +37,24 @@ class _Failure extends _PageState {
   final LocationFailureKind kind;
 }
 
-/// 约跑 tab · 定位页（M3）：真实定位 → 展示经纬度 / 精度 → 立刻跑 matcher。
+/// 定位页：真实定位 → 展示经纬度 / 精度 → 跑 matcher → 候选可点选确认。
 ///
-/// 候选只读展示；点选确认、搜索校区、本地记忆留在 M4。
+/// [inTab] 为 true 时是约跑 tab 根页面；false 时是从校区主页 / 设置推入的
+/// 「切换校区」页（带返回）。
 class LocationPage extends StatefulWidget {
-  const LocationPage({super.key, this.locationService, this.campusRepository});
+  const LocationPage({
+    super.key,
+    required this.controller,
+    this.locationService,
+    this.inTab = true,
+  });
+
+  final CampusSelectionController controller;
 
   /// 测试 / 假数据注入；默认走 geolocator。
   final LocationService? locationService;
-  final CampusRepository? campusRepository;
+
+  final bool inTab;
 
   @override
   State<LocationPage> createState() => _LocationPageState();
@@ -54,8 +64,6 @@ class _LocationPageState extends State<LocationPage>
     with WidgetsBindingObserver {
   late final LocationService _service =
       widget.locationService ?? const GeolocatorLocationService();
-  late final CampusRepository _campusRepository =
-      widget.campusRepository ?? const CampusRepository();
 
   static const CampusMatcher _matcher = CampusMatcher();
 
@@ -65,6 +73,7 @@ class _LocationPageState extends State<LocationPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.controller.ensureLoaded();
   }
 
   @override
@@ -90,9 +99,13 @@ class _LocationPageState extends State<LocationPage>
     setState(() => _state = const _Locating());
     try {
       final raw = await _service.getCurrentFix();
-      final dataset = await _campusRepository.loadBundled();
+      await widget.controller.ensureLoaded();
       final fix = raw.normalized();
-      final result = _matcher.match(fix: fix, campuses: dataset.campuses);
+      final result = _matcher.match(
+        fix: fix,
+        campuses: widget.controller.campuses,
+        rememberedCampusId: widget.controller.selection?.campusId,
+      );
       if (!mounted) return;
       setState(() => _state = _Success(fix: fix, result: result));
     } on LocationException catch (error) {
@@ -104,30 +117,78 @@ class _LocationPageState extends State<LocationPage>
     }
   }
 
+  /// 点候选 → 确认 sheet → 用户点「在此校区约跑」才落盘。
+  Future<void> _openConfirmSheet(
+    _Success state,
+    CampusCandidate candidate,
+  ) async {
+    final confirmed = await showCampusConfirmSheet(
+      context,
+      campus: candidate.campus,
+      edgeDistanceM: candidate.edgeDistanceM,
+      accuracyM: state.result.accuracyM,
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.controller.confirm(candidate.campus);
+    if (!mounted) return;
+    if (!widget.inTab) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// 搜索校区：确认后若是「切换校区」路由页，连同自己一起退回校区主页。
+  Future<void> _openSearch(LocationFix? fix) async {
+    final confirmed = await Navigator.of(context).push<bool>(
+      CupertinoPageRoute<bool>(
+        builder: (_) => CampusSearchPage(
+          controller: widget.controller,
+          lastFix: fix,
+        ),
+      ),
+    );
+    if (confirmed == true && mounted && !widget.inTab) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return TabPageScaffold(
-      title: '约跑',
-      child: switch (_state) {
-        _Idle() => EmptyState(
-          icon: CupertinoIcons.location,
-          title: '还没有定位',
-          message: '仅用于给出附近校区候选，仅本机使用',
-          primaryLabel: '获取定位',
-          onPrimary: _locate,
-        ),
-        _Locating() => const _LocatingView(),
-        _Failure(:final kind) => _buildFailure(context, kind),
-        _Success(:final fix, :final result) => _ResultView(
-          fix: fix,
-          result: result,
-          onRelocate: _locate,
-        ),
-      },
+    final c = AppColors.of(context);
+    final body = switch (_state) {
+      _Idle() => EmptyState(
+        icon: CupertinoIcons.location,
+        title: '还没有定位',
+        message: '仅用于给出附近校区候选，仅本机使用',
+        primaryLabel: '获取定位',
+        onPrimary: _locate,
+      ),
+      _Locating() => const _LocatingView(),
+      _Failure(:final kind) => _buildFailure(kind),
+      _Success(:final fix, :final result) => _ResultView(
+        fix: fix,
+        result: result,
+        onRelocate: _locate,
+        onCandidateTap: (candidate) =>
+            _openConfirmSheet(_state as _Success, candidate),
+        onSearch: () => _openSearch(fix),
+      ),
+    };
+
+    if (widget.inTab) {
+      return TabPageScaffold(title: '约跑', child: body);
+    }
+    return CupertinoPageScaffold(
+      backgroundColor: c.bg,
+      navigationBar: CupertinoNavigationBar(
+        middle: const Text('切换校区'),
+        backgroundColor: c.bg,
+        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
+      ),
+      child: SafeArea(child: body),
     );
   }
 
-  Widget _buildFailure(BuildContext context, LocationFailureKind kind) {
+  Widget _buildFailure(LocationFailureKind kind) {
     return switch (kind) {
       LocationFailureKind.permissionDenied => EmptyState(
         icon: CupertinoIcons.location_slash,
@@ -148,7 +209,7 @@ class _LocationPageState extends State<LocationPage>
         primaryLabel: '重试',
         onPrimary: _locate,
         secondaryLabel: '搜索校区',
-        onSecondary: () => showNextStageDialog(context, '搜索校区'),
+        onSecondary: () => _openSearch(null),
       ),
     };
   }
@@ -178,11 +239,26 @@ class _ResultView extends StatelessWidget {
     required this.fix,
     required this.result,
     required this.onRelocate,
+    required this.onCandidateTap,
+    required this.onSearch,
   });
 
   final LocationFix fix;
   final CampusMatchResult result;
   final VoidCallback onRelocate;
+  final ValueChanged<CampusCandidate> onCandidateTap;
+  final VoidCallback onSearch;
+
+  /// 界面排序：上次手动确认的校区置顶（打 ✓），其余保持 matcher 的 score 顺序。
+  List<CampusCandidate> get _displayCandidates {
+    final list = [...result.candidates];
+    final rememberedIndex = list.indexWhere((c) => c.isRemembered);
+    if (rememberedIndex > 0) {
+      final remembered = list.removeAt(rememberedIndex);
+      list.insert(0, remembered);
+    }
+    return list;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -195,6 +271,7 @@ class _ResultView extends StatelessWidget {
         '经度 ${coordinate.lon.abs().toStringAsFixed(6)}°'
         '${coordinate.lon >= 0 ? 'E' : 'W'}';
     final accuracyText = '±${result.accuracyM.round()} m';
+    final candidates = _displayCandidates;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -235,7 +312,7 @@ class _ResultView extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpacing.s1),
-        if (result.candidates.isEmpty)
+        if (candidates.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.s1),
             child: Column(
@@ -245,19 +322,20 @@ class _ResultView extends StatelessWidget {
                   '附近没有已收录校区',
                   style: AppText.body.copyWith(color: c.textPrimary),
                 ),
-                _TextLinkButton(
-                  label: '搜索校区',
-                  onPressed: () => showNextStageDialog(context, '搜索校区'),
-                ),
+                _TextLinkButton(label: '搜索校区', onPressed: onSearch),
               ],
             ),
           )
         else ...[
-          for (final candidate in result.candidates)
-            _CandidateRow(candidate: candidate),
+          for (final candidate in candidates)
+            _CandidateRow(
+              key: ValueKey('candidate-${candidate.campus.id}'),
+              candidate: candidate,
+              onTap: () => onCandidateTap(candidate),
+            ),
           _TextLinkButton(
             label: '都不是？搜索校区 →',
-            onPressed: () => showNextStageDialog(context, '搜索校区'),
+            onPressed: onSearch,
           ),
         ],
       ],
@@ -266,29 +344,45 @@ class _ResultView extends StatelessWidget {
 }
 
 class _CandidateRow extends StatelessWidget {
-  const _CandidateRow({required this.candidate});
+  const _CandidateRow({
+    super.key,
+    required this.candidate,
+    required this.onTap,
+  });
 
   final CampusCandidate candidate;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              candidate.campus.displayName,
-              style: AppText.body.copyWith(color: c.textPrimary),
-            ),
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  candidate.campus.displayName,
+                  style: AppText.body.copyWith(color: c.textPrimary),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Text(
+                '距边界 ${candidate.edgeDistanceM.round()} m',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+              if (candidate.isRemembered) ...[
+                const SizedBox(width: AppSpacing.s1),
+                Icon(CupertinoIcons.checkmark, size: 20, color: c.accent),
+              ],
+            ],
           ),
-          const SizedBox(width: AppSpacing.s1),
-          Text(
-            '距边界 ${candidate.edgeDistanceM.round()} m',
-            style: AppText.caption.copyWith(color: c.textSecondary),
-          ),
-        ],
+        ),
       ),
     );
   }

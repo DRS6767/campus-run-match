@@ -2,63 +2,147 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
+import '../../campus/application/campus_selection_controller.dart';
+import '../../campus/domain/campus.dart';
+import '../../campus/presentation/location_page.dart';
+import '../../location/data/location_service.dart';
 import 'about_page.dart';
 
-/// 设置 tab（M1 骨架：已确认校区 / 清除本地数据 / 关于）。
+enum _CampusAction { switchCampus, reset }
+
+/// 设置 tab：已确认校区（切换 / 重置）、清除本地数据、关于。
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    this.locationService,
+  });
+
+  final CampusSelectionController controller;
+  final LocationService? locationService;
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return TabPageScaffold(
-      title: '设置',
-      child: ListView(
-        padding: const EdgeInsets.only(top: AppSpacing.s3),
-        children: [
-          const _SettingsRow(label: '已确认校区', detail: '未设置'),
-          _Separator(color: c.separator),
-          _SettingsRow(
-            label: '清除本地数据',
-            onTap: () => _confirmClearLocalData(context),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final c = AppColors.of(context);
+        final campus = controller.selectedCampus;
+        return TabPageScaffold(
+          title: '设置',
+          child: ListView(
+            padding: const EdgeInsets.only(top: AppSpacing.s3),
+            children: [
+              _SettingsRow(
+                label: '已确认校区',
+                detail: campus?.displayName ?? '未设置',
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 20,
+                  color: c.textTertiary,
+                ),
+                onTap: () => _openCampusActions(context, campus),
+              ),
+              _Separator(color: c.separator),
+              _SettingsRow(
+                label: '清除本地数据',
+                onTap: () => _confirmClearLocalData(context),
+              ),
+              _Separator(color: c.separator),
+              _SettingsRow(
+                label: '关于',
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 20,
+                  color: c.textTertiary,
+                ),
+                onTap: () => Navigator.of(context).push(
+                  CupertinoPageRoute<void>(builder: (_) => const AboutPage()),
+                ),
+              ),
+            ],
           ),
-          _Separator(color: c.separator),
-          _SettingsRow(
-            label: '关于',
-            trailing: Icon(
-              CupertinoIcons.chevron_forward,
-              size: 20,
-              color: c.textTertiary,
-            ),
-            onTap: () => Navigator.of(context).push(
-              CupertinoPageRoute<void>(builder: (_) => const AboutPage()),
-            ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openCampusActions(BuildContext context, Campus? campus) async {
+    if (campus == null) {
+      _openSwitcher(context);
+      return;
+    }
+    final c = AppColors.of(context);
+    final action = await showCupertinoModalPopup<_CampusAction>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: Text(campus.displayName),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () =>
+                Navigator.of(sheetContext).pop(_CampusAction.switchCampus),
+            child: const Text('切换校区'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () =>
+                Navigator.of(sheetContext).pop(_CampusAction.reset),
+            child: const Text('重置校区'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: const Text('取消'),
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case _CampusAction.switchCampus:
+        _openSwitcher(context);
+      case _CampusAction.reset:
+        await controller.reset();
+      case null:
+        break;
+    }
+  }
+
+  void _openSwitcher(BuildContext context) {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => LocationPage(
+          controller: controller,
+          locationService: locationService,
+          inTab: false,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmClearLocalData(BuildContext context) async {
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('清除本地数据'),
+        content: const Text('将删除本机保存的校区选择与跑步记录，且不可恢复。'),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('清除'),
           ),
         ],
       ),
     );
+    if (confirmed == true) {
+      await controller.clearLocalData();
+    }
   }
-}
-
-Future<void> _confirmClearLocalData(BuildContext context) {
-  return showCupertinoDialog<void>(
-    context: context,
-    builder: (dialogContext) => CupertinoAlertDialog(
-      title: const Text('清除本地数据'),
-      content: const Text('将删除本机保存的校区选择与跑步记录，且不可恢复。'),
-      actions: [
-        CupertinoDialogAction(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('取消'),
-        ),
-        CupertinoDialogAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('清除'),
-        ),
-      ],
-    ),
-  );
 }
 
 class _SettingsRow extends StatelessWidget {
@@ -86,17 +170,22 @@ class _SettingsRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                label,
-                style: AppText.body.copyWith(color: c.textPrimary),
-              ),
+            Text(
+              label,
+              style: AppText.body.copyWith(color: c.textPrimary),
             ),
-            if (detail != null)
-              Text(
-                detail!,
-                style: AppText.caption.copyWith(color: c.textSecondary),
+            if (detail != null) ...[
+              const SizedBox(width: AppSpacing.s1),
+              Expanded(
+                child: Text(
+                  detail!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
               ),
+            ],
             if (trailing != null) ...[
               const SizedBox(width: AppSpacing.s1),
               trailing!,

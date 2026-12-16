@@ -1,10 +1,20 @@
 import 'package:flutter/cupertino.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/campus/application/campus_selection_controller.dart';
 import 'features/home/presentation/home_shell.dart';
+import 'features/location/data/location_service.dart';
 
 class CampusRunApp extends StatelessWidget {
-  const CampusRunApp({super.key});
+  const CampusRunApp({
+    super.key,
+    this.campusController,
+    this.locationService,
+  });
+
+  /// 测试 / 假数据注入；正常启动为 null。
+  final CampusSelectionController? campusController;
+  final LocationService? locationService;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +31,10 @@ class CampusRunApp extends StatelessWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: const HomeShell(),
+      home: HomeShell(
+        campusController: campusController,
+        locationService: locationService,
+      ),
     );
   }
 }
