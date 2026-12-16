@@ -32,6 +32,8 @@
 	<string>用于在同一 Wi-Fi 下发现附近的约跑房间，仅本地局域网通信，不会上传数据。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>仅用于扫描约跑房间二维码，不拍照、不保存、不上传图像。</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>仅用于前台发现附近约跑房间（蓝牙近场共享与搜索），不用于定位追踪，不后台扫描。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -3,23 +3,49 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../data/ble_room_finder.dart';
+import '../data/composite_nearby_room_finder.dart';
 import '../data/lan_room_finder.dart';
 import 'room_detail_page.dart';
 import 'room_text.dart';
 
-/// 附近房间：同一 Wi-Fi / 热点内正在共享的房间（UDP 局域网发现）。
+/// 附近房间：同一 Wi-Fi / 热点（UDP）与附近 10–50 m（蓝牙 BLE 前台）正在共享的房间。
 class NearbyRoomsPage extends StatefulWidget {
-  const NearbyRoomsPage({super.key, this.finder});
+  const NearbyRoomsPage({
+    super.key,
+    this.finder,
+    this.bleFinder,
+    this.campusId,
+  });
 
-  /// 测试注入假发现器；正常为 null（UDP 广播）。
+  /// 测试注入假局域网发现器；正常为 null（UDP 广播）。
   final NearbyRoomFinder? finder;
+
+  /// 测试注入假蓝牙发现器；正常为 null（BLE 前台扫描）。
+  final NearbyRoomFinder? bleFinder;
+
+  /// 当前校区 ID，用于过滤蓝牙发现的同校区房间。
+  final String? campusId;
 
   @override
   State<NearbyRoomsPage> createState() => _NearbyRoomsPageState();
 }
 
 class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
-  late final NearbyRoomFinder _finder = widget.finder ?? UdpNearbyRoomFinder();
+  late final NearbyRoomFinder _finder = _buildFinder();
+
+  NearbyRoomFinder _buildFinder() {
+    final lan = widget.finder ?? UdpNearbyRoomFinder();
+    final ble = widget.bleFinder;
+    if (widget.finder != null && ble == null) return lan;
+    if (ble != null) return CompositeNearbyRoomFinder(lan: lan, ble: ble);
+    final campusId = widget.campusId;
+    if (campusId == null) return lan;
+    return CompositeNearbyRoomFinder(
+      lan: lan,
+      ble: BleNearbyRoomFinder(campusId: campusId),
+    );
+  }
 
   List<LanRoom>? _rooms;
   bool _loading = true;
@@ -92,7 +118,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
             const CupertinoActivityIndicator(),
             const SizedBox(height: AppSpacing.s2),
             Text(
-              '正在搜索同一 Wi-Fi 下的房间…',
+              '正在搜索同一 Wi-Fi 与附近蓝牙房间…',
               style: AppText.caption.copyWith(color: c.textSecondary),
             ),
           ],
@@ -104,7 +130,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         key: const ValueKey('nearby-rooms-error'),
         icon: CupertinoIcons.search,
         title: '搜索失败',
-        message: '请确认已连接 Wi-Fi 或热点，并允许本地网络权限。',
+        message: '请确认已连接 Wi-Fi 或热点、开启蓝牙，并允许本地网络与附近设备权限。',
         primaryLabel: '重新搜索',
         onPrimary: _search,
       );
@@ -115,7 +141,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         key: const ValueKey('nearby-rooms-empty'),
         icon: CupertinoIcons.search,
         title: '附近没有房间',
-        message: '请确认大家连着同一个 Wi-Fi，且对方在房间详情页开启了「共享给附近设备」。',
+        message: '请确认大家连着同一个 Wi-Fi，或对方在房间详情页开启了「共享给附近设备」并靠近（蓝牙 10–50 米）。',
         primaryLabel: '重新搜索',
         onPrimary: _search,
       );
@@ -130,7 +156,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
       ),
       children: [
         Text(
-          '同一 Wi-Fi 下发现 ${rooms.length} 个房间',
+          '附近发现 ${rooms.length} 个房间',
           key: const ValueKey('nearby-rooms-count'),
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
@@ -157,7 +183,8 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                         ),
                         Text(
                           '出发 ${formatRoomDateTime(item.room.startAt)} · '
-                          '${roomDistancePaceText(item.room)}',
+                          '${roomDistancePaceText(item.room)} · '
+                          '${item.source == NearbyRoomSource.ble ? '蓝牙' : 'Wi-Fi'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.caption.copyWith(
@@ -187,7 +214,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         ),
         const SizedBox(height: AppSpacing.s2),
         Text(
-          '仅同一 Wi-Fi 或热点可见；对方关闭共享或离开房间详情页后可能消失。',
+          '仅同一 Wi-Fi 或蓝牙 10–50 米内（前台）可见；对方关闭共享或离开房间详情页后可能消失。',
           textAlign: TextAlign.center,
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),

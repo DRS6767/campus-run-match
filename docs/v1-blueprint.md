@@ -237,7 +237,7 @@ campus_run_match/
 ### 4.7 BLE / 局域网取舍
 
 - v1.0 不做，只在 `room/data/` 留抽象接口，v1.1 能直接插。
-- v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只带 campusId 短哈希 + room code 片段（不放用户标识）；只做「近场发现 + 到场确认」。
+- v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现，「到场确认」留后续。
 - v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
 
@@ -280,8 +280,9 @@ campus_run_match/
 | M13 | 房间二维码 + 扫码加入 | M7 | 是（可注入假扫码） | 本地房间详情可显示房间二维码（不带设备 ID，深色模式仍高对比可扫）；校区主页「扫码加入」识别有效二维码进入只读远程详情；非法 / 过期二维码有提示且不跳转；相机权限与用途说明已声明；`dart analyze` / 测试全过 |
 | M14 | 校区数据远程更新（GitHub raw + ETag 缓存） | M2 | 是（可注入假数据源） | 启动优先用内置 / 较新缓存，后台带 ETag 条件请求；304 不重复处理，200 校验 schema 后写缓存并刷新校区列表；失败 / 超时 / 非法数据静默回退本地；设置页显示版本并可手动检查；`dart analyze` / 测试全过 |
 | M15 | 房间二维码图片分享（PNG + 系统分享） | M13 | 是（可注入假导出器 / 渲染器） | 二维码页可把房间二维码渲染为 1024×1024 白底黑码 PNG，写本机 `exports/room_<code>.png` 后调系统分享；失败有提示可重试；PNG 不含设备 ID、不上传；`dart analyze` / 测试全过 |
+| M16 | 蓝牙 BLE 前台发现 | M12 | 是（可注入假传输；真机互通待验证） | 房间详情页「共享给附近设备」同时开启局域网 UDP 与蓝牙前台广播（任意一路成功即可）；附近房间页同时搜索 Wi-Fi 与蓝牙，按当前校区 / 未过期过滤、合并去重并标注来源；只读 GATT 特征携带房间 offer（≤480 字节，超长备注自动截断），不含设备 ID；失败提示不崩溃；`dart analyze` / 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）与房间二维码图片分享（M15）已完成；BLE 前台发现、轻云房间仍未做。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）与蓝牙 BLE 前台发现（M16）已完成；轻云房间仍未做（需先确定后端方案）。
 
 ---
 
@@ -411,13 +412,16 @@ dependencies:
   path_provider: ^2.1.6
   uuid: ^4.7.0
   share_plus: ^13.3.1       # M11 GPX 导出：调系统分享面板，不上传
+  qr_flutter: ^4.1.0        # M13 房间二维码展示
+  mobile_scanner: ^7.5.1    # M13 扫码加入（仅本地识别）
+  bluetooth_low_energy: ^6.2.1  # M16 蓝牙前台近场发现（广播 + 只读 GATT 特征）
 dev_dependencies:
   flutter_test: {sdk: flutter}
   flutter_lints: ^6.x
 ```
 
 - 不引状态管理库：`ChangeNotifier` / `ValueNotifier` 够了。版本号以实际 `flutter pub add` 写入的为准。
-- 不引 `permission_handler`：`geolocator` 自带定位权限请求；做 BLE 时再引。
+- 不引 `permission_handler`：`geolocator` 自带定位权限请求；BLE 使用 `bluetooth_low_energy` 自带 `authorize()`（仅 Android 调用），不额外引权限库。
 
 ### 8.2 GitHub Actions 打 APK
 
@@ -435,13 +439,13 @@ dev_dependencies:
 
 - 只承诺 Android APK 能直接分发。
 - iOS 没有「一键安装」：要 Mac + Xcode 自签；免费 Apple ID 的 7 天过期限制写进 README；不承诺普通用户零门槛。
-- iOS 后台 BLE 限制（R1）写进 README；CI 不跑 iOS 构建。
+- iOS 后台 BLE 限制（R1）写进 README；CI 不跑 iOS 构建。M16 已接入 `bluetooth_low_energy`：Android 声明 `BLUETOOTH_SCAN`（`neverForLocation`）/ `ADVERTISE` / `CONNECT` 与旧版 `BLUETOOTH` / `BLUETOOTH_ADMIN`（maxSdk 30），iOS 添加 `NSBluetoothAlwaysUsageDescription`；BLE 仅前台、只在房间详情页手动开启共享或附近房间页手动搜索时使用，不后台扫描。
 
 ---
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -474,3 +478,6 @@ dev_dependencies:
 
 - M15 验收：本地房间二维码页新增「分享二维码图片」按钮，将当前二维码（`campusrun:room:1:` + 局域网 offer JSON，不含设备 ID）渲染为 1024×1024 白底黑码 PNG（四边留白 128 px），写到 `<app documents>/exports/room_<code>.png` 后调用系统分享面板（`image/png`，主题含房间码与校区名，iPad 以按钮位置为锚点）；成功后提示「生成白底黑码 PNG，可通过系统分享发送或保存。」，生成 / 分享失败提示「分享失败，请重试。」且可再次点击重试、不崩溃；原有二维码展示、说明文案与 `test/room_qr_test.dart` 保持通过；新增 `test/room_qr_share_test.dart` 4 条（含真实 PNG 头与 IHDR 1024×1024 校验、导出文件路径 / 字节 / 分享参数、页面成功与失败重试），`dart analyze` 0 issue、144 条测试全过。
 - M15 备注：纯函数与渲染 `lib/features/room/domain/room_qr_image.dart`（`roomQrImageSize=1024`、`roomQrImageMargin=128`、`roomQrFileName` 把非 `[0-9A-Za-z_-]` 替换为 `_`、`renderRoomQrPng` 用 `QrPainter` + `toImage` 输出 PNG，非法数据 / 尺寸抛 `ArgumentError`）；导出封装 `lib/features/room/data/room_qr_exporter.dart`（`RoomQrExporter` 接口 + `ShareRoomQrExporter`，可注入 `directoryProvider` / `shareInvoker` 测试，不新增依赖）；二维码页 `room_qr_page.dart` 改为 StatefulWidget，可注入 `exporter` / `pngRenderer`，颜色取 `AppColors.qrForeground / qrBackground`。只写本机 exports 并调系统分享，PNG 只含房间二维码数据，不包含设备 ID、不上传。剩余 v1.1：BLE 前台发现（需真机）、轻云房间（需先定后端方案）。
+
+- M16 验收：本地房间详情页点「共享给附近设备」同时启动局域网 UDP 与蓝牙 BLE 前台广播（任意一路成功即显示共享中，两路都失败才提示「共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。」；再点或退出页面同时停止两路）；校区主页「附近房间」同时搜索同一 Wi-Fi 与附近蓝牙房间，只保留当前校区且未过期的房间，合并去重按出发时间排序并标注「Wi-Fi / 蓝牙」来源；点进详情为只读远程详情，底部提示「来自附近设备（局域网 / 蓝牙）…」；蓝牙广播只暴露自定义 Service UUID（`6d2f6a1e-7b3c-4c8e-9f42-0a1b2c3d4e5f`），完整房间 offer 放在只读 GATT 特征（`6d2f6a1f-7b3c-4c8e-9f42-0a1b2c3d4e5f`）中，单次读取上限 480 字节，超长备注自动截断；offer 不含设备 ID；新增 `bluetooth_low_energy` 依赖、Android 蓝牙权限与 iOS `NSBluetoothAlwaysUsageDescription`；新增 `test/ble_room_test.dart` 9 条，`dart analyze` 0 issue、153 条测试全过。
+- M16 备注：协议 `lib/features/room/domain/ble_room_protocol.dart`（复用 `lan_room_protocol.dart` 的 offer 校验，`encodeBleRoomOffer` / `decodeBleRoomOffer`，`bleMaxOfferBytes = 480`）；传输抽象 `lib/features/room/data/ble_room_transport.dart`（`BleRoomTransport` 可注入内存假传输，`PlatformBleRoomTransport` 封装 `bluetooth_low_energy`：Android 申请权限后广播 / 扫描，扫描端连接后读特征再断开，单设备失败不影响其它设备）；广播端 `ble_room_announcer.dart`（`BluetoothBleRoomAnnouncer`，失败清理）；发现端 `ble_room_finder.dart`（`BleNearbyRoomFinder`，按校区 / 过期过滤去重排序，来源 `NearbyRoomSource.ble`）与 `composite_nearby_room_finder.dart`（局域网 + 蓝牙合并，任一路成功即可）；`LanRoom` 新增默认 `source = NearbyRoomSource.lan`。权限：Android `BLUETOOTH_SCAN`（`neverForLocation`）/ `ADVERTISE` / `CONNECT` + 旧版 `BLUETOOTH` / `BLUETOOTH_ADMIN`（maxSdk 30）+ `android.hardware.bluetooth_le`（`required=false`），`minSdk` 沿用 Flutter 默认 24；iOS 添加 `NSBluetoothAlwaysUsageDescription`。仍只做前台、手动开启，不后台扫描；蓝牙不参与定位。**待办：两台真机（Android / iOS）互通验证**；剩余 v1.1：轻云房间（需先定后端方案）。

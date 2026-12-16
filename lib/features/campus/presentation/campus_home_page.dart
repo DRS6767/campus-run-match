@@ -34,6 +34,7 @@ class CampusHomePage extends StatelessWidget {
     this.runController,
     this.roomRepository,
     this.nearbyRoomFinder,
+    this.bleRoomFinder,
     this.qrScannerBuilder,
   });
 
@@ -52,6 +53,9 @@ class CampusHomePage extends StatelessWidget {
 
   /// 测试注入假局域网发现器；正常为 null（UDP 广播）。
   final NearbyRoomFinder? nearbyRoomFinder;
+
+  /// 测试注入假蓝牙发现器；正常为 null（BLE 前台扫描当前校区）。
+  final NearbyRoomFinder? bleRoomFinder;
 
   /// 测试注入假扫码区域；正常为 null（相机扫描）。
   final RoomQrScannerBuilder? qrScannerBuilder;
@@ -90,7 +94,11 @@ class CampusHomePage extends StatelessWidget {
   void _openNearbyRooms(BuildContext context) {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => NearbyRoomsPage(finder: nearbyRoomFinder),
+        builder: (_) => NearbyRoomsPage(
+          finder: nearbyRoomFinder,
+          bleFinder: bleRoomFinder,
+          campusId: campus.id,
+        ),
       ),
     );
   }

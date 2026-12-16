@@ -189,7 +189,7 @@ void main() {
     expect(find.text('房间详情'), findsOneWidget);
     expect(_textOf(tester, 'room-code'), '123456');
     expect(
-      find.text('来自附近设备（局域网）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。'),
+      find.text('来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。'),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('close-nearby-room')), findsOneWidget);

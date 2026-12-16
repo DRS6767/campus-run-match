@@ -5,12 +5,19 @@ import '../domain/lan_room_protocol.dart';
 import '../domain/run_room.dart';
 import 'lan_transport.dart';
 
-/// 局域网里发现的房间（附校区名，便于直接展示）。
+enum NearbyRoomSource { lan, ble }
+
+/// 附近发现的房间（附校区名与发现方式，便于直接展示）。
 class LanRoom {
-  const LanRoom({required this.room, required this.campusName});
+  const LanRoom({
+    required this.room,
+    required this.campusName,
+    this.source = NearbyRoomSource.lan,
+  });
 
   final RunRoom room;
   final String campusName;
+  final NearbyRoomSource source;
 }
 
 abstract interface class NearbyRoomFinder {

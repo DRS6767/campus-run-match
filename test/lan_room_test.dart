@@ -404,7 +404,7 @@ void main() {
 
     expect(fake.starts, 1);
     expect(find.byKey(const ValueKey('lan-share-error')), findsOneWidget);
-    expect(find.text('共享失败：请确认已连接 Wi-Fi，并允许本地网络权限。'), findsOneWidget);
+    expect(find.text('共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。'), findsOneWidget);
     expect(find.text('共享给附近设备'), findsOneWidget);
   });
 
@@ -451,7 +451,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_textOf(tester, 'nearby-rooms-count'), '同一 Wi-Fi 下发现 1 个房间');
+    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间');
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.text('广州大学 · 大学城校区 · 田径场'), findsOneWidget);
 
@@ -461,7 +461,7 @@ void main() {
     expect(find.text('房间详情'), findsOneWidget);
     expect(_textOf(tester, 'room-code'), '123456');
     expect(
-      find.text('来自附近设备（局域网）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。'),
+      find.text('来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。'),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('close-nearby-room')), findsOneWidget);
@@ -500,7 +500,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-rooms-error')), findsOneWidget);
     expect(find.text('搜索失败'), findsOneWidget);
-    expect(find.text('请确认已连接 Wi-Fi 或热点，并允许本地网络权限。'), findsOneWidget);
+    expect(find.text('请确认已连接 Wi-Fi 或热点、开启蓝牙，并允许本地网络与附近设备权限。'), findsOneWidget);
     expect(errorFinder.calls, 1);
     await tester.tap(find.text('重新搜索'));
     await tester.pumpAndSettle();

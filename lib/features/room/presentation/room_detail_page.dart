@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
 import '../data/room_repository.dart';
 import '../domain/run_room.dart';
@@ -15,11 +16,17 @@ typedef LanAnnouncerFactory = LanRoomAnnouncer Function(
   String campusName,
 );
 
+typedef BleAnnouncerFactory = BleRoomAnnouncer Function(
+  RunRoom room,
+  String campusName,
+);
+
 /// 房间详情（蓝图 §7.5 E）：房间码（display）/ 校区 + 集合点 / 出发时间 /
 /// 距离 · 配速 / 人数 / 备注 / 「退出房间」。
 ///
-/// 本地房间可手动开启「共享给附近设备」（局域网前台共享）；从「附近房间」
-/// 打开的远程房间 [remote] 只读展示，底部为「关闭」。
+/// 本地房间可手动开启「共享给附近设备」（局域网 UDP + 蓝牙 BLE 前台共享，
+/// 任意一路成功即可）；从「附近房间」打开的远程房间 [remote] 只读展示，
+/// 底部为「关闭」。
 class RoomDetailPage extends StatefulWidget {
   const RoomDetailPage({
     super.key,
@@ -29,6 +36,7 @@ class RoomDetailPage extends StatefulWidget {
     this.clock,
     this.remote = false,
     this.announcerFactory,
+    this.bleAnnouncerFactory,
   }) : assert(remote || repository != null, '本地房间需要 repository');
 
   final RunRoom room;
@@ -36,11 +44,14 @@ class RoomDetailPage extends StatefulWidget {
   final RoomRepository? repository;
   final DateTime Function()? clock;
 
-  /// true 表示从局域网发现的房间，不落盘、不弹退出确认。
+  /// true 表示从附近（局域网 / 蓝牙）发现的房间，不落盘、不弹退出确认。
   final bool remote;
 
-  /// 测试注入假共享器；正常为 null（UDP 广播回应发现请求）。
+  /// 测试注入假局域网共享器；正常为 null（UDP 广播回应发现请求）。
   final LanAnnouncerFactory? announcerFactory;
+
+  /// 测试注入假蓝牙共享器；正常为 null（BLE 前台广播 + 只读 GATT 特征）。
+  final BleAnnouncerFactory? bleAnnouncerFactory;
 
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
@@ -51,26 +62,50 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _sharing = false;
   bool _shareBusy = false;
   bool _shareFailed = false;
-  LanRoomAnnouncer? _announcer;
+  LanRoomAnnouncer? _lanAnnouncer;
+  BleRoomAnnouncer? _bleAnnouncer;
 
   @override
   void dispose() {
-    final announcer = _announcer;
-    _announcer = null;
-    if (announcer != null) unawaited(announcer.stop());
+    final lan = _lanAnnouncer;
+    _lanAnnouncer = null;
+    if (lan != null) _stopSilently(lan.stop());
+    final ble = _bleAnnouncer;
+    _bleAnnouncer = null;
+    if (ble != null) _stopSilently(ble.stop());
     super.dispose();
+  }
+
+  void _stopSilently(Future<void> future) {
+    unawaited(future.catchError((_) {}));
+  }
+
+  Future<bool> _tryStart(Future<void> Function() start) async {
+    try {
+      await start();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _toggleSharing() async {
     if (_shareBusy || widget.remote) return;
     if (_sharing) {
       setState(() => _shareBusy = true);
-      final announcer = _announcer;
-      _announcer = null;
+      final lan = _lanAnnouncer;
+      _lanAnnouncer = null;
+      final ble = _bleAnnouncer;
+      _bleAnnouncer = null;
       try {
-        await announcer?.stop();
+        await lan?.stop();
       } catch (_) {
         // 停止失败也恢复为未共享状态，页面退出时会再次清理。
+      }
+      try {
+        await ble?.stop();
+      } catch (_) {
+        // 同上。
       }
       if (!mounted) return;
       setState(() {
@@ -85,29 +120,45 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       _shareBusy = true;
       _shareFailed = false;
     });
-    final factory =
+    final lanFactory =
         widget.announcerFactory ??
         (RunRoom room, String campusName) =>
             UdpLanRoomAnnouncer(room: room, campusName: campusName);
-    final announcer = factory(widget.room, widget.campusName);
-    try {
-      await announcer.start();
-      if (!mounted) {
-        await announcer.stop();
-        return;
-      }
-      _announcer = announcer;
-      setState(() {
-        _sharing = true;
-        _shareBusy = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _shareBusy = false;
-        _shareFailed = true;
-      });
+    final bleFactory =
+        widget.bleAnnouncerFactory ??
+        (RunRoom room, String campusName) =>
+            BluetoothBleRoomAnnouncer(room: room, campusName: campusName);
+    final lan = lanFactory(widget.room, widget.campusName);
+    final ble = bleFactory(widget.room, widget.campusName);
+    final lanOkFuture = _tryStart(lan.start);
+    final bleOkFuture = _tryStart(ble.start);
+    final lanOk = await lanOkFuture;
+    final bleOk = await bleOkFuture;
+    if (!mounted) {
+      try {
+        await lan.stop();
+      } catch (_) {}
+      try {
+        await ble.stop();
+      } catch (_) {}
+      return;
     }
+    if (lanOk) {
+      _lanAnnouncer = lan;
+    } else {
+      _stopSilently(lan.stop());
+    }
+    if (bleOk) {
+      _bleAnnouncer = ble;
+    } else {
+      _stopSilently(ble.stop());
+    }
+    final sharing = lanOk || bleOk;
+    setState(() {
+      _sharing = sharing;
+      _shareBusy = false;
+      _shareFailed = !sharing;
+    });
   }
 
   Future<void> _confirmLeave() async {
@@ -224,7 +275,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   const SizedBox(height: AppSpacing.s3),
                   if (!widget.remote) ...[
                     Text(
-                      '房间只保存在本机；开启下方共享后，同一 Wi-Fi 下的「附近房间」可以发现。',
+                      '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
                       textAlign: TextAlign.center,
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
@@ -253,7 +304,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     ],
                     if (_shareFailed) ...[
                       Text(
-                        '共享失败：请确认已连接 Wi-Fi，并允许本地网络权限。',
+                        '共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。',
                         key: const ValueKey('lan-share-error'),
                         textAlign: TextAlign.center,
                         style: AppText.caption.copyWith(color: c.textPrimary),
@@ -285,7 +336,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '来自附近设备（局域网）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
+                          '来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
                           key: const ValueKey('lan-remote-note'),
                           textAlign: TextAlign.center,
                           style: AppText.caption.copyWith(
