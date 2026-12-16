@@ -6,6 +6,7 @@ import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/domain/campus.dart';
 import '../../campus/presentation/location_page.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import 'about_page.dart';
 
@@ -18,11 +19,13 @@ class SettingsPage extends StatelessWidget {
     required this.controller,
     this.locationService,
     this.runController,
+    this.roomRepository,
   });
 
   final CampusSelectionController controller;
   final LocationService? locationService;
   final RunListController? runController;
+  final RoomRepository? roomRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +131,7 @@ class SettingsPage extends StatelessWidget {
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
         title: const Text('清除本地数据'),
-        content: const Text('将删除本机保存的校区选择与跑步记录，且不可恢复。'),
+        content: const Text('将删除本机保存的校区选择、跑步记录与房间，且不可恢复。'),
         actions: [
           CupertinoDialogAction(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -144,7 +147,10 @@ class SettingsPage extends StatelessWidget {
     );
     if (confirmed == true) {
       await controller.clearLocalData();
-      await runController?.clearAll();
+      await Future.wait<void>([
+        if (runController != null) runController!.clearAll(),
+        if (roomRepository != null) roomRepository!.clear(),
+      ]);
     }
   }
 }

@@ -3,7 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/secondary_button.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/local_room_repository.dart';
+import '../../room/data/room_repository.dart';
+import '../../room/presentation/create_room_sheet.dart';
+import '../../room/presentation/join_room_page.dart';
+import '../../room/presentation/room_detail_page.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_tracking_page.dart';
 import '../application/campus_selection_controller.dart';
@@ -14,7 +20,7 @@ import 'location_page.dart';
 /// 校区主页（已确认校区后的约跑 tab）。
 ///
 /// 头部「‹ 切换校区 + 校区名」→ 校区地图（中心圈 + 集合点 marker + 署名）
-/// → 集合点列表。房间 / 跑步在 M6–M7 接入。
+/// → 集合点列表 → 「创建房间 / 输入房间码加入」→ 「开始跑步」。
 class CampusHomePage extends StatelessWidget {
   const CampusHomePage({
     super.key,
@@ -23,6 +29,7 @@ class CampusHomePage extends StatelessWidget {
     this.locationService,
     this.tileProvider,
     this.runController,
+    this.roomRepository,
   });
 
   final Campus campus;
@@ -34,6 +41,42 @@ class CampusHomePage extends StatelessWidget {
 
   /// 跑步记录 controller（由 HomeShell 共享；直接构造页面时可为 null）。
   final RunListController? runController;
+
+  /// 房间仓库（由 HomeShell 共享；直接构造页面时按需自建）。
+  final RoomRepository? roomRepository;
+
+  RoomRepository _roomRepository() => roomRepository ?? LocalRoomRepository();
+
+  Future<void> _createRoom(BuildContext context) async {
+    final repository = _roomRepository();
+    final room = await showCreateRoomSheet(
+      context,
+      campus: campus,
+      repository: repository,
+    );
+    if (room == null || !context.mounted) return;
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomDetailPage(
+          room: room,
+          campusName: campus.displayName,
+          repository: repository,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _joinRoom(BuildContext context) async {
+    final repository = _roomRepository();
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => JoinRoomPage(
+          repository: repository,
+          campuses: controller.campuses,
+        ),
+      ),
+    );
+  }
 
   void _startRun(BuildContext context) {
     final shared = runController;
@@ -137,6 +180,32 @@ class CampusHomePage extends StatelessWidget {
                   ),
                 ),
             const SizedBox(height: AppSpacing.s3),
+            Row(
+              children: [
+                Expanded(
+                  child: SecondaryButton(
+                    key: const ValueKey('create-room-button'),
+                    label: '创建房间',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s1,
+                    ),
+                    onPressed: () => _createRoom(context),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s2),
+                Expanded(
+                  child: SecondaryButton(
+                    key: const ValueKey('join-room-button'),
+                    label: '输入房间码加入',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s1,
+                    ),
+                    onPressed: () => _joinRoom(context),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s2),
             PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
           ],
         ),

@@ -5,6 +5,8 @@ import '../../../core/theme/app_tokens.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/presentation/campus_root_page.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/local_room_repository.dart';
+import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_list_page.dart';
 import '../../settings/presentation/settings_page.dart';
@@ -17,6 +19,7 @@ class HomeShell extends StatefulWidget {
     this.locationService,
     this.tileProvider,
     this.runController,
+    this.roomRepository,
   });
 
   /// 测试 / 假数据注入；默认自建并负责释放。
@@ -24,6 +27,7 @@ class HomeShell extends StatefulWidget {
   final LocationService? locationService;
   final TileProvider? tileProvider;
   final RunListController? runController;
+  final RoomRepository? roomRepository;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -36,6 +40,8 @@ class _HomeShellState extends State<HomeShell> {
   late final RunListController _runController =
       widget.runController ?? RunListController();
   late final bool _ownsRunController = widget.runController == null;
+  late final RoomRepository _roomRepository =
+      widget.roomRepository ?? LocalRoomRepository();
 
   @override
   void initState() {
@@ -81,6 +87,7 @@ class _HomeShellState extends State<HomeShell> {
             locationService: widget.locationService,
             tileProvider: widget.tileProvider,
             runController: _runController,
+            roomRepository: _roomRepository,
           ),
           1 => RunListPage(
             controller: _runController,
@@ -91,6 +98,7 @@ class _HomeShellState extends State<HomeShell> {
             controller: _controller,
             locationService: widget.locationService,
             runController: _runController,
+            roomRepository: _roomRepository,
           ),
         },
       ),

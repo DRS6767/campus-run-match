@@ -36,4 +36,7 @@ abstract final class AppConfig {
   /// 轨迹过滤：相邻点太近（抖动）不计距离；精度太差（>100 m）的点直接丢弃。
   static const double runMinPointDistanceM = 2.0;
   static const double runMaxAccuracyM = 100.0;
+
+  /// 本地演示房间默认有效期：24 小时。
+  static const Duration roomTtl = Duration(hours: 24);
 }

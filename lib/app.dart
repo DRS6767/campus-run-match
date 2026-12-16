@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'features/campus/application/campus_selection_controller.dart';
 import 'features/home/presentation/home_shell.dart';
 import 'features/location/data/location_service.dart';
+import 'features/room/data/room_repository.dart';
 import 'features/run/application/run_list_controller.dart';
 
 class CampusRunApp extends StatelessWidget {
@@ -14,6 +15,7 @@ class CampusRunApp extends StatelessWidget {
     this.locationService,
     this.tileProvider,
     this.runController,
+    this.roomRepository,
   });
 
   /// 测试 / 假数据注入；正常启动为 null。
@@ -21,6 +23,7 @@ class CampusRunApp extends StatelessWidget {
   final LocationService? locationService;
   final TileProvider? tileProvider;
   final RunListController? runController;
+  final RoomRepository? roomRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +45,7 @@ class CampusRunApp extends StatelessWidget {
         locationService: locationService,
         tileProvider: tileProvider,
         runController: runController,
+        roomRepository: roomRepository,
       ),
     );
   }

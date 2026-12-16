@@ -327,7 +327,7 @@ void main() {
 
     await tester.tap(find.text('清除本地数据'));
     await tester.pumpAndSettle();
-    expect(find.text('将删除本机保存的校区选择与跑步记录，且不可恢复。'), findsOneWidget);
+    expect(find.text('将删除本机保存的校区选择、跑步记录与房间，且不可恢复。'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
