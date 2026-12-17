@@ -1145,90 +1145,107 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   AppSpacing.s3,
                 ),
                 children: [
-                  Column(
-                    children: [
-                      Text(
-                        '房间码',
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        room.code,
-                        key: const ValueKey('room-code'),
-                        style: AppText.display.copyWith(color: c.textPrimary),
-                      ),
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        expired
-                            ? '已过期'
-                            : '有效至 ${formatRoomDateTime(room.expiresAt)}',
-                        key: const ValueKey('room-expiry-text'),
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                    ],
+                  GlassCard(
+                    padding: const EdgeInsets.all(AppSpacing.s3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '房间码',
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                        Text(
+                          room.code,
+                          key: const ValueKey('room-code'),
+                          textAlign: TextAlign.center,
+                          style: AppText.display.copyWith(color: c.textPrimary),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                        Text(
+                          expired
+                              ? '已过期'
+                              : '有效至 ${formatRoomDateTime(room.expiresAt)}',
+                          key: const ValueKey('room-expiry-text'),
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        if ((_noticeOverride ?? widget.matchNotice) != null) ...[
+                          const SizedBox(height: AppSpacing.s2),
+                          Text(
+                            (_noticeOverride ?? widget.matchNotice)!,
+                            key: const ValueKey('match-notice'),
+                            textAlign: TextAlign.center,
+                            style: AppText.body.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.s3),
+                        _InfoRow(label: '校区', value: widget.campusName),
+                        const SizedBox(height: AppSpacing.s2),
+                        _InfoRow(label: '集合点', value: room.spotName),
+                        const SizedBox(height: AppSpacing.s2),
+                        _InfoRow(
+                          label: '出发时间',
+                          value: formatRoomStartLabel(room),
+                        ),
+                        const SizedBox(height: AppSpacing.s2),
+                        if (room.isPool) ...[
+                          _InfoRow(
+                            label: '距离范围',
+                            value: formatRoomDistanceRange(
+                              room.matchDistanceMinKm,
+                              room.matchDistanceMaxKm,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.s2),
+                          _InfoRow(
+                            label: '配速范围',
+                            value: formatRoomPaceRange(
+                              room.matchPaceMinS,
+                              room.matchPaceMaxS,
+                            ),
+                          ),
+                        ] else
+                          _InfoRow(
+                            label: '距离 · 配速',
+                            value: roomDistancePaceText(room),
+                          ),
+                        const SizedBox(height: AppSpacing.s2),
+                        _InfoRow(
+                          label: '人数',
+                          value: _joinedLabel(room),
+                          valueKey: const ValueKey('room-joined-count'),
+                        ),
+                        if (_joinedMember) ...[
+                          const SizedBox(height: AppSpacing.s1),
+                          Text(
+                            '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
+                            key: const ValueKey('member-heartbeat-hint'),
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                        if (!_isHostRoom && _hostSummary.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.s2),
+                          _InfoRow(
+                            label: '房主资料',
+                            value: _hostSummaryText,
+                            valueKey: const ValueKey('room-host-summary'),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.s2),
+                        _InfoRow(label: '备注', value: room.note ?? '无'),
+                      ],
+                    ),
                   ),
-                  if ((_noticeOverride ?? widget.matchNotice) != null) ...[
-                    const SizedBox(height: AppSpacing.s2),
-                    Text(
-                      (_noticeOverride ?? widget.matchNotice)!,
-                      key: const ValueKey('match-notice'),
-                      textAlign: TextAlign.center,
-                      style: AppText.body.copyWith(color: c.textPrimary),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.s3),
-                  _InfoRow(label: '校区', value: widget.campusName),
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(label: '集合点', value: room.spotName),
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(label: '出发时间', value: formatRoomStartLabel(room)),
-                  const SizedBox(height: AppSpacing.s2),
-                  if (room.isPool) ...[
-                    _InfoRow(
-                      label: '距离范围',
-                      value: formatRoomDistanceRange(
-                        room.matchDistanceMinKm,
-                        room.matchDistanceMaxKm,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _InfoRow(
-                      label: '配速范围',
-                      value: formatRoomPaceRange(
-                        room.matchPaceMinS,
-                        room.matchPaceMaxS,
-                      ),
-                    ),
-                  ] else
-                    _InfoRow(
-                      label: '距离 · 配速',
-                      value: roomDistancePaceText(room),
-                    ),
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(
-                    label: '人数',
-                    value: _joinedLabel(room),
-                    valueKey: const ValueKey('room-joined-count'),
-                  ),
-                  if (_joinedMember) ...[
-                    const SizedBox(height: AppSpacing.s1),
-                    Text(
-                      '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
-                      key: const ValueKey('member-heartbeat-hint'),
-                      textAlign: TextAlign.center,
-                      style: AppText.caption.copyWith(color: c.textSecondary),
-                    ),
-                  ],
-                  if (!_isHostRoom && _hostSummary.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.s2),
-                    _InfoRow(
-                      label: '房主资料',
-                      value: _hostSummaryText,
-                      valueKey: const ValueKey('room-host-summary'),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(label: '备注', value: room.note ?? '无'),
                   if (_pending) ...[
                     const SizedBox(height: AppSpacing.s3),
                     _buildPendingPanel(c),
@@ -1504,6 +1521,8 @@ class _ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final time =
+        '${message.at.hour.toString().padLeft(2, '0')}:${message.at.minute.toString().padLeft(2, '0')}';
     return Align(
       alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -1525,11 +1544,25 @@ class _ChatBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              message.mine ? '我' : message.from,
-              style: AppText.caption.copyWith(
-                color: message.mine ? c.onAccent : c.textSecondary,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message.mine ? '我' : message.from,
+                  style: AppText.caption.copyWith(
+                    color: message.mine ? c.onAccent : c.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  time,
+                  style: AppText.caption.copyWith(
+                    color: message.mine
+                        ? c.onAccent.withValues(alpha: 0.78)
+                        : c.textTertiary,
+                  ),
+                ),
+              ],
             ),
             Text(
               message.text,

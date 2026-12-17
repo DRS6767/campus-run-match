@@ -64,7 +64,101 @@ class AppWallpaper extends StatelessWidget {
                   : const <Color>[Color(0xFFFFE3B0), Color(0x00FFE3B0)],
               opacity: dark ? 0.55 : 0.62,
             ),
+            _Ring(
+              alignment: const Alignment(-0.78, -0.66),
+              size: 170,
+              width: dark ? 20 : 16,
+              color: dark ? const Color(0x662563EB) : const Color(0x4D5B9BFF),
+            ),
+            _Ring(
+              alignment: const Alignment(0.86, 0.44),
+              size: 214,
+              width: dark ? 18 : 14,
+              color: dark ? const Color(0x557C3AED) : const Color(0x45A585FF),
+            ),
+            _Ring(
+              alignment: const Alignment(-0.92, 0.18),
+              size: 76,
+              width: 9,
+              color: dark ? const Color(0x5506B6D4) : const Color(0x4D45CDBB),
+            ),
+            _GlossyOrb(
+              alignment: const Alignment(0.72, -0.18),
+              size: 112,
+              colors: dark
+                  ? const <Color>[Color(0x994F8BFF), Color(0x225B21B6)]
+                  : const <Color>[Color(0x8CB9D7FF), Color(0x33FFDDA6)],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 清晰的半透明色环：让玻璃面板采样到明确边缘，折射与色散才真正可见。
+class _Ring extends StatelessWidget {
+  const _Ring({
+    required this.alignment,
+    required this.size,
+    required this.width,
+    required this.color,
+  });
+
+  final Alignment alignment;
+  final double size;
+  final double width;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: alignment,
+      child: IgnorePointer(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: color, width: width),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 略带硬边的高光圆片，给玻璃提供可折射的明暗边界。
+class _GlossyOrb extends StatelessWidget {
+  const _GlossyOrb({
+    required this.alignment,
+    required this.size,
+    required this.colors,
+  });
+
+  final Alignment alignment;
+  final double size;
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: alignment,
+      child: IgnorePointer(
+        child: Transform.rotate(
+          angle: -0.35,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors,
+              ),
+            ),
+          ),
         ),
       ),
     );
