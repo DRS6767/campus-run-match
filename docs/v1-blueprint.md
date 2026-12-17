@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M57 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M58 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -879,3 +879,19 @@ dev_dependencies:
 
 ### 4. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M57 APK。
+
+---
+
+## M58：首次启动资料页 iOS 分组表单化与玻璃层性能收敛
+
+### 1. 资料设置页重构
+- 首次启动与「我的资料」页从 8 张折射玻璃卡片 + 8 个嵌套玻璃输入框，收敛为 2 张 `IosFormCard` 分组表单卡片（用户名 / 对外展示；7 个选填字段 + 各自展示开关），仅保留底部 1 张 `GlassCard` 预览卡，大幅减少玻璃着色器层数与嵌套折射。
+- 输入行改为 iOS 设置式布局：左侧 108pt 标签、右侧右对齐输入框、行高 ≥52、透明无框输入，长度限制改用 `LengthLimitingTextInputFormatter` 不再显示计数器；错误提示使用 `danger` 红色加粗。
+- 首次启动标题升级为大标题 28pt `AppText.display`，说明文案 17pt；分组标题与提示层级对齐耄耋阅读。
+- 保留全部 key：`profile-form-card`、`profile-username-input/error`、`profile-show-overall`、`profile-field-card-<key>`、`profile-<key>-input/visible/hint`、`profile-preview`、`profile-save`。
+
+### 2. 校区确认弹层
+- 弹层标题前增加 28×28 定位图标底，校区名与距离信息右移对齐；保留 `GlassModalSheet` 玻璃面板与「在此校区约跑」主按钮。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M58 APK。

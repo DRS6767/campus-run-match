@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../domain/campus.dart';
 
@@ -57,18 +58,34 @@ class _CampusConfirmSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                campus.displayName,
-                style: AppText.title.copyWith(color: c.textPrimary),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const IosIconTile(CupertinoIcons.location_fill),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          campus.displayName,
+                          style: AppText.title.copyWith(color: c.textPrimary),
+                        ),
+                        if (hasDistance) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '距你约 ${edgeDistanceM!.round()} m'
+                            '（定位精度 ±${accuracyM!.round()} m）',
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              if (hasDistance) ...[
-                const SizedBox(height: AppSpacing.s1),
-                Text(
-                  '距你约 ${edgeDistanceM!.round()} m'
-                  '（定位精度 ±${accuracyM!.round()} m）',
-                  style: AppText.caption.copyWith(color: c.textSecondary),
-                ),
-              ],
               const SizedBox(height: AppSpacing.s3),
               PrimaryButton(
                 label: '在此校区约跑',

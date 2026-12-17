@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -157,126 +159,129 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
               Text(
                 '欢迎使用校园跑',
                 key: const ValueKey('profile-setup-title'),
-                style: AppText.title.copyWith(color: c.textPrimary),
+                style: AppText.display.copyWith(color: c.textPrimary),
               ),
               const SizedBox(height: AppSpacing.s1),
               Text(
                 '先设置一个用户名，再按需补充资料。资料只保存在本机，不上传任何服务器；加入房间时只把「展示」的字段直接发给房主。',
-                style: AppText.caption.copyWith(color: c.textSecondary),
+                style: AppText.body.copyWith(color: c.textSecondary),
               ),
             ] else
-              Text(
-                '资料只保存在本机，不上传任何服务器；可随时回来修改，或把某些字段设为「不展示」。',
-                style: AppText.caption.copyWith(color: c.textSecondary),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  '资料只保存在本机，不上传任何服务器；可随时回来修改，或把某些字段设为「不展示」。',
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
               ),
             const SizedBox(height: AppSpacing.s3),
-            GlassCard(
+            IosFormCard(
               key: const ValueKey('profile-form-card'),
-              padding: const EdgeInsets.all(AppSpacing.s2),
+              padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Field(
-                    key: const ValueKey('profile-username-field'),
-                    label: '用户名（必填）',
+                  _ProfileInputRow(
+                    label: '用户名',
                     controller: _username,
                     inputKey: const ValueKey('profile-username-input'),
-                    placeholder: '例如：阿升',
+                    placeholder: '必填，例如：阿升',
                     maxLength: UserProfile.maxUsernameLength,
                   ),
-                  if (_usernameError != null) ...[
-                    const SizedBox(height: AppSpacing.s1),
-                    Text(
-                      _usernameError!,
-                      key: const ValueKey('profile-username-error'),
-                      style: AppText.caption.copyWith(color: c.accent),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.s2),
-                  Row(
-                    key: const ValueKey('profile-show-overall-row'),
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '对外展示我的资料',
-                              style: AppText.body.copyWith(color: c.textPrimary),
-                            ),
-                            Text(
-                              '关闭后只发送用户名，所有选填字段都不展示。',
-                              style: AppText.caption.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
+                  if (_usernameError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s2,
+                        0,
+                        AppSpacing.s2,
+                        AppSpacing.s1,
+                      ),
+                      child: Text(
+                        _usernameError!,
+                        key: const ValueKey('profile-username-error'),
+                        style: AppText.caption.copyWith(
+                          color: c.danger,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      CupertinoSwitch(
-                        key: const ValueKey('profile-show-overall'),
-                        value: _showOverall,
-                        activeTrackColor: c.accent,
-                        onChanged: (value) =>
-                            setState(() => _showOverall = value),
-                      ),
-                    ],
+                    ),
+                  const IosFormSeparator(),
+                  Padding(
+                    key: const ValueKey('profile-show-overall-row'),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '对外展示我的资料',
+                                style: AppText.body.copyWith(
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '关闭后只发送用户名，所有选填字段都不展示。',
+                                style: AppText.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.s1),
+                        CupertinoSwitch(
+                          key: const ValueKey('profile-show-overall'),
+                          value: _showOverall,
+                          activeTrackColor: c.accent,
+                          onChanged: (value) =>
+                              setState(() => _showOverall = value),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.s3),
-            Text(
-              '选填资料（含所属大学；每项可选择展示 / 不展示）',
-              style: AppText.body.copyWith(color: c.textPrimary),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.s1),
+              child: Text(
+                '选填资料（含所属大学；每项可选择展示 / 不展示）',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
             ),
-            const SizedBox(height: AppSpacing.s1),
-            for (final field in ProfileField.values) ...[
-              GlassCard(
-                key: ValueKey('profile-field-card-${_keyOf(field)}'),
-                padding: const EdgeInsets.all(AppSpacing.s2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Field(
-                      label: field.label,
-                      controller: _controllerFor(field),
-                      inputKey: ValueKey('profile-${_keyOf(field)}-input'),
-                      placeholder: field == ProfileField.university
-                          ? '例如：广州大学（可随时在「设置 → 我的资料」修改）'
-                          : '选填，最多 ${UserProfile.maxFieldLength} 字',
-                      maxLength: UserProfile.maxFieldLength,
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _showOverall
-                                ? (_visible[field] ?? true)
-                                      ? '展示：房主能看到'
-                                      : '不展示：只留在本机'
-                                : '整体不展示：只留在本机',
-                            key: ValueKey('profile-${_keyOf(field)}-hint'),
-                            style: AppText.caption.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ),
-                        CupertinoSwitch(
-                          key: ValueKey('profile-${_keyOf(field)}-visible'),
-                          value: _visible[field] ?? true,
-                          activeTrackColor: c.accent,
-                          onChanged: (value) =>
-                              setState(() => _visible[field] = value),
-                        ),
-                      ],
+            IosFormCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < ProfileField.values.length; i++) ...[
+                    if (i > 0) const IosFormSeparator(),
+                    _OptionalProfileField(
+                      key: ValueKey(
+                        'profile-field-card-${_keyOf(ProfileField.values[i])}',
+                      ),
+                      field: ProfileField.values[i],
+                      controller: _controllerFor(ProfileField.values[i]),
+                      wireKey: _keyOf(ProfileField.values[i]),
+                      showOverall: _showOverall,
+                      visible: _visible[ProfileField.values[i]] ?? true,
+                      onVisibleChanged: (value) => setState(
+                        () => _visible[ProfileField.values[i]] = value,
+                      ),
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.s1),
-            ],
+            ),
             const SizedBox(height: AppSpacing.s2),
             GlassCard(
               key: const ValueKey('profile-preview'),
@@ -360,9 +365,73 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   }
 }
 
-class _Field extends StatelessWidget {
-  const _Field({
+class _OptionalProfileField extends StatelessWidget {
+  const _OptionalProfileField({
     super.key,
+    required this.field,
+    required this.controller,
+    required this.wireKey,
+    required this.showOverall,
+    required this.visible,
+    required this.onVisibleChanged,
+  });
+
+  final ProfileField field;
+  final TextEditingController controller;
+  final String wireKey;
+  final bool showOverall;
+  final bool visible;
+  final ValueChanged<bool> onVisibleChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProfileInputRow(
+          label: field.label,
+          controller: controller,
+          inputKey: ValueKey('profile-$wireKey-input'),
+          placeholder: field == ProfileField.university
+              ? '例如：广州大学'
+              : '选填，最多 ${UserProfile.maxFieldLength} 字',
+          maxLength: UserProfile.maxFieldLength,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.s2,
+            0,
+            AppSpacing.s2,
+            AppSpacing.s1,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  showOverall
+                      ? (visible ? '展示：房主能看到' : '不展示：只留在本机')
+                      : '整体不展示：只留在本机',
+                  key: ValueKey('profile-$wireKey-hint'),
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+              CupertinoSwitch(
+                key: ValueKey('profile-$wireKey-visible'),
+                value: visible,
+                activeTrackColor: c.accent,
+                onChanged: onVisibleChanged,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileInputRow extends StatelessWidget {
+  const _ProfileInputRow({
     required this.label,
     required this.controller,
     required this.inputKey,
@@ -379,29 +448,32 @@ class _Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
-        const SizedBox(height: 2),
-        GlassSurface(
-          level: GlassLevel.subtle,
-          borderRadius: AppRadius.s,
-          padding: EdgeInsets.zero,
-          child: CupertinoTextField(
-            key: inputKey,
-            controller: controller,
-            placeholder: placeholder,
-            maxLength: maxLength,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.s2,
-              vertical: 10,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        child: Row(
+          children: [
+            IosFormLabel(label),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: CupertinoTextField(
+                key: inputKey,
+                controller: controller,
+                textAlign: TextAlign.right,
+                textAlignVertical: TextAlignVertical.center,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                style: AppText.body.copyWith(color: c.textPrimary),
+                placeholder: placeholder,
+                placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
+                cursorColor: c.accent,
+                inputFormatters: [LengthLimitingTextInputFormatter(maxLength)],
+                decoration: const BoxDecoration(),
+              ),
             ),
-            style: AppText.body.copyWith(color: c.textPrimary),
-            placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
