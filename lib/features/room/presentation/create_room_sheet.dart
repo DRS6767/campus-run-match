@@ -5,24 +5,41 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
+import '../data/room_draft_store.dart';
 import '../data/room_repository.dart';
 import '../domain/run_room.dart';
 import 'room_text.dart';
 
 /// 创建房间 sheet（蓝图 §7.5 D）：集合点 / 出发时间 / 距离（可选）/ 配速（可选）/
 /// 人数上限（默认 4）/ 备注 → 「创建」→ 返回创建好的 [RunRoom]。
+///
+/// 打开时用本机上次成功创建的房间草稿预填；创建成功后再更新草稿。
 Future<RunRoom?> showCreateRoomSheet(
   BuildContext context, {
   required Campus campus,
   required RoomRepository repository,
   DateTime Function()? clock,
-}) {
+  RoomDraftStore? draftStore,
+}) async {
+  final store = draftStore ?? const SharedPreferencesRoomDraftStore();
+  RoomDraft? draft;
+  try {
+    draft = await store.read();
+  } catch (_) {
+    draft = null;
+  }
+  if (!context.mounted) return null;
   final colors = AppColors.of(context);
   return showCupertinoModalPopup<RunRoom>(
     context: context,
     barrierColor: colors.scrim,
-    builder: (sheetContext) =>
-        _CreateRoomSheet(campus: campus, repository: repository, clock: clock),
+    builder: (sheetContext) => _CreateRoomSheet(
+      campus: campus,
+      repository: repository,
+      clock: clock,
+      initialDraft: draft,
+      draftStore: store,
+    ),
   );
 }
 
@@ -31,11 +48,15 @@ class _CreateRoomSheet extends StatefulWidget {
     required this.campus,
     required this.repository,
     this.clock,
+    this.initialDraft,
+    required this.draftStore,
   });
 
   final Campus campus;
   final RoomRepository repository;
   final DateTime Function()? clock;
+  final RoomDraft? initialDraft;
+  final RoomDraftStore draftStore;
 
   @override
   State<_CreateRoomSheet> createState() => _CreateRoomSheetState();
@@ -57,9 +78,27 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedSpot = widget.campus.spots.isEmpty
-        ? null
-        : widget.campus.spots.first;
+    final spots = widget.campus.spots;
+    var spot = spots.isEmpty ? null : spots.first;
+    final draft = widget.initialDraft;
+    if (draft?.spotId != null) {
+      for (final candidate in spots) {
+        if (candidate.id == draft!.spotId) {
+          spot = candidate;
+          break;
+        }
+      }
+    }
+    _selectedSpot = spot;
+    if (draft != null) {
+      _maxMembers = draft.maxMembers.clamp(2, 20).toInt();
+      final distance = draft.distanceKm;
+      if (distance != null) {
+        _distanceController.text = _formatDraftDistance(distance);
+      }
+      _paceController.text = draft.paceText ?? '';
+      _noteController.text = draft.note ?? '';
+    }
     final now = _now();
     _startAt = DateTime(
       now.year,
@@ -68,6 +107,11 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
       now.hour,
       now.minute,
     ).add(const Duration(minutes: 30));
+  }
+
+  static String _formatDraftDistance(double value) {
+    final fixed = value.toStringAsFixed(2);
+    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   @override
@@ -210,6 +254,20 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
         paceText: paceText.isEmpty ? null : paceText,
         note: note.isEmpty ? null : note,
       );
+      if (!mounted) return;
+      try {
+        await widget.draftStore.save(
+          RoomDraft(
+            spotId: spot.id,
+            maxMembers: _maxMembers,
+            distanceKm: distanceKm,
+            paceText: paceText.isEmpty ? null : paceText,
+            note: note.isEmpty ? null : note,
+          ),
+        );
+      } catch (_) {
+        // 草稿保存失败不影响已创建的房间。
+      }
       if (!mounted) return;
       Navigator.of(context).pop(room);
     } catch (_) {
