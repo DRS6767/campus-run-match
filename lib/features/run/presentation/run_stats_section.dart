@@ -53,44 +53,67 @@ class RunStatsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: GlassCard(
-                  padding: const EdgeInsets.all(AppSpacing.s2),
-                  child: _PeriodBlock(
-                    label: '本周',
-                    stats: week,
-                    distanceKey: const ValueKey('run-week-distance'),
-                    metaKey: const ValueKey('run-week-meta'),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s2,
+                    vertical: AppSpacing.s2,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _PeriodBlock(
+                          label: '本周',
+                          stats: week,
+                          distanceKey: const ValueKey('run-week-distance'),
+                          metaKey: const ValueKey('run-week-meta'),
+                        ),
+                      ),
+                      Container(
+                        width: 0.5,
+                        height: 52,
+                        color: c.separator,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s2,
+                        ),
+                      ),
+                      Expanded(
+                        child: _PeriodBlock(
+                          label: '本月',
+                          stats: month,
+                          distanceKey: const ValueKey('run-month-distance'),
+                          metaKey: const ValueKey('run-month-meta'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Expanded(
-                child: GlassCard(
-                  padding: const EdgeInsets.all(AppSpacing.s2),
-                  child: _PeriodBlock(
-                    label: '本月',
-                    stats: month,
-                    distanceKey: const ValueKey('run-month-distance'),
-                    metaKey: const ValueKey('run-month-meta'),
+                if (weeklyGoalKm != null || onEditGoal != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s2,
+                    ),
+                    child: SizedBox(
+                      height: 0.5,
+                      child: ColoredBox(color: c.separator),
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ),
-          if (weeklyGoalKm != null || onEditGoal != null) ...[
-            const SizedBox(height: AppSpacing.s2),
-            GlassCard(
-              padding: const EdgeInsets.all(AppSpacing.s2),
-              child: _WeeklyGoalBlock(
-                progress: goalProgress,
-                onEditGoal: onEditGoal,
-              ),
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.s2),
+                    child: _WeeklyGoalBlock(
+                      progress: goalProgress,
+                      onEditGoal: onEditGoal,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
           const SizedBox(height: AppSpacing.s3),
           Text(
             '近 7 天',
@@ -98,19 +121,35 @@ class RunStatsSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s1),
           GlassCard(
-            padding: const EdgeInsets.all(AppSpacing.s2),
-            child: _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.s2),
+                  child: _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s2,
+                  ),
+                  child: SizedBox(
+                    height: 0.5,
+                    child: ColoredBox(color: c.separator),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.s2),
+                  child: _PersonalRecordsBlock(records: records),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.s3),
           GlassCard(
-            padding: const EdgeInsets.all(AppSpacing.s2),
-            child: _PersonalRecordsBlock(records: records),
-          ),
-          const SizedBox(height: AppSpacing.s3),
-          Container(
-            padding: const EdgeInsets.only(top: AppSpacing.s2),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.separator, width: 0.5)),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s2,
+              vertical: AppSpacing.s1,
             ),
             child: Row(
               children: [
