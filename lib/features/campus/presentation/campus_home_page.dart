@@ -9,6 +9,7 @@ import '../../location/data/location_service.dart';
 import '../../room/data/default_room_repository.dart';
 import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
+import '../../room/domain/active_rooms.dart';
 import '../../room/domain/run_room.dart';
 import '../../room/presentation/active_rooms_section.dart';
 import '../../room/presentation/create_room_sheet.dart';
@@ -132,8 +133,106 @@ class _CampusHomePageState extends State<CampusHomePage> {
     _reloadRooms();
   }
 
+  /// 当前校区仍在匹配时间窗内的已有匹配池（用于避免重复开池）。
+  Future<RunRoom?> _activeMatchingPool() async {
+    try {
+      final all = await _roomRepository.listAll();
+      final now = (widget.clock ?? DateTime.now)();
+      final active = activeRoomsForCampus(
+        rooms: all,
+        campusId: widget.campus.id,
+        now: now,
+      );
+      for (final room in active) {
+        if (room.isPool &&
+            room.matchUntil != null &&
+            room.matchUntil!.isAfter(now)) {
+          return room;
+        }
+      }
+    } catch (_) {
+      // 读取本机房间失败时按没有既有池处理，不阻塞快速匹配。
+    }
+    return null;
+  }
+
+  Future<void> _openPoolRoom(RunRoom room) async {
+    final repository = _roomRepository;
+    var joinedMember = false;
+    if (repository is RoomMembershipAware) {
+      try {
+        joinedMember = await (repository as RoomMembershipAware).isJoinedMember(
+          room.id,
+        );
+      } catch (_) {
+        joinedMember = false;
+      }
+    }
+    if (!mounted || !context.mounted) return;
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomDetailPage(
+          room: room,
+          campusName: widget.campus.displayName,
+          campus: widget.campus,
+          repository: repository,
+          clock: widget.clock,
+          remote: joinedMember,
+          cloudRemote: joinedMember,
+          joinedMember: joinedMember,
+          matchNotice: joinedMember
+              ? '你正在这个匹配池里，当前 ${room.joinedCount} / ${room.maxMembers} 人。'
+              : null,
+          spotCoordinate: joinedMember ? null : _spotCoordinateFor(room),
+          locationService: widget.locationService,
+        ),
+      ),
+    );
+    _reloadRooms();
+  }
+
   Future<void> _quickMatch(BuildContext context) async {
     final repository = _roomRepository;
+    final existing = await _activeMatchingPool();
+    if (!mounted || !context.mounted) return;
+    if (existing != null) {
+      final choice = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (sheetContext) => CupertinoActionSheet(
+          title: const Text('你已在一个匹配池中'),
+          message: Text(
+            '房间码 ${existing.code} · ${existing.spotName} · '
+            '${existing.joinedCount} / ${existing.maxMembers} 人\n'
+            '回到当前匹配池，或仍然重新匹配（当前匹配池会保留）。',
+          ),
+          actions: [
+            CupertinoActionSheetAction(
+              key: const ValueKey('quick-match-reopen'),
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(sheetContext).pop('reopen'),
+              child: const Text('回到当前匹配池'),
+            ),
+            CupertinoActionSheetAction(
+              key: const ValueKey('quick-match-rematch'),
+              onPressed: () => Navigator.of(sheetContext).pop('rematch'),
+              child: const Text('仍然重新匹配'),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            key: const ValueKey('quick-match-existing-cancel'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(sheetContext).pop(),
+            child: const Text('取消'),
+          ),
+        ),
+      );
+      if (!mounted || !context.mounted) return;
+      if (choice == 'reopen') {
+        await _openPoolRoom(existing);
+        return;
+      }
+      if (choice != 'rematch') return;
+    }
     final cloudReady =
         repository is RoomMatchmaker &&
         (repository is! CloudRoomAware ||

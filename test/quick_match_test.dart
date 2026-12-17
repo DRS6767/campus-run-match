@@ -489,4 +489,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
   });
+
+  testWidgets('已有进行中的匹配池时点快速匹配：提示并可回到当前匹配池', (tester) async {
+    final repo = _MatchRepo(result: null);
+    repo.room = _poolRoom(joinedCount: 2);
+    repo.member = false;
+    await _pumpHome(tester, repo);
+    await _openQuickMatch(tester);
+
+    expect(find.text('你已在一个匹配池中'), findsOneWidget);
+    expect(find.textContaining('回到当前匹配池，或仍然重新匹配'), findsOneWidget);
+    expect(find.textContaining('2 / 5 人'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-match-reopen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-match-rematch')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('quick-match-reopen')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('room-code'))).data,
+      '654321',
+    );
+    expect(repo.lastRequest, isNull);
+  });
+
+  testWidgets('匹配成员已有进行中的匹配池：回到池后仍按成员只读展示', (tester) async {
+    final repo = _MatchRepo(result: null);
+    repo.room = _poolRoom(joinedCount: 2);
+    repo.member = true;
+    await _pumpHome(tester, repo);
+    await _openQuickMatch(tester);
+
+    await tester.tap(find.byKey(const ValueKey('quick-match-reopen')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('你正在这个匹配池里'), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-room-button')), findsNothing);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('退出匹配'), findsOneWidget);
+  });
+
+  testWidgets('已有匹配池时可选仍然重新匹配；匹配窗已结束的旧池不再拦截', (tester) async {
+    final repo = _MatchRepo(
+      result: RoomMatchResult(
+        room: _poolRoom(code: '777777', id: 'pool-new').asCloudRoom(),
+        matched: false,
+        isOwner: true,
+        token: 'owner-new',
+      ),
+    );
+    repo.room = _poolRoom(joinedCount: 1);
+    await _pumpHome(tester, repo);
+    await _openQuickMatch(tester);
+    await tester.tap(find.byKey(const ValueKey('quick-match-rematch')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quick-match-submit')), findsOneWidget);
+    expect(repo.lastRequest, isNull);
+
+    await tester.tap(find.byKey(const ValueKey('quick-match-cancel')));
+    await tester.pumpAndSettle();
+
+    final ended = RunRoom.fromJson(
+      _poolRoomJson(
+        code: '111111',
+        id: 'pool-ended',
+        startAt: '2026-12-17T08:00:00.000Z',
+        matchUntil: '2026-12-17T09:00:00.000Z',
+      )..addAll(<String, dynamic>{
+        'schema_version': RunRoom.schemaVersion,
+        'host_device_id': 'cloud',
+        'is_cloud': true,
+      }),
+    );
+    final repo2 = _MatchRepo(result: null)..room = ended;
+    await _pumpHome(tester, repo2);
+    await _openQuickMatch(tester);
+    expect(find.byKey(const ValueKey('quick-match-submit')), findsOneWidget);
+    expect(find.text('你已在一个匹配池中'), findsNothing);
+  });
+
+  testWidgets('已有匹配池提示选取消：留在主页不进入表单', (tester) async {
+    final repo = _MatchRepo(result: null)..room = _poolRoom(joinedCount: 1);
+    await _pumpHome(tester, repo);
+    await _openQuickMatch(tester);
+    await tester.tap(find.byKey(const ValueKey('quick-match-existing-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('你已在一个匹配池中'), findsNothing);
+    expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
+    expect(find.byKey(const ValueKey('quick-match-button')), findsOneWidget);
+  });
 }
