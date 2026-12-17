@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../application/campus_selection_controller.dart';
 import '../domain/campus.dart';
@@ -13,11 +15,7 @@ import 'campus_confirm_sheet.dart';
 
 /// 搜索校区页：搜全部已收录校区（不受 1000 m 限制），选中后走同一个确认 sheet。
 class CampusSearchPage extends StatefulWidget {
-  const CampusSearchPage({
-    super.key,
-    required this.controller,
-    this.lastFix,
-  });
+  const CampusSearchPage({super.key, required this.controller, this.lastFix});
 
   final CampusSelectionController controller;
 
@@ -110,17 +108,30 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
               child: results.isEmpty
                   ? const EmptyState(title: '没有找到这个校区')
                   : ListView(
-                      padding: const EdgeInsets.only(
-                        top: AppSpacing.s1,
-                        bottom: AppSpacing.s3,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.page,
+                        AppSpacing.s1,
+                        AppSpacing.page,
+                        AppSpacing.s3,
                       ),
                       children: [
-                        for (final campus in results)
-                          _SearchResultRow(
-                            key: ValueKey('search-result-${campus.id}'),
-                            campus: campus,
-                            onTap: () => _pick(campus),
+                        GlassCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < results.length; i++) ...[
+                                if (i > 0) const IosInsetSeparator(),
+                                _SearchResultRow(
+                                  key: ValueKey(
+                                    'search-result-${results[i].id}',
+                                  ),
+                                  campus: results[i],
+                                  onTap: () => _pick(results[i]),
+                                ),
+                              ],
+                            ],
                           ),
+                        ),
                       ],
                     ),
             ),
@@ -132,7 +143,11 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
 }
 
 class _SearchResultRow extends StatelessWidget {
-  const _SearchResultRow({super.key, required this.campus, required this.onTap});
+  const _SearchResultRow({
+    super.key,
+    required this.campus,
+    required this.onTap,
+  });
 
   final Campus campus;
   final VoidCallback onTap;
@@ -145,19 +160,29 @@ class _SearchResultRow extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.page,
-            vertical: AppSpacing.s1,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                campus.displayName,
-                style: AppText.body.copyWith(color: c.textPrimary),
-              ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                const IosIconTile(CupertinoIcons.location_fill),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    campus.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(color: c.textPrimary),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
             ),
           ),
         ),

@@ -4,6 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../data/room_qr_exporter.dart';
@@ -129,50 +131,81 @@ class _RoomQrPageState extends State<RoomQrPage> {
             AppSpacing.s3,
           ),
           children: [
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.s2),
-                decoration: BoxDecoration(
-                  color: c.qrBackground,
-                  borderRadius: BorderRadius.circular(AppRadius.l),
-                ),
-                child: QrImageView(
-                  key: const ValueKey('room-qr-image'),
-                  data: data,
-                  size: 240,
-                  backgroundColor: c.qrBackground,
-                  errorCorrectionLevel: QrErrorCorrectLevel.M,
-                  eyeStyle: QrEyeStyle(
-                    eyeShape: QrEyeShape.square,
-                    color: c.qrForeground,
+            GlassCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.s3,
+                      AppSpacing.s3,
+                      AppSpacing.s3,
+                      AppSpacing.s2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(AppSpacing.s2),
+                            decoration: BoxDecoration(
+                              color: c.qrBackground,
+                              borderRadius: BorderRadius.circular(AppRadius.l),
+                            ),
+                            child: QrImageView(
+                              key: const ValueKey('room-qr-image'),
+                              data: data,
+                              size: 240,
+                              backgroundColor: c.qrBackground,
+                              errorCorrectionLevel: QrErrorCorrectLevel.M,
+                              eyeStyle: QrEyeStyle(
+                                eyeShape: QrEyeShape.square,
+                                color: c.qrForeground,
+                              ),
+                              dataModuleStyle: QrDataModuleStyle(
+                                dataModuleShape: QrDataModuleShape.square,
+                                color: c.qrForeground,
+                              ),
+                              semanticsLabel: '房间二维码',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s2),
+                        Text(
+                          room.code,
+                          key: const ValueKey('room-qr-code'),
+                          textAlign: TextAlign.center,
+                          style: AppText.display.copyWith(color: c.textPrimary),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                        Text(
+                          '出发 ${formatRoomDateTime(room.startAt)} · '
+                          '${roomDistancePaceText(room)}',
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  dataModuleStyle: QrDataModuleStyle(
-                    dataModuleShape: QrDataModuleShape.square,
-                    color: c.qrForeground,
+                  const IosInsetSeparator(indent: 16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                      AppSpacing.s2,
+                    ),
+                    child: Text(
+                      '让对方打开校区主页的「扫码加入」扫描。二维码只包含本房间信息，不包含设备 ID，也不会上传。',
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
                   ),
-                  semanticsLabel: '房间二维码',
-                ),
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.s3),
-            Text(
-              room.code,
-              key: const ValueKey('room-qr-code'),
-              textAlign: TextAlign.center,
-              style: AppText.display.copyWith(color: c.textPrimary),
-            ),
-            const SizedBox(height: AppSpacing.s1),
-            Text(
-              '出发 ${formatRoomDateTime(room.startAt)} · '
-              '${roomDistancePaceText(room)}',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: c.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s2),
-            Text(
-              '让对方打开校区主页的「扫码加入」扫描。二维码只包含本房间信息，不包含设备 ID，也不会上传。',
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s3),
             SizedBox(

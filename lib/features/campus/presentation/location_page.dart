@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
@@ -141,10 +143,8 @@ class _LocationPageState extends State<LocationPage>
   Future<void> _openSearch(LocationFix? fix) async {
     final confirmed = await Navigator.of(context).push<bool>(
       CupertinoPageRoute<bool>(
-        builder: (_) => CampusSearchPage(
-          controller: widget.controller,
-          lastFix: fix,
-        ),
+        builder: (_) =>
+            CampusSearchPage(controller: widget.controller, lastFix: fix),
       ),
     );
     if (confirmed == true && mounted && !widget.inTab) {
@@ -203,8 +203,7 @@ class _LocationPageState extends State<LocationPage>
         secondaryLabel: '手动选择校区',
         onSecondary: () => _openSearch(null),
       ),
-      LocationFailureKind.timeout ||
-      LocationFailureKind.unknown => EmptyState(
+      LocationFailureKind.timeout || LocationFailureKind.unknown => EmptyState(
         icon: CupertinoIcons.location_slash,
         title: '定位失败',
         primaryLabel: '重试',
@@ -328,16 +327,22 @@ class _ResultView extends StatelessWidget {
             ),
           )
         else ...[
-          for (final candidate in candidates)
-            _CandidateRow(
-              key: ValueKey('candidate-${candidate.campus.id}'),
-              candidate: candidate,
-              onTap: () => onCandidateTap(candidate),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < candidates.length; i++) ...[
+                  if (i > 0) const IosInsetSeparator(),
+                  _CandidateRow(
+                    key: ValueKey('candidate-${candidates[i].campus.id}'),
+                    candidate: candidates[i],
+                    onTap: () => onCandidateTap(candidates[i]),
+                  ),
+                ],
+              ],
             ),
-          _TextLinkButton(
-            label: '都不是？搜索校区 →',
-            onPressed: onSearch,
           ),
+          _TextLinkButton(label: '都不是？搜索校区 →', onPressed: onSearch),
         ],
       ],
     );
@@ -363,25 +368,37 @@ class _CandidateRow extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  candidate.campus.displayName,
-                  style: AppText.body.copyWith(color: c.textPrimary),
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                const IosIconTile(CupertinoIcons.location_fill),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    candidate.campus.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(color: c.textPrimary),
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s1),
-              Text(
-                '距边界 ${candidate.edgeDistanceM.round()} m',
-                style: AppText.caption.copyWith(color: c.textSecondary),
-              ),
-              if (candidate.isRemembered) ...[
                 const SizedBox(width: AppSpacing.s1),
-                Icon(CupertinoIcons.checkmark, size: 20, color: c.accent),
+                Text(
+                  '距边界 ${candidate.edgeDistanceM.round()} m',
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+                const SizedBox(width: 4),
+                if (candidate.isRemembered)
+                  Icon(CupertinoIcons.checkmark, size: 18, color: c.accent)
+                else
+                  Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 18,
+                    color: c.textTertiary,
+                  ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -406,10 +423,7 @@ class _TextLinkButton extends StatelessWidget {
           padding: EdgeInsets.zero,
           minimumSize: const Size(0, AppSpacing.minTouch),
           onPressed: onPressed,
-          child: Text(
-            label,
-            style: AppText.caption.copyWith(color: c.accent),
-          ),
+          child: Text(label, style: AppText.caption.copyWith(color: c.accent)),
         ),
       ),
     );

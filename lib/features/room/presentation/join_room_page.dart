@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
@@ -266,7 +267,8 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
           hostSummary: outcome.hostSummary.isNotEmpty
               ? outcome.hostSummary
               : target.hostSummary,
-          matchNotice: '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
+          matchNotice:
+              '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
         ),
       ),
     );
@@ -295,32 +297,51 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
               style: AppText.caption.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s2),
-            CupertinoTextField(
-              key: const ValueKey('room-code-input'),
-              controller: _codeController,
-              autofocus: true,
-              maxLength: RoomCode.length,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              textAlign: TextAlign.center,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(RoomCode.length),
-              ],
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              onSubmitted: (_) => _submit(),
-              style: AppText.display.copyWith(
-                color: c.textPrimary,
-                letterSpacing: AppSpacing.s1,
+            GlassCard(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s2,
+                vertical: AppSpacing.s3,
               ),
-              placeholder: '000000',
-              placeholderStyle: AppText.display.copyWith(color: c.textTertiary),
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s2),
-              decoration: BoxDecoration(
-                color: c.bgSecondary,
-                borderRadius: BorderRadius.circular(AppRadius.s),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '6 位数字房间码',
+                    textAlign: TextAlign.center,
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                  const SizedBox(height: AppSpacing.s1),
+                  CupertinoTextField(
+                    key: const ValueKey('room-code-input'),
+                    controller: _codeController,
+                    autofocus: true,
+                    maxLength: RoomCode.length,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    textAlign: TextAlign.center,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(RoomCode.length),
+                    ],
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: AppText.display.copyWith(
+                      color: c.textPrimary,
+                      letterSpacing: AppSpacing.s1,
+                    ),
+                    placeholder: '000000',
+                    placeholderStyle: AppText.display.copyWith(
+                      color: c.textTertiary,
+                    ),
+                    cursorColor: c.accent,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s1,
+                    ),
+                    decoration: const BoxDecoration(),
+                  ),
+                ],
               ),
             ),
             if (_error != null) ...[
