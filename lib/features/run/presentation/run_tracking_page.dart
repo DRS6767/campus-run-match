@@ -14,6 +14,7 @@ import '../application/run_list_controller.dart';
 import '../application/run_tracking_controller.dart';
 import '../data/run_goal_store.dart';
 import '../domain/run_goal.dart';
+import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 
 /// 跑步页：三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 结束。
@@ -460,6 +461,8 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
       distanceM: _tracking.distanceM,
     );
     final hasAnyGoal = _goalKm != null || _paceGoalS != null;
+    final splitComparisons = compareSplits(_tracking.splits);
+    final latestSplit = splitComparisons.isEmpty ? null : splitComparisons.last;
 
     // 内容区可滚动、底部按钮固定：小屏加目标 / 配速提示时也不会把操作按钮顶出屏幕。
     return Padding(
@@ -553,11 +556,14 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                                 color: c.textSecondary,
                               ),
                             )
-                          : _tracking.splits.isNotEmpty
+                          : latestSplit != null
                           ? Text(
-                              '第 ${_tracking.splits.last.index} 公里 · '
-                              '${formatRunPace(_tracking.splits.last.durationS.toDouble())}',
+                              '第 ${latestSplit.split.index} 公里 · '
+                              '${formatRunPace(latestSplit.split.durationS.toDouble())}'
+                              '${latestSplit.shortDeltaLabel == null ? '' : ' · ${latestSplit.shortDeltaLabel}'}',
                               key: const ValueKey('run-latest-split'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppText.caption.copyWith(
                                 color: c.textSecondary,
                               ),

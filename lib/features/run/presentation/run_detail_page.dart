@@ -174,6 +174,7 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final session = widget.session;
     final hasTrack = session.points.isNotEmpty;
     final splitAnalysis = analyzeSplits(session.splits);
+    final splitComparisons = compareSplits(session.splits);
 
     return CupertinoPageScaffold(
       backgroundColor: c.bg,
@@ -249,21 +250,42 @@ class _RunDetailPageState extends State<RunDetailPage> {
               const SizedBox(height: AppSpacing.s3),
               Text('公里分段', style: AppText.title.copyWith(color: c.textPrimary)),
               const SizedBox(height: AppSpacing.s1),
-              for (final split in session.splits)
+              for (final comparison in splitComparisons)
                 Padding(
-                  key: ValueKey('run-split-${split.index}'),
+                  key: ValueKey('run-split-${comparison.split.index}'),
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.s1),
                   child: Row(
                     children: [
                       Text(
-                        '第 ${split.index} 公里',
+                        '第 ${comparison.split.index} 公里',
                         style: AppText.body.copyWith(color: c.textPrimary),
                       ),
                       const Spacer(),
-                      Text(
-                        formatRunPace(split.durationS.toDouble()),
-                        key: ValueKey('run-split-pace-${split.index}'),
-                        style: AppText.body.copyWith(color: c.textPrimary),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            formatRunPace(
+                              comparison.split.durationS.toDouble(),
+                            ),
+                            key: ValueKey(
+                              'run-split-pace-${comparison.split.index}',
+                            ),
+                            style: AppText.body.copyWith(color: c.textPrimary),
+                          ),
+                          if (comparison.deltaLabel != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              comparison.deltaLabel!,
+                              key: ValueKey(
+                                'run-split-delta-${comparison.split.index}',
+                              ),
+                              style: AppText.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

@@ -127,6 +127,56 @@ PersonalRecords personalRecords(Iterable<RunSession> sessions) {
   );
 }
 
+/// 单个公里分段相对上一有效分段的变化（秒）：正数比上一公里慢，负数更快。
+@immutable
+class SplitComparison {
+  const SplitComparison({required this.split, this.deltaFromPreviousS});
+
+  final RunSplit split;
+
+  /// 与上一个有效分段相比的秒数差；首个有效分段或前一段无效时为 null。
+  final int? deltaFromPreviousS;
+
+  bool get isFaster => deltaFromPreviousS != null && deltaFromPreviousS! < 0;
+
+  bool get isSlower => deltaFromPreviousS != null && deltaFromPreviousS! > 0;
+
+  /// 详情页文案：比上一公里快 / 慢 X 秒，或与上一公里持平。
+  String? get deltaLabel {
+    final delta = deltaFromPreviousS;
+    if (delta == null) return null;
+    if (delta == 0) return '与上一公里持平';
+    if (delta < 0) return '比上一公里快 ${-delta} 秒';
+    return '比上一公里慢 $delta 秒';
+  }
+
+  /// 跑步页一行提示用的短文案：快 X 秒 / 慢 X 秒 / 与上公里持平。
+  String? get shortDeltaLabel {
+    final delta = deltaFromPreviousS;
+    if (delta == null) return null;
+    if (delta == 0) return '与上公里持平';
+    if (delta < 0) return '快 ${-delta} 秒';
+    return '慢 $delta 秒';
+  }
+}
+
+/// 按分段序号排序并计算每段相对上一有效分段的变化；无效分段不参与比较。
+List<SplitComparison> compareSplits(Iterable<RunSplit> splits) {
+  final sorted = <RunSplit>[...splits]
+    ..sort((a, b) => a.index.compareTo(b.index));
+  final result = <SplitComparison>[];
+  RunSplit? previous;
+  for (final split in sorted) {
+    int? delta;
+    if (split.durationS > 0 && previous != null) {
+      delta = split.durationS - previous.durationS;
+    }
+    result.add(SplitComparison(split: split, deltaFromPreviousS: delta));
+    if (split.durationS > 0) previous = split;
+  }
+  return result;
+}
+
 /// 公里分段趋势：后半程比前半程快（negative split）/ 慢 / 基本持平。
 enum SplitTrend { insufficient, negative, even, positive }
 
