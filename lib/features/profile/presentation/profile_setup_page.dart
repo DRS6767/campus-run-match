@@ -47,6 +47,18 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   bool _saved = false;
   String? _usernameError;
 
+  /// 预览卡单独监听输入变化：输入时只重建预览子树，不重建整页表单。
+  late final Listenable _previewListenable = Listenable.merge([
+    _username,
+    _university,
+    _college,
+    _major,
+    _className,
+    _nickname,
+    _qq,
+    _wechat,
+  ]);
+
   @override
   void initState() {
     super.initState();
@@ -143,7 +155,6 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final summary = _previewSummary();
     return LiquidGlassPage(
       title: widget.firstRun ? null : '我的资料',
       child: SafeArea(
@@ -286,35 +297,43 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
             GlassCard(
               key: const ValueKey('profile-preview'),
               padding: const EdgeInsets.all(AppSpacing.s2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '房主将看到',
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                  const SizedBox(height: AppSpacing.s1),
-                  if (summary.isEmpty)
-                    Text(
-                      '（暂时没有可展示的资料）',
-                      style: AppText.body.copyWith(color: c.textSecondary),
-                    )
-                  else
-                    for (final row in summary)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          '${row.label}：${row.value}',
-                          key: ValueKey('profile-preview-${row.label}'),
-                          style: AppText.body.copyWith(color: c.textPrimary),
-                        ),
+              child: ListenableBuilder(
+                listenable: _previewListenable,
+                builder: (context, _) {
+                  final summary = _previewSummary();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '房主将看到',
+                        style: AppText.caption.copyWith(color: c.textSecondary),
                       ),
-                  const SizedBox(height: AppSpacing.s1),
-                  Text(
-                    '只保存在本机 · 不上传服务器 · 仅随加入申请经 Wi-Fi / 蓝牙直接发送',
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                ],
+                      const SizedBox(height: AppSpacing.s1),
+                      if (summary.isEmpty)
+                        Text(
+                          '（暂时没有可展示的资料）',
+                          style: AppText.body.copyWith(color: c.textSecondary),
+                        )
+                      else
+                        for (final row in summary)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Text(
+                              '${row.label}：${row.value}',
+                              key: ValueKey('profile-preview-${row.label}'),
+                              style: AppText.body.copyWith(
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        '只保存在本机 · 不上传服务器 · 仅随加入申请经 Wi-Fi / 蓝牙直接发送',
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: AppSpacing.s3),

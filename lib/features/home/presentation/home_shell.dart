@@ -48,6 +48,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   final Set<int> _visitedTabs = <int>{0};
+  final Map<int, Widget> _cachedTabs = <int, Widget>{};
   late final CampusSelectionController _controller =
       widget.campusController ??
       CampusSelectionController(
@@ -71,6 +72,39 @@ class _HomeShellState extends State<HomeShell> {
     if (_ownsController) _controller.dispose();
     if (_ownsRunController) _runController.dispose();
     super.dispose();
+  }
+
+  /// 已访问过的 tab 页面缓存同一个 widget 实例，切 tab 时跳过整棵子树重建；
+  /// 未访问过的 tab 仍保持惰性创建，首次进入才构建。
+  Widget _tabPage(int index) {
+    if (index != 0 && !_visitedTabs.contains(index)) {
+      return const SizedBox.shrink();
+    }
+    return _cachedTabs.putIfAbsent(index, () {
+      return switch (index) {
+        1 => RunListPage(
+          controller: _runController,
+          locationService: widget.locationService,
+          tileProvider: widget.tileProvider,
+        ),
+        2 => SettingsPage(
+          controller: _controller,
+          locationService: widget.locationService,
+          runController: _runController,
+          roomRepository: _roomRepository,
+          appearanceController: widget.appearanceController,
+        ),
+        _ => CampusRootPage(
+          controller: _controller,
+          locationService: widget.locationService,
+          tileProvider: widget.tileProvider,
+          runController: _runController,
+          roomRepository: _roomRepository,
+          nearbyRoomFinder: widget.nearbyRoomFinder,
+          bleRoomFinder: widget.bleRoomFinder,
+        ),
+      };
+    });
   }
 
   @override
@@ -107,35 +141,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: IndexedStack(
         index: _tab,
-        children: [
-          CampusRootPage(
-            controller: _controller,
-            locationService: widget.locationService,
-            tileProvider: widget.tileProvider,
-            runController: _runController,
-            roomRepository: _roomRepository,
-            nearbyRoomFinder: widget.nearbyRoomFinder,
-            bleRoomFinder: widget.bleRoomFinder,
-          ),
-          if (_visitedTabs.contains(1))
-            RunListPage(
-              controller: _runController,
-              locationService: widget.locationService,
-              tileProvider: widget.tileProvider,
-            )
-          else
-            const SizedBox.shrink(),
-          if (_visitedTabs.contains(2))
-            SettingsPage(
-              controller: _controller,
-              locationService: widget.locationService,
-              runController: _runController,
-              roomRepository: _roomRepository,
-              appearanceController: widget.appearanceController,
-            )
-          else
-            const SizedBox.shrink(),
-        ],
+        children: [for (var i = 0; i < 3; i++) _tabPage(i)],
       ),
     );
   }
