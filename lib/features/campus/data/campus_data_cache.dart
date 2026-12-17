@@ -39,4 +39,10 @@ class CampusDataCache {
       await prefs.setString(etagKey, etag);
     }
   }
+
+  Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(bodyKey);
+    await prefs.remove(etagKey);
+  }
 }

@@ -39,6 +39,15 @@ class CampusDataUpdater {
     }
   }
 
+  /// 清除远程校区数据缓存与 ETag（清除本地数据用）。
+  Future<void> clearCache() async {
+    try {
+      await cache.clear();
+    } catch (_) {
+      // 缓存清理失败不阻塞其它本地数据清除。
+    }
+  }
+
   Future<CampusRemoteUpdateResult> refresh({String? knownEtag}) async {
     try {
       final fetched = await fetcher.fetch(etag: knownEtag);

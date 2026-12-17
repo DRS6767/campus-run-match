@@ -36,6 +36,11 @@ class AppearanceStore {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(storageKey, appearance.name);
   }
+
+  Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(storageKey);
+  }
 }
 
 /// 外观状态：不引状态管理库，一个 [ChangeNotifier] 够用。
@@ -87,6 +92,20 @@ class AppearanceController extends ChangeNotifier {
       await store.save(mode);
     } catch (_) {
       // 本次仍按新偏好显示，下次启动回退默认。
+    }
+  }
+
+  /// 清除本地数据时恢复为「跟随系统」并删除本机偏好。
+  Future<void> reset() async {
+    _revision++;
+    if (_mode != AppAppearance.system) {
+      _mode = AppAppearance.system;
+      _notify();
+    }
+    try {
+      await store.clear();
+    } catch (_) {
+      // 删除失败时本次仍恢复默认，下次启动重新读取。
     }
   }
 

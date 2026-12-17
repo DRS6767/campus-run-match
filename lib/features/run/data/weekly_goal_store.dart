@@ -26,6 +26,16 @@ class WeeklyGoalStore {
     }
   }
 
+  /// 清除本机保存的每周跑量目标（清除本地数据用）。
+  Future<void> clear() async {
+    try {
+      final prefs = await _prefsFactory();
+      await prefs.remove(weeklyGoalCacheKey);
+    } catch (_) {
+      // 清除失败不阻塞设置页的清除流程。
+    }
+  }
+
   /// 传 null 表示取消目标。
   Future<bool> save(double? goalKm) async {
     if (goalKm != null && (!goalKm.isFinite || goalKm <= 0 || goalKm > 1000)) {

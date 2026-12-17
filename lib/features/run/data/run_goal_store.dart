@@ -63,6 +63,17 @@ class RunGoalStore {
     }
   }
 
+  /// 清除本机保存的距离目标与目标配速（清除本地数据用）。
+  Future<void> clear() async {
+    try {
+      final prefs = await _prefsFactory();
+      await prefs.remove(runGoalCacheKey);
+      await prefs.remove(runPaceGoalCacheKey);
+    } catch (_) {
+      // 清除失败不阻塞设置页的清除流程。
+    }
+  }
+
   /// 传 null 表示取消目标配速。
   Future<bool> savePace(int? secondsPerKm) async {
     if (secondsPerKm != null && (secondsPerKm < 120 || secondsPerKm > 1200)) {

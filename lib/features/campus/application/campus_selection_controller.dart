@@ -166,8 +166,24 @@ class CampusSelectionController extends ChangeNotifier {
     await store.clear();
   }
 
-  /// 设置页「清除本地数据」：清已确认校区；跑步记录由 RunListController.clearAll 一起清。
-  Future<void> clearLocalData() => reset();
+  /// 设置页「清除本地数据」：清已确认校区、远程校区缓存并回到内置校区数据；
+  /// 跑步记录由 RunListController.clearAll 一起清。
+  Future<void> clearLocalData() async {
+    await reset();
+    final updater = this.updater;
+    if (updater == null) return;
+    await updater.clearCache();
+    try {
+      final bundled = await repository.loadBundled();
+      _campuses = bundled.campuses;
+      _dataUpdatedAt = bundled.updatedAt;
+      _dataOrigin = CampusDataOrigin.bundled;
+      _currentEtag = null;
+      _notify();
+    } catch (_) {
+      // 内置数据不可用时保持当前校区列表，不阻塞清除流程。
+    }
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();
