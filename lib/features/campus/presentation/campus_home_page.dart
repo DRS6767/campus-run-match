@@ -9,6 +9,8 @@ import '../../location/data/location_service.dart';
 import '../../room/data/lan_room_finder.dart';
 import '../../room/data/local_room_repository.dart';
 import '../../room/data/room_repository.dart';
+import '../../room/domain/run_room.dart';
+import '../../room/presentation/active_rooms_section.dart';
 import '../../room/presentation/create_room_sheet.dart';
 import '../../room/presentation/join_room_page.dart';
 import '../../room/presentation/nearby_rooms_page.dart';
@@ -24,8 +26,9 @@ import 'location_page.dart';
 /// 校区主页（已确认校区后的约跑 tab）。
 ///
 /// 头部「‹ 切换校区 + 校区名」→ 校区地图（中心圈 + 集合点 marker + 署名）
-/// → 集合点列表 → 「创建房间 / 输入房间码加入」→ 「开始跑步」。
-class CampusHomePage extends StatelessWidget {
+/// → 集合点列表 → 「创建房间 / 输入房间码加入 / 附近房间 / 扫码加入」
+/// → 当前房间 → 「开始跑步」。
+class CampusHomePage extends StatefulWidget {
   const CampusHomePage({
     super.key,
     required this.campus,
@@ -37,6 +40,7 @@ class CampusHomePage extends StatelessWidget {
     this.nearbyRoomFinder,
     this.bleRoomFinder,
     this.qrScannerBuilder,
+    this.clock,
   });
 
   final Campus campus;
@@ -61,56 +65,77 @@ class CampusHomePage extends StatelessWidget {
   /// 测试注入假扫码区域；正常为 null（相机扫描）。
   final RoomQrScannerBuilder? qrScannerBuilder;
 
-  RoomRepository _roomRepository() => roomRepository ?? LocalRoomRepository();
+  /// 测试注入固定时钟（当前房间过期判断 / 详情时间）。
+  final DateTime Function()? clock;
+
+  @override
+  State<CampusHomePage> createState() => _CampusHomePageState();
+}
+
+class _CampusHomePageState extends State<CampusHomePage> {
+  int _roomReloadToken = 0;
+  late final RoomRepository _fallbackRoomRepository = LocalRoomRepository();
+
+  RoomRepository get _roomRepository =>
+      widget.roomRepository ?? _fallbackRoomRepository;
+
+  void _reloadRooms() {
+    if (!mounted) return;
+    setState(() => _roomReloadToken++);
+  }
+
+  Coordinate? _spotCoordinateFor(RunRoom room) {
+    for (final spot in widget.campus.spots) {
+      if (spot.id == room.spotId) return spot.coordinate;
+    }
+    return null;
+  }
 
   Future<void> _createRoom(BuildContext context) async {
-    final repository = _roomRepository();
+    final repository = _roomRepository;
     final room = await showCreateRoomSheet(
       context,
-      campus: campus,
+      campus: widget.campus,
       repository: repository,
     );
     if (room == null || !context.mounted) return;
-    Coordinate? spotCoordinate;
-    for (final spot in campus.spots) {
-      if (spot.id == room.spotId) {
-        spotCoordinate = spot.coordinate;
-        break;
-      }
-    }
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => RoomDetailPage(
           room: room,
-          campusName: campus.displayName,
+          campusName: widget.campus.displayName,
           repository: repository,
-          spotCoordinate: spotCoordinate,
-          locationService: locationService,
+          clock: widget.clock,
+          spotCoordinate: _spotCoordinateFor(room),
+          locationService: widget.locationService,
         ),
       ),
     );
+    _reloadRooms();
   }
 
   Future<void> _joinRoom(BuildContext context) async {
-    final repository = _roomRepository();
+    final repository = _roomRepository;
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => JoinRoomPage(
           repository: repository,
-          campuses: controller.campuses,
-          locationService: locationService,
+          campuses: widget.controller.campuses,
+          locationService: widget.locationService,
+          clock: widget.clock,
         ),
       ),
     );
+    _reloadRooms();
   }
 
   void _openNearbyRooms(BuildContext context) {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => NearbyRoomsPage(
-          finder: nearbyRoomFinder,
-          bleFinder: bleRoomFinder,
-          campusId: campus.id,
+          finder: widget.nearbyRoomFinder,
+          bleFinder: widget.bleRoomFinder,
+          campusId: widget.campus.id,
         ),
       ),
     );
@@ -119,22 +144,22 @@ class CampusHomePage extends StatelessWidget {
   void _scanRoomQr(BuildContext context) {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => ScanRoomQrPage(scannerBuilder: qrScannerBuilder),
+        builder: (_) => ScanRoomQrPage(scannerBuilder: widget.qrScannerBuilder),
       ),
     );
   }
 
   void _startRun(BuildContext context) {
-    final shared = runController;
+    final shared = widget.runController;
     final controller = shared ?? RunListController();
     Navigator.of(context)
         .push(
           CupertinoPageRoute<void>(
             builder: (_) => RunTrackingPage(
               runController: controller,
-              locationService: locationService,
-              tileProvider: tileProvider,
-              initialCenter: campus.center,
+              locationService: widget.locationService,
+              tileProvider: widget.tileProvider,
+              initialCenter: widget.campus.center,
             ),
           ),
         )
@@ -147,8 +172,8 @@ class CampusHomePage extends StatelessWidget {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => LocationPage(
-          controller: controller,
-          locationService: locationService,
+          controller: widget.controller,
+          locationService: widget.locationService,
           inTab: false,
         ),
       ),
@@ -158,6 +183,7 @@ class CampusHomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final campus = widget.campus;
     return CupertinoPageScaffold(
       backgroundColor: c.bg,
       child: SafeArea(
@@ -201,7 +227,7 @@ class CampusHomePage extends StatelessWidget {
               style: AppText.title.copyWith(color: c.textPrimary),
             ),
             const SizedBox(height: AppSpacing.s2),
-            CampusMap(campus: campus, tileProvider: tileProvider),
+            CampusMap(campus: campus, tileProvider: widget.tileProvider),
             const SizedBox(height: AppSpacing.s3),
             Text('集合点', style: AppText.title.copyWith(color: c.textPrimary)),
             const SizedBox(height: AppSpacing.s1),
@@ -276,6 +302,13 @@ class CampusHomePage extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            ActiveRoomsSection(
+              campus: campus,
+              repository: _roomRepository,
+              reloadToken: _roomReloadToken,
+              clock: widget.clock,
+              locationService: widget.locationService,
             ),
             const SizedBox(height: AppSpacing.s2),
             PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
