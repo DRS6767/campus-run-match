@@ -6,7 +6,9 @@ import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
+import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
@@ -31,9 +33,13 @@ import 'create_room_sheet.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
 
-typedef LanAnnouncerFactory = LanRoomAnnouncer Function(LocalRoomHostSession session);
+typedef LanAnnouncerFactory = LanRoomAnnouncer Function(
+  LocalRoomHostSession session,
+);
 
-typedef BleAnnouncerFactory = BleRoomAnnouncer Function(LocalRoomHostSession session);
+typedef BleAnnouncerFactory = BleRoomAnnouncer Function(
+  LocalRoomHostSession session,
+);
 
 /// 房间详情（蓝图 §7.5 E）：房间码（display）/ 校区 + 集合点 / 出发时间 /
 /// 距离 · 配速 / 人数 / 备注 / 「退出房间」。
@@ -204,8 +210,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
       unawaited(_loadArrival());
     }
-    if (_isHostRoom &&
-        !_room.isExpiredAt((widget.clock ?? DateTime.now)())) {
+    if (_isHostRoom && !_room.isExpiredAt((widget.clock ?? DateTime.now)())) {
       unawaited(_startSharing());
     }
     if (_pending) {
@@ -512,7 +517,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (repository is RoomMemberCountSync) {
       final sync = repository as RoomMemberCountSync;
       unawaited(
-        sync.updateJoinedCount(updated.id, updated.joinedCount).catchError((_) {}),
+        sync
+            .updateJoinedCount(updated.id, updated.joinedCount)
+            .catchError((_) {}),
       );
     }
   }
@@ -585,8 +592,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       if (_session == session) _session = null;
     } else {
       final lanChannel = lanOk && lan is UdpLanRoomAnnouncer ? lan : null;
-      final bleChannel =
-          bleOk && ble is BluetoothBleRoomAnnouncer ? ble : null;
+      final bleChannel = bleOk && ble is BluetoothBleRoomAnnouncer ? ble : null;
       final chat = HostRoomChatChannel(
         session: session,
         lanAnnouncer: lanChannel,
@@ -871,7 +877,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         Text(
           '加入申请',
           key: const ValueKey('applicants-title'),
-          style: AppText.body.copyWith(color: c.textPrimary),
+          style: AppText.title.copyWith(color: c.textPrimary),
         ),
         const SizedBox(height: AppSpacing.s1),
         Text(
@@ -891,7 +897,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             child: Text(
               '加入申请',
               key: const ValueKey('applicants-title'),
-              style: AppText.body.copyWith(color: c.textPrimary),
+              style: AppText.title.copyWith(color: c.textPrimary),
             ),
           ),
           Text(
@@ -921,52 +927,55 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             shadow: false,
             padding: const EdgeInsets.all(AppSpacing.s2),
             child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '申请人资料（仅展示授权字段）',
-                style: AppText.caption.copyWith(color: c.textSecondary),
-              ),
-              const SizedBox(height: AppSpacing.s1),
-              for (final row in UserProfile.summaryRows(applicant.profile))
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  '${row.label}：${row.value}',
-                  style: AppText.body.copyWith(color: c.textPrimary),
-                ),
-              if (UserProfile.summaryRows(applicant.profile).isEmpty)
-                Text(
-                  '申请人未展示资料',
-                  style: AppText.body.copyWith(color: c.textSecondary),
-                ),
-              const SizedBox(height: AppSpacing.s1),
-              if (applicant.status == 'pending')
-                Row(
-                  children: [
-                    Expanded(
-                      child: SecondaryButton(
-                        key: ValueKey('approve-applicant-${applicant.token}'),
-                        label: '同意加入',
-                        onPressed: () => _approveApplicant(applicant.token),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s1),
-                    Expanded(
-                      child: SecondaryButton(
-                        key: ValueKey('reject-applicant-${applicant.token}'),
-                        label: '拒绝',
-                        onPressed: () => _rejectApplicant(applicant.token),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Text(
-                  applicant.status == 'rejected' ? '已拒绝' : '已过期',
-                  key: ValueKey('applicant-status-${applicant.token}'),
+                  '申请人资料（仅展示授权字段）',
                   style: AppText.caption.copyWith(color: c.textSecondary),
                 ),
-            ],
-          ),
+                const SizedBox(height: AppSpacing.s1),
+                for (final row in UserProfile.summaryRows(applicant.profile))
+                  Text(
+                    '${row.label}：${row.value}',
+                    style: AppText.body.copyWith(color: c.textPrimary),
+                  ),
+                if (UserProfile.summaryRows(applicant.profile).isEmpty)
+                  Text(
+                    '申请人未展示资料',
+                    style: AppText.body.copyWith(color: c.textSecondary),
+                  ),
+                const SizedBox(height: AppSpacing.s1),
+                if (applicant.status == 'pending')
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PrimaryButton(
+                          key: ValueKey('approve-applicant-${applicant.token}'),
+                          label: '同意加入',
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s1,
+                          ),
+                          onPressed: () => _approveApplicant(applicant.token),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s1),
+                      Expanded(
+                        child: SecondaryButton(
+                          key: ValueKey('reject-applicant-${applicant.token}'),
+                          label: '拒绝',
+                          onPressed: () => _rejectApplicant(applicant.token),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    applicant.status == 'rejected' ? '已拒绝' : '已过期',
+                    key: ValueKey('applicant-status-${applicant.token}'),
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+              ],
+            ),
           ),
         ),
     ];
@@ -1011,7 +1020,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             child: Text(
               '房间聊天室',
               key: const ValueKey('room-chat-title'),
-              style: AppText.body.copyWith(color: c.textPrimary),
+              style: AppText.title.copyWith(color: c.textPrimary),
             ),
           ),
           Text(
@@ -1039,27 +1048,27 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             0,
           ),
           child: _chatMessages.isEmpty
-            ? Center(
-                child: Text(
-                  '还没有消息，发一条打个招呼吧。',
-                  key: const ValueKey('room-chat-empty'),
-                  style: AppText.caption.copyWith(color: c.textSecondary),
+              ? Center(
+                  child: Text(
+                    '还没有消息，发一条打个招呼吧。',
+                    key: const ValueKey('room-chat-empty'),
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                )
+              : ListView.builder(
+                  reverse: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _chatMessages.length,
+                  itemBuilder: (context, index) {
+                    final originalIndex = _chatMessages.length - 1 - index;
+                    return _ChatBubble(
+                      key: ValueKey('chat-message-$originalIndex'),
+                      message: _chatMessages[originalIndex],
+                    );
+                  },
                 ),
-              )
-            : ListView.builder(
-                reverse: true,
-                padding: EdgeInsets.zero,
-                itemCount: _chatMessages.length,
-                itemBuilder: (context, index) {
-                  final originalIndex = _chatMessages.length - 1 - index;
-                  return _ChatBubble(
-                    key: ValueKey('chat-message-$originalIndex'),
-                    message: _chatMessages[originalIndex],
-                  );
-                },
-              ),
-          ),
         ),
+      ),
       if (_chatHint != null) ...[
         const SizedBox(height: AppSpacing.s1),
         Text(
@@ -1146,56 +1155,72 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                 ),
                 children: [
                   GlassCard(
-                    padding: const EdgeInsets.all(AppSpacing.s3),
+                    padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '房间码',
-                          textAlign: TextAlign.center,
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.s3,
+                            AppSpacing.s3,
+                            AppSpacing.s3,
+                            AppSpacing.s2,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                '房间码',
+                                textAlign: TextAlign.center,
+                                style: AppText.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.s1),
+                              Text(
+                                room.code,
+                                key: const ValueKey('room-code'),
+                                textAlign: TextAlign.center,
+                                style: AppText.display.copyWith(
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.s1),
+                              Text(
+                                expired
+                                    ? '已过期'
+                                    : '有效至 ${formatRoomDateTime(room.expiresAt)}',
+                                key: const ValueKey('room-expiry-text'),
+                                textAlign: TextAlign.center,
+                                style: AppText.caption.copyWith(
+                                  color: expired ? c.danger : c.textSecondary,
+                                ),
+                              ),
+                              if ((_noticeOverride ?? widget.matchNotice) !=
+                                  null) ...[
+                                const SizedBox(height: AppSpacing.s2),
+                                Text(
+                                  (_noticeOverride ?? widget.matchNotice)!,
+                                  key: const ValueKey('match-notice'),
+                                  textAlign: TextAlign.center,
+                                  style: AppText.body.copyWith(
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.s1),
-                        Text(
-                          room.code,
-                          key: const ValueKey('room-code'),
-                          textAlign: TextAlign.center,
-                          style: AppText.display.copyWith(color: c.textPrimary),
-                        ),
-                        const SizedBox(height: AppSpacing.s1),
-                        Text(
-                          expired
-                              ? '已过期'
-                              : '有效至 ${formatRoomDateTime(room.expiresAt)}',
-                          key: const ValueKey('room-expiry-text'),
-                          textAlign: TextAlign.center,
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        if ((_noticeOverride ?? widget.matchNotice) != null) ...[
-                          const SizedBox(height: AppSpacing.s2),
-                          Text(
-                            (_noticeOverride ?? widget.matchNotice)!,
-                            key: const ValueKey('match-notice'),
-                            textAlign: TextAlign.center,
-                            style: AppText.body.copyWith(
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.s3),
+                        const IosInsetSeparator(indent: 16),
                         _InfoRow(label: '校区', value: widget.campusName),
-                        const SizedBox(height: AppSpacing.s2),
+                        const IosInsetSeparator(indent: 16),
                         _InfoRow(label: '集合点', value: room.spotName),
-                        const SizedBox(height: AppSpacing.s2),
+                        const IosInsetSeparator(indent: 16),
                         _InfoRow(
                           label: '出发时间',
                           value: formatRoomStartLabel(room),
                         ),
-                        const SizedBox(height: AppSpacing.s2),
+                        const IosInsetSeparator(indent: 16),
                         if (room.isPool) ...[
                           _InfoRow(
                             label: '距离范围',
@@ -1204,7 +1229,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                               room.matchDistanceMaxKm,
                             ),
                           ),
-                          const SizedBox(height: AppSpacing.s2),
+                          const IosInsetSeparator(indent: 16),
                           _InfoRow(
                             label: '配速范围',
                             value: formatRoomPaceRange(
@@ -1217,32 +1242,45 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                             label: '距离 · 配速',
                             value: roomDistancePaceText(room),
                           ),
-                        const SizedBox(height: AppSpacing.s2),
+                        const IosInsetSeparator(indent: 16),
                         _InfoRow(
                           label: '人数',
                           value: _joinedLabel(room),
                           valueKey: const ValueKey('room-joined-count'),
                         ),
-                        if (_joinedMember) ...[
-                          const SizedBox(height: AppSpacing.s1),
-                          Text(
-                            '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
-                            key: const ValueKey('member-heartbeat-hint'),
-                            style: AppText.caption.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ],
                         if (!_isHostRoom && _hostSummary.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.s2),
+                          const IosInsetSeparator(indent: 16),
                           _InfoRow(
                             label: '房主资料',
                             value: _hostSummaryText,
                             valueKey: const ValueKey('room-host-summary'),
+                            stacked: true,
                           ),
                         ],
-                        const SizedBox(height: AppSpacing.s2),
-                        _InfoRow(label: '备注', value: room.note ?? '无'),
+                        const IosInsetSeparator(indent: 16),
+                        _InfoRow(
+                          label: '备注',
+                          value: room.note ?? '无',
+                          stacked: (room.note ?? '').length > 12,
+                        ),
+                        if (_joinedMember)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.s2,
+                              AppSpacing.s1,
+                              AppSpacing.s2,
+                              AppSpacing.s2,
+                            ),
+                            child: Text(
+                              '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
+                              key: const ValueKey('member-heartbeat-hint'),
+                              style: AppText.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: AppSpacing.s1),
                       ],
                     ),
                   ),
@@ -1305,99 +1343,101 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                     const SizedBox(height: AppSpacing.s2),
-                    SizedBox(
-                      key: _inviteButtonKey,
-                      child: SecondaryButton(
-                        key: const ValueKey('share-room-text'),
-                        label: _inviteBusy ? '处理中…' : '分享房间信息',
-                        onPressed: _inviteBusy ? null : _shareInvite,
+                    GlassCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            key: _inviteButtonKey,
+                            child: _RoomActionRow(
+                              key: const ValueKey('share-room-text'),
+                              icon: CupertinoIcons.share,
+                              label: _inviteBusy ? '处理中…' : '分享房间信息',
+                              onTap: _inviteBusy ? null : _shareInvite,
+                            ),
+                          ),
+                          if (_inviteFailed || _inviteHintVisible)
+                            _ActionHint(
+                              text: _inviteFailed
+                                  ? '分享失败，请重试。'
+                                  : '已生成房间邀请文字，可通过系统分享发送。',
+                              textKey: ValueKey(
+                                _inviteFailed
+                                    ? 'room-invite-error'
+                                    : 'room-invite-hint',
+                              ),
+                              isError: _inviteFailed,
+                            ),
+                          const IosInsetSeparator(),
+                          _RoomActionRow(
+                            key: const ValueKey('show-room-qr'),
+                            icon: CupertinoIcons.qrcode,
+                            label: '显示房间二维码',
+                            onTap: _openRoomQr,
+                          ),
+                          const IosInsetSeparator(),
+                          _RoomActionRow(
+                            key: const ValueKey('toggle-lan-share'),
+                            icon: CupertinoIcons.wifi,
+                            label: _sharing
+                                ? '停止共享给附近设备'
+                                : _shareBusy
+                                ? '处理中…'
+                                : '共享给附近设备',
+                            onTap: _shareBusy ? null : _toggleSharing,
+                          ),
+                          if (_sharing)
+                            const _ActionHint(
+                              text: '正在自动共享给附近设备：同一 Wi-Fi / 蓝牙 10–50 米可见，退出页面自动停止。',
+                              textKey: ValueKey('lan-share-status'),
+                              isError: false,
+                            ),
+                          if (_shareFailed)
+                            const _ActionHint(
+                              text: '共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。',
+                              textKey: ValueKey('lan-share-error'),
+                              isError: true,
+                            ),
+                          const IosInsetSeparator(),
+                          _RoomActionRow(
+                            key: const ValueKey('copy-room-code'),
+                            icon: CupertinoIcons.doc_on_doc,
+                            label: _copyingCode ? '处理中…' : '复制房间码',
+                            onTap: _copyingCode ? null : _copyCode,
+                          ),
+                          if (_copyFailed || _codeCopied)
+                            _ActionHint(
+                              text: _copyFailed ? '复制失败，请重试。' : '已复制房间码。',
+                              textKey: ValueKey(
+                                _copyFailed
+                                    ? 'copy-room-error'
+                                    : 'copy-room-hint',
+                              ),
+                              isError: _copyFailed,
+                            ),
+                          if (_canEdit) ...[
+                            const IosInsetSeparator(),
+                            _RoomActionRow(
+                              key: const ValueKey('edit-room-button'),
+                              icon: CupertinoIcons.pencil,
+                              label: '编辑房间信息',
+                              onTap: _editRoom,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s1),
-                    if (_inviteFailed || _inviteHintVisible) ...[
-                      Text(
-                        _inviteFailed ? '分享失败，请重试。' : '已生成房间邀请文字，可通过系统分享发送。',
-                        key: ValueKey(
-                          _inviteFailed
-                              ? 'room-invite-error'
-                              : 'room-invite-hint',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(
-                          color: _inviteFailed
-                              ? c.textPrimary
-                              : c.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.s1),
-                    ],
-                    SecondaryButton(
-                      key: const ValueKey('show-room-qr'),
-                      label: '显示房间二维码',
-                      onPressed: _openRoomQr,
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
-                    if (_sharing) ...[
-                      Text(
-                        '正在自动共享给附近设备：同一 Wi-Fi / 蓝牙 10–50 米可见，退出页面自动停止。',
-                        key: const ValueKey('lan-share-status'),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                      const SizedBox(height: AppSpacing.s1),
-                    ],
-                    if (_shareFailed) ...[
-                      Text(
-                        '共享失败：请确认已连接 Wi-Fi、开启蓝牙，并允许附近设备权限。',
-                        key: const ValueKey('lan-share-error'),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(color: c.textPrimary),
-                      ),
-                      const SizedBox(height: AppSpacing.s1),
-                    ],
-                    SecondaryButton(
-                      key: const ValueKey('toggle-lan-share'),
-                      label: _sharing
-                          ? '停止共享给附近设备'
-                          : _shareBusy
-                          ? '处理中…'
-                          : '共享给附近设备',
-                      onPressed: _shareBusy ? null : _toggleSharing,
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
-                    SecondaryButton(
-                      key: const ValueKey('copy-room-code'),
-                      label: _copyingCode ? '处理中…' : '复制房间码',
-                      onPressed: _copyingCode ? null : _copyCode,
-                    ),
-                    if (_copyFailed || _codeCopied) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        _copyFailed ? '复制失败，请重试。' : '已复制房间码。',
-                        key: ValueKey(
-                          _copyFailed ? 'copy-room-error' : 'copy-room-hint',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(
-                          color: _copyFailed ? c.textPrimary : c.textSecondary,
-                        ),
-                      ),
-                    ],
-                    if (_canEdit) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      SecondaryButton(
-                        key: const ValueKey('edit-room-button'),
-                        label: '编辑房间信息',
-                        onPressed: _editRoom,
-                      ),
-                    ],
                   ],
                   if (_isHostRoom && _hostSummary.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.s3),
-                    _InfoRow(
-                      label: '我展示给附近跑友的资料',
-                      value: _hostSummaryText,
-                      valueKey: const ValueKey('host-self-summary'),
+                    GlassCard(
+                      padding: EdgeInsets.zero,
+                      child: _InfoRow(
+                        label: '我展示给附近跑友的资料',
+                        value: _hostSummaryText,
+                        valueKey: const ValueKey('host-self-summary'),
+                        stacked: true,
+                      ),
                     ),
                   ],
                 ],
@@ -1489,26 +1529,169 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, this.valueKey});
+class _RoomActionRow extends StatelessWidget {
+  const _RoomActionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
+  final IconData icon;
   final String label;
-  final String value;
-  final Key? valueKey;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
-        Text(
-          value,
-          key: valueKey,
-          style: AppText.body.copyWith(color: c.textPrimary),
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                IosIconTile(
+                  icon,
+                  backgroundColor: enabled
+                      ? null
+                      : c.separator.withValues(alpha: 0.35),
+                  foregroundColor: enabled ? null : c.textTertiary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppText.body.copyWith(
+                      color: enabled ? c.textPrimary : c.textTertiary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _ActionHint extends StatelessWidget {
+  const _ActionHint({
+    required this.text,
+    required this.textKey,
+    required this.isError,
+  });
+
+  final String text;
+  final Key textKey;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s2,
+        0,
+        AppSpacing.s2,
+        AppSpacing.s2,
+      ),
+      child: Text(
+        text,
+        key: textKey,
+        style: AppText.caption.copyWith(
+          color: isError ? c.danger : c.textSecondary,
+          fontWeight: isError ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.valueKey,
+    this.stacked = false,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    if (stacked) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s2,
+          vertical: 12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              key: valueKey,
+              style: AppText.body.copyWith(color: c.textPrimary),
+            ),
+          ],
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s2,
+          vertical: 10,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 88,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  label,
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: Text(
+                value,
+                key: valueKey,
+                textAlign: TextAlign.right,
+                style: AppText.body.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1533,7 +1716,9 @@ class _ChatBubble extends StatelessWidget {
         ),
         constraints: const BoxConstraints(maxWidth: 280),
         decoration: BoxDecoration(
-          color: message.mine ? c.accent : c.bgSecondary.withValues(alpha: 0.92),
+          color: message.mine
+              ? c.accent
+              : c.bgSecondary.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(AppRadius.s),
           border: Border.all(
             color: message.mine ? c.glassAccentBorder : c.separator,

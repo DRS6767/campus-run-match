@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' hide GlassCard;
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -193,7 +195,12 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                               ? 'Wi-Fi mDNS'
                               : 'Wi-Fi 局域网 UDP',
                         ),
-                        row('备注', item.room.note?.trim().isNotEmpty == true ? item.room.note! : '无'),
+                        row(
+                          '备注',
+                          item.room.note?.trim().isNotEmpty == true
+                              ? item.room.note!
+                              : '无',
+                        ),
                         row(
                           '房主资料',
                           hostRows.isEmpty
@@ -206,7 +213,9 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                           joinable
                               ? '点击「申请加入」后等待房主审批，房主能看到你选择「展示」的资料；同意后进入房间和本地聊天室，拒绝或过期会提示。'
                               : '当前为只读查看；此页面未连接本地房间仓库，无法直接申请加入。',
-                          style: AppText.caption.copyWith(color: c.textSecondary),
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.s2),
                       ],
@@ -311,7 +320,8 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
           hostSummary: outcome.hostSummary.isNotEmpty
               ? outcome.hostSummary
               : item.hostSummary,
-          matchNotice: '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
+          matchNotice:
+              '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
         ),
       ),
     );
@@ -379,87 +389,25 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
         const SizedBox(height: AppSpacing.s1),
-        for (final item in rooms) ...[
-          GestureDetector(
-            key: ValueKey('nearby-room-${item.room.code}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _onRoomTap(item),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${item.campusName} · ${item.room.spotName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.body.copyWith(color: c.textPrimary),
-                        ),
-                        Text(
-                          '${item.room.joinedCount}/${item.room.maxMembers}人 · '
-                          '出发 ${formatRoomDateTime(item.room.startAt)} · '
-                          '${roomDistancePaceText(item.room)} · '
-                          '${item.source == NearbyRoomSource.ble ? '蓝牙' : item.source == NearbyRoomSource.mdns ? 'mDNS' : 'Wi-Fi'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        if ((item.room.note ?? '').trim().isNotEmpty)
-                          Text(
-                            '备注：${item.room.note}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.caption.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        if (UserProfile.summaryRows(item.hostSummary).isNotEmpty)
-                          Text(
-                            '房主：${UserProfile.summaryRows(item.hostSummary).map((r) => '${r.label} ${r.value}').join(' · ')}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.caption.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.s1),
-                  if (_joiningCode == item.room.code)
-                    const CupertinoActivityIndicator()
-                  else if (widget.repository is RoomNearbyJoinable)
-                    SizedBox(
-                      width: 88,
-                      child: SecondaryButton(
-                        key: ValueKey('nearby-join-${item.room.code}'),
-                        label: '申请加入',
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.s1,
-                        ),
-                        onPressed: _joiningCode == null
-                            ? () => _joinRoom(item)
-                            : null,
-                      ),
-                    )
-                  else
-                    Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 20,
-                      color: c.textTertiary,
-                    ),
-                ],
-              ),
-            ),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < rooms.length; i++) ...[
+                if (i > 0) const IosInsetSeparator(),
+                _NearbyRoomRow(
+                  key: ValueKey('nearby-room-${rooms[i].room.code}'),
+                  item: rooms[i],
+                  joining: _joiningCode == rooms[i].room.code,
+                  showJoin: widget.repository is RoomNearbyJoinable,
+                  joinEnabled: _joiningCode == null,
+                  onTap: () => _onRoomTap(rooms[i]),
+                  onJoin: () => _joinRoom(rooms[i]),
+                ),
+              ],
+            ],
           ),
-          Container(height: 0.5, color: c.separator),
-        ],
+        ),
         const SizedBox(height: AppSpacing.s3),
         SecondaryButton(
           key: const ValueKey('nearby-refresh'),
@@ -473,6 +421,128 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
       ],
+    );
+  }
+}
+
+class _NearbyRoomRow extends StatelessWidget {
+  const _NearbyRoomRow({
+    super.key,
+    required this.item,
+    required this.joining,
+    required this.showJoin,
+    required this.joinEnabled,
+    required this.onTap,
+    required this.onJoin,
+  });
+
+  final LanRoom item;
+  final bool joining;
+  final bool showJoin;
+  final bool joinEnabled;
+  final VoidCallback onTap;
+  final VoidCallback onJoin;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final room = item.room;
+    final hostRows = UserProfile.summaryRows(item.hostSummary);
+    final sourceLabel = item.source == NearbyRoomSource.ble
+        ? '蓝牙'
+        : item.source == NearbyRoomSource.mdns
+        ? 'mDNS'
+        : 'Wi-Fi';
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s2,
+              vertical: 12,
+            ),
+            child: Row(
+              children: [
+                IosIconTile(
+                  item.source == NearbyRoomSource.ble
+                      ? CupertinoIcons.house_fill
+                      : CupertinoIcons.wifi,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${item.campusName} · ${room.spotName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.body.copyWith(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${room.joinedCount}/${room.maxMembers}人 · '
+                        '出发 ${formatRoomDateTime(room.startAt)} · '
+                        '${roomDistancePaceText(room)} · '
+                        '$sourceLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                      if ((room.note ?? '').trim().isNotEmpty)
+                        Text(
+                          '备注：${room.note}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      if (hostRows.isNotEmpty)
+                        Text(
+                          '房主：${hostRows.map((r) => '${r.label} ${r.value}').join(' · ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                if (joining)
+                  const CupertinoActivityIndicator()
+                else if (showJoin)
+                  SizedBox(
+                    width: 88,
+                    child: SecondaryButton(
+                      key: ValueKey('nearby-join-${room.code}'),
+                      label: '申请加入',
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s1,
+                      ),
+                      onPressed: joinEnabled ? onJoin : null,
+                    ),
+                  )
+                else
+                  Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 18,
+                    color: c.textTertiary,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

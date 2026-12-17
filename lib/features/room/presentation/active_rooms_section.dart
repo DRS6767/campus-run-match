@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
 import '../data/room_repository.dart';
@@ -124,52 +125,102 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('当前房间', style: AppText.title.copyWith(color: c.textPrimary)),
-          const SizedBox(height: AppSpacing.s1),
-          for (final room in _rooms) ...[
-            CupertinoButton(
-              key: ValueKey('active-room-${room.code}'),
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, AppSpacing.minTouch),
-              onPressed: () => _open(room),
-              child: GlassCard(
-                padding: const EdgeInsets.all(AppSpacing.s2),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '房间码 ${room.code}',
-                            style: AppText.body.copyWith(color: c.textPrimary),
-                          ),
-                          const SizedBox(height: AppSpacing.s1),
-                          Text(
-                            '${room.isPool ? '匹配池 · ' : ''}${room.spotName} · '
-                            '${formatRoomStartLabel(room)}'
-                            '${room.isPool ? ' · ${room.joinedCount}/${room.maxMembers} 人' : ''}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.caption.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      CupertinoIcons.chevron_forward,
-                      size: 20,
-                      color: c.textTertiary,
-                    ),
-                  ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '当前房间',
+                  style: AppText.title.copyWith(color: c.textPrimary),
                 ),
               ),
+              Text(
+                '${_rooms.length} 个进行中',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < _rooms.length; i++) ...[
+                  if (i > 0) const IosInsetSeparator(),
+                  _ActiveRoomRow(
+                    key: ValueKey('active-room-${_rooms[i].code}'),
+                    room: _rooms[i],
+                    onTap: () => _open(_rooms[i]),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: AppSpacing.s1),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActiveRoomRow extends StatelessWidget {
+  const _ActiveRoomRow({super.key, required this.room, required this.onTap});
+
+  final RunRoom room;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                IosIconTile(
+                  room.isPool
+                      ? CupertinoIcons.bolt_fill
+                      : CupertinoIcons.house_fill,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '房间码 ${room.code}',
+                        style: AppText.body.copyWith(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${room.isPool ? '匹配池 · ' : ''}${room.spotName} · '
+                        '${formatRoomStartLabel(room)}'
+                        '${room.isPool ? ' · ${room.joinedCount}/${room.maxMembers} 人' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
