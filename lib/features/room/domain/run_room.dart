@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-/// 6 位数字房间码（本地演示用）。
+/// 6 位数字房间码（本地演示 / 轻云房间共用）。
 abstract final class RoomCode {
   static const int length = 6;
 
@@ -23,7 +23,7 @@ abstract final class RoomCode {
   }
 }
 
-/// 约跑房间（蓝图 §4.4 schema；v1.0 只存本机）。
+/// 约跑房间（蓝图 §4.4 schema；v1.0 只存本机，v1.1 轻云房间存云端）。
 @immutable
 class RunRoom {
   const RunRoom({
@@ -40,6 +40,7 @@ class RunRoom {
     this.distanceKm,
     this.paceText,
     this.note,
+    this.isCloud = false,
   });
 
   static const int schemaVersion = 1;
@@ -54,12 +55,35 @@ class RunRoom {
   final String? paceText;
   final int maxMembers;
   final String? note;
+
+  /// 本机房间是匿名设备 ID；轻云房间固定为 `cloud`（不采集真实设备 ID）。
   final String hostDeviceId;
   final DateTime createdAt;
   final DateTime expiresAt;
 
+  /// 是否来自轻云房间（Cloudflare Workers + D1）。
+  final bool isCloud;
+
   /// 到期时刻起即过期：now >= expiresAt。
   bool isExpiredAt(DateTime now) => !now.toUtc().isBefore(expiresAt.toUtc());
+
+  /// 转成轻云房间（hostDeviceId 固定占位，不上传真实设备 ID）。
+  RunRoom asCloudRoom() => RunRoom(
+    id: id,
+    code: code,
+    campusId: campusId,
+    spotId: spotId,
+    spotName: spotName,
+    startAt: startAt,
+    distanceKm: distanceKm,
+    paceText: paceText,
+    maxMembers: maxMembers,
+    note: note,
+    hostDeviceId: 'cloud',
+    createdAt: createdAt,
+    expiresAt: expiresAt,
+    isCloud: true,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'schema_version': schemaVersion,
@@ -76,6 +100,7 @@ class RunRoom {
     'host_device_id': hostDeviceId,
     'created_at': createdAt.toUtc().toIso8601String(),
     'expires_at': expiresAt.toUtc().toIso8601String(),
+    if (isCloud) 'is_cloud': true,
   };
 
   factory RunRoom.fromJson(Map<String, dynamic> json) {
@@ -154,6 +179,7 @@ class RunRoom {
       hostDeviceId: requiredString('host_device_id'),
       createdAt: createdAt,
       expiresAt: expiresAt,
+      isCloud: json['is_cloud'] == true,
     );
   }
 }

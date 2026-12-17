@@ -8,7 +8,7 @@ import '../../campus/data/campus_data_updater.dart';
 import '../../campus/data/campus_remote_fetcher.dart';
 import '../../campus/presentation/campus_root_page.dart';
 import '../../location/data/location_service.dart';
-import '../../room/data/local_room_repository.dart';
+import '../../room/data/default_room_repository.dart';
 import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_list_page.dart';
@@ -49,7 +49,7 @@ class _HomeShellState extends State<HomeShell> {
       widget.runController ?? RunListController();
   late final bool _ownsRunController = widget.runController == null;
   late final RoomRepository _roomRepository =
-      widget.roomRepository ?? LocalRoomRepository();
+      widget.roomRepository ?? createDefaultRoomRepository();
 
   @override
   void initState() {

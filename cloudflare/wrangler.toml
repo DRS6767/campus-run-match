@@ -1,0 +1,13 @@
+name = "campus-run-cloud-rooms"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+# 部署前：npx wrangler d1 create campus-run-rooms
+# 然后把返回的 database_id 填到下面。
+[[d1_databases]]
+binding = "DB"
+database_name = "campus-run-rooms"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# 可选：生产环境自定义域名 / 路由，例如
+# routes = [{ pattern = "rooms.example.com", custom_domain = true }]

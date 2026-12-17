@@ -50,8 +50,9 @@
 - **M26 完成**：跑步详情页删除记录。记录详情页底部新增「删除记录」，二次确认后删除本机记录文件并回到记录列表；删除失败提示可重试且停留在详情页；取消不删除；不新增依赖、权限与上传。
 - **M27 完成**：跑步记录按月分组。记录列表按本地自然月分组（从新到旧），每组显示「YYYY年M月」与当月次数 · 距离小计，组内仍按开始时间倒序；删除记录后小计同步更新；不新增依赖、权限与上传。
 - **M28 完成**：记录页累计统计。记录页在近 7 天柱状图下方显示全部记录的「累计」里程、次数与总时长，不限于本周 / 本月；删除记录后同步更新；不新增依赖、权限与上传。
+- **M29 完成（v1.1 最后一项：轻云房间）**：后端采用 Cloudflare Workers + D1（`cloudflare/`：创建 / 按 6 位码查房 / 房主删除三个接口、D1 schema、wrangler 配置与 Node 内存 D1 测试）。客户端新增轻云 API、房主缓存（`cloud_rooms_v1`，只存本机房主令牌）、本地 + 轻云混合仓库与 `--dart-define=CLOUD_ROOM_API_BASE=...` 开关：配置后创建房间写云端；输入房间码先查本机、再查本机房主缓存、最后查云端；别人的轻云房间进入只读详情（底部提示来自轻云，不显示退出 / 附近共享 / 二维码 / 复制码），房主退出会请求云端删除并清本机缓存；未配置时保持纯本地。服务端只存房间公开信息与房主令牌 SHA-256 哈希，不存设备 ID / 账号 / 位置，固定 24 小时过期并顺带清理过期房间；部署步骤见 [cloudflare/README.md](cloudflare/README.md)。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 的数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）及累计统计（M28）已完成。后续可选：两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets；轻云房间需另立里程碑并先确定后端方案。
+- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 全部条目（M9–M29）已完成，其中 M29 轻云房间已选定并实现 Cloudflare Workers + D1 后端与客户端接入（需自己部署 Worker / D1 并配置 `CLOUD_ROOM_API_BASE` 后才启用跨网络；建议在 Cloudflare 控制台加 Rate limiting 规则）。后续可选：部署轻云 Worker 做真机跨网络联调、两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets。
 
 ## 运行与构建
 
@@ -63,13 +64,14 @@ flutter run
 - 中文目录路径下 `flutter analyze` 可能崩溃，可用 `dart analyze` 代替。
 - 默认 OSM 瓦片源为 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（官方 `tile.openstreetmap.org` 在当前网络实测超时）；要换成其它合规 OSM 瓦片源：`flutter run --dart-define=OSM_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png`。
 - 远程校区数据默认从 `https://raw.githubusercontent.com/DRS6767/campus-run-match/main/assets/data/campuses.json` 拉取（GitHub raw 在部分网络不可达时自动静默回退内置数据）；要换源：`flutter run --dart-define=CAMPUS_DATA_URL=https://你的域名/campuses.json`。
-- 本地打 APK：`flutter build apk --release --split-per-abi`，产物在 `build/app/outputs/flutter-apk/`（按 ABI 拆分，现代手机通常装 `app-arm64-v8a-release.apk`）。
-- 校验校区数据：`dart run tool/validate_campus_data.dart`；跑测试：`flutter test --timeout 30s`。
+- 轻云房间默认关闭（不联网）。按 [cloudflare/README.md](cloudflare/README.md) 部署 Cloudflare Worker + D1 后，用 `--dart-define=CLOUD_ROOM_API_BASE=https://你的-worker-地址` 开启跨网络房间；不传该参数就保持纯本机房间。
+- 本地打 APK：`flutter build apk --release --split-per-abi`，产物在 `build/app/outputs/flutter-apk/`（按 ABI 拆分，现代手机通常装 `app-arm64-v8a-release.apk`）；要带轻云房间同样加 `--dart-define=CLOUD_ROOM_API_BASE=...`。
+- 校验校区数据：`dart run tool/validate_campus_data.dart`；跑测试：`flutter test --timeout 30s`；跑 Worker 测试：`node --test cloudflare/worker.test.mjs`。
 
 ## 下载 APK（GitHub Actions）
 
 - 触发条件：push 到 `main`、PR 到 `main`、推送 `v*` tag，或手动运行 `Android CI` workflow。
-- 流程：校验校区数据 → `flutter analyze` → `flutter test` → 构建 release APK（按 ABI 拆分）→ 上传 artifact。
+- 流程：跑 Worker 单测（`node --test cloudflare/worker.test.mjs`）→ 校验校区数据 → `flutter analyze` → `flutter test` → 构建 release APK（按 ABI 拆分）→ 上传 artifact。
 - 在 Actions 运行详情页底部 **Artifacts** 下载：有签名 Secrets 时叫 `campus-run-match-release-signed`，没有时回退 debug 签名并标为 `campus-run-match-debug-signed`。也可用 `gh run download -n campus-run-match-debug-signed`。
 - 签名 Secrets（Settings → Secrets and variables → Actions，四项都配齐才启用 release 签名）：
   - `ANDROID_KEYSTORE_BASE64`：keystore 文件的 Base64（macOS/Linux：`base64 -i upload-keystore.jks | tr -d '\n'`；Windows PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks"))`）
@@ -80,8 +82,8 @@ flutter run
 
 - 只承诺 Android APK 能直接分发；CI 只构建 Android，不跑 iOS 构建。
 - iOS 没有「一键安装」：需要 macOS + Xcode 自签；免费 Apple ID 签名 7 天过期，到期需重新签名。不承诺普通用户零门槛安装。
-- iOS 对后台 BLE 广播 / 扫描限制严格：不能承诺 iOS 后台可用或常驻。当前 v1.1 已有本地房间码、局域网 UDP 广播发现与蓝牙 BLE 前台发现（均仅前台、需在房间详情页手动开启共享或附近房间页手动搜索）；蓝牙仅用于近场发现，不用于定位追踪，不后台扫描；尚未接入云端。跑步记录也只在前台采集，不申请后台定位权限。
-- 局域网发现需要同一 Wi-Fi / 热点：iOS 已声明 `NSLocalNetworkUsageDescription`（首次使用会弹本地网络权限）；Android 使用现有 `INTERNET` 权限。校园网常开 AP 隔离、访客网络或部分公共 Wi-Fi 会拦 UDP 广播，此时发现不到属正常，可改用手机热点或直接口述房间码（本机房间码仍只在创建它的设备上有效）。
+- iOS 对后台 BLE 广播 / 扫描限制严格：不能承诺 iOS 后台可用或常驻。当前 v1.1 已有本地房间码、局域网 UDP 广播发现、蓝牙 BLE 前台发现（均仅前台、需在房间详情页手动开启共享或附近房间页手动搜索）与轻云房间（需部署 Worker 并用 `--dart-define=CLOUD_ROOM_API_BASE=...` 开启；默认关闭）；蓝牙仅用于近场发现，不用于定位追踪，不后台扫描；跑步记录也只在前台采集，不申请后台定位权限。
+- 局域网发现需要同一 Wi-Fi / 热点：iOS 已声明 `NSLocalNetworkUsageDescription`（首次使用会弹本地网络权限）；Android 使用现有 `INTERNET` 权限。校园网常开 AP 隔离、访客网络或部分公共 Wi-Fi 会拦 UDP 广播，此时发现不到属正常，可改用手机热点或直接口述房间码（本机房间码仅创建它的设备上有效；配置轻云房间后，轻云房间码可跨网络使用）。
 - 扫码加入需要相机：iOS 已声明 `NSCameraUsageDescription`（仅扫码时弹权限），Android 已声明 `CAMERA` 权限（无相机设备不强制要求）。相机画面只在本地识别房间二维码，不拍照、不保存、不上传；无法打开相机时可改用「输入房间码加入」或「附近房间」。iOS 本地构建需 Xcode 自签。
 - 蓝牙近场发现需要开启蓝牙并授权附近设备权限：Android 12+ 使用 `BLUETOOTH_SCAN`（声明 `neverForLocation`，不用于定位）/ `ADVERTISE` / `CONNECT`，旧版系统使用 `BLUETOOTH` / `BLUETOOTH_ADMIN`（maxSdk 30）；iOS 已声明 `NSBluetoothAlwaysUsageDescription`。仅在房间详情页前台手动开启共享或附近房间页手动搜索时运行，退出页面即停止；锁屏或切到后台时发现不到属正常。
 
@@ -94,10 +96,11 @@ lib/
 │  ├─ campus/       # 校区数据（内置 + GitHub raw ETag 更新）、匹配打分、定位页、校区主页与地图
 │  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
 │  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
-│  ├─ room/         # 本地房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期 / 集合点到场确认 / 局域网 UDP 与蓝牙 BLE 前台发现 / 房间二维码、扫码加入与 PNG 分享
+│  ├─ room/         # 房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期 / 集合点到场确认 / 局域网 UDP 与蓝牙 BLE 前台发现 / 二维码、扫码、PNG 分享 / 轻云房间（Workers + D1 客户端与本地缓存）
 │  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表、统计汇总、配速工具、详情与 GPX 导出
 │  └─ settings/     # 校区切换 / 重置、清除本地数据、关于
 assets/data/campuses.json
+cloudflare/         # 轻云房间后端：Cloudflare Workers + D1（worker.mjs / schema.sql / wrangler.toml / README / worker.test.mjs）
 tool/validate_campus_data.dart
 test/
 docs/v1-blueprint.md
@@ -113,6 +116,6 @@ docs/v1-blueprint.md
 - 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正（改完跑 `dart run tool/validate_campus_data.dart`）。
 - 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传；导出 GPX 时写到 `<app documents>/exports/run_<id>.gpx`，是否分享由你在系统分享面板决定。
 - 到场确认仅本机记录（`SharedPreferences` `room_arrival_v1_<code>`），点按时才请求单次定位，需在集合点 150 米内；不上传、不同步给其他成员，退出房间或「清除本地数据」即删除。
-- 房间仅保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。局域网共享需手动开启，仅在房间详情页前台用 UDP 广播收发房间信息；蓝牙近场共享同样只在房间详情页前台手动开启，广播只暴露自定义 Service UUID，房间信息放在只读 GATT 特征里由附近同校区设备读取（不包含设备 ID、不上传互联网），退出页面即停止。房间二维码同样只包含房间信息（不含设备 ID）；「扫码加入」仅本地识别二维码，照片 / 相机画面不保存、不上传。分享二维码图片时，PNG 写到本机 `<app documents>/exports/room_<code>.png`，是否发送由你在系统分享面板决定，不上传服务器。
+- 本机房间保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。配置 `CLOUD_ROOM_API_BASE` 后启用的轻云房间：创建 / 查房 / 房主退出会通过 HTTPS 访问你部署的 Cloudflare Worker + D1；请求只含房间公开字段（校区、集合点、出发时间、距离、配速、人数、备注），不传设备 ID、账号或定位，服务端只额外保存房主令牌的 SHA-256 哈希与 24 小时过期时间，不保存位置或身份信息；房主令牌与本机云房间副本仅存本机 `cloud_rooms_v1`，加入别人的轻云房间不落盘；房主退出会删除云端房间，「清除本地数据」清掉本机缓存与令牌，云端房间最迟 24 小时自动清理。国内访问 Cloudflare 可能较慢，失败会提示重试且不影响本地房间。局域网共享需手动开启，仅在房间详情页前台用 UDP 广播收发房间信息；蓝牙近场共享同样只在房间详情页前台手动开启，广播只暴露自定义 Service UUID，房间信息放在只读 GATT 特征里由附近同校区设备读取（不包含设备 ID、不上传互联网），退出页面即停止。房间二维码同样只包含房间信息（不含设备 ID）；「扫码加入」仅本地识别二维码，照片 / 相机画面不保存、不上传。分享二维码图片时，PNG 写到本机 `<app documents>/exports/room_<code>.png`，是否发送由你在系统分享面板决定，不上传服务器。
 - 校区数据默认用安装包内置的 `assets/data/campuses.json`；启动时后台 GET 公开的 GitHub raw JSON（只带 User-Agent / `If-None-Match`，不带设备或用户信息），成功后缓存到本机 SharedPreferences（`campus_data_body_v1` / `campus_data_etag_v1`）；失败静默回退本地数据。设置页「校区数据」可查看当前版本并手动检查。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

@@ -1,0 +1,121 @@
+import '../domain/run_room.dart';
+import 'cloud_room_api.dart';
+import 'cloud_room_cache.dart';
+import 'local_room_repository.dart';
+import 'room_repository.dart';
+
+/// 本地 + 轻云房间仓库：
+/// - 创建：启用了轻云就写云端，否则保持纯本机；
+/// - 查房：先查本机房间，再查本机缓存的房主云房间，最后查云端；
+/// - 退出：云房主房间会请求云端删除并清缓存；本机房间仍只删本机记录；
+/// - 清除数据：只清本机缓存 / 匿名设备 ID / 令牌，云端房间最迟 24h 自动清理。
+class HybridRoomRepository
+    implements RoomRepository, CloudRoomAware, RoomOwnershipAware {
+  HybridRoomRepository({required this.local, this.cloud, CloudRoomCache? cache})
+    : _cache = cache ?? CloudRoomCache();
+
+  final LocalRoomRepository local;
+  final CloudRoomApi? cloud;
+
+  final CloudRoomCache _cache;
+
+  @override
+  bool get cloudEnabled => cloud != null;
+
+  @override
+  Future<RunRoom> create({
+    required String campusId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  }) async {
+    final cloudApi = cloud;
+    if (cloudApi == null) {
+      return local.create(
+        campusId: campusId,
+        spotId: spotId,
+        spotName: spotName,
+        startAt: startAt,
+        maxMembers: maxMembers,
+        distanceKm: distanceKm,
+        paceText: paceText,
+        note: note,
+      );
+    }
+    final result = await cloudApi.create(
+      campusId: campusId,
+      spotId: spotId,
+      spotName: spotName,
+      startAt: startAt,
+      maxMembers: maxMembers,
+      distanceKm: distanceKm,
+      paceText: paceText,
+      note: note,
+    );
+    await _cache.save(
+      CloudCachedRoom(room: result.room, ownerToken: result.ownerToken),
+    );
+    return result.room;
+  }
+
+  @override
+  Future<RunRoom?> findByCode(String code) async {
+    final normalized = RoomCode.normalize(code);
+    final localRoom = await local.findByCode(normalized);
+    if (localRoom != null) return localRoom;
+
+    for (final entry in await _cache.readAll()) {
+      if (entry.room.code == normalized) return entry.room;
+    }
+
+    final cloudApi = cloud;
+    if (cloudApi == null) return null;
+    return cloudApi.findByCode(normalized);
+  }
+
+  @override
+  Future<List<RunRoom>> listAll() async {
+    final localRooms = await local.listAll();
+    final seen = <String>{for (final room in localRooms) room.id};
+    final cached = await _cache.readAll();
+    return <RunRoom>[
+      ...localRooms,
+      for (final entry in cached)
+        if (seen.add(entry.room.id)) entry.room,
+    ];
+  }
+
+  @override
+  Future<bool> isOwnedLocally(String roomId) async {
+    if (await _cache.findByRoomId(roomId) != null) return true;
+    final localRooms = await local.listAll();
+    return localRooms.any((room) => room.id == roomId);
+  }
+
+  @override
+  Future<void> leave(String roomId) async {
+    final cached = await _cache.findByRoomId(roomId);
+    if (cached != null) {
+      final cloudApi = cloud;
+      if (cloudApi != null) {
+        await cloudApi.delete(
+          code: cached.room.code,
+          ownerToken: cached.ownerToken,
+        );
+      }
+      await _cache.removeById(roomId);
+      return;
+    }
+    await local.leave(roomId);
+  }
+
+  @override
+  Future<void> clear() async {
+    await local.clear();
+    await _cache.clear();
+  }
+}

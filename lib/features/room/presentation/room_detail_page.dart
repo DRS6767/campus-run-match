@@ -42,6 +42,7 @@ class RoomDetailPage extends StatefulWidget {
     this.repository,
     this.clock,
     this.remote = false,
+    this.cloudRemote = false,
     this.announcerFactory,
     this.bleAnnouncerFactory,
     this.spotCoordinate,
@@ -49,15 +50,19 @@ class RoomDetailPage extends StatefulWidget {
     this.arrivalStore,
     this.inviteSharer,
     this.codeCopier,
-  }) : assert(remote || repository != null, '本地房间需要 repository');
+  }) : assert(remote || repository != null, '本地房间需要 repository'),
+       assert(!cloudRemote || remote, 'cloudRemote 需要同时 remote');
 
   final RunRoom room;
   final String campusName;
   final RoomRepository? repository;
   final DateTime Function()? clock;
 
-  /// true 表示从附近（局域网 / 蓝牙）发现的房间，不落盘、不弹退出确认。
+  /// true 表示从附近（局域网 / 蓝牙）或轻云发现的只读房间，不弹退出确认。
   final bool remote;
+
+  /// true 表示从轻云（Cloudflare Workers + D1）查到的跨网络房间。
+  final bool cloudRemote;
 
   /// 测试注入假局域网共享器；正常为 null（UDP 广播回应发现请求）。
   final LanAnnouncerFactory? announcerFactory;
@@ -329,11 +334,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   Future<void> _confirmLeave() async {
     if (_leaving) return;
+    final cloud = widget.room.isCloud;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('退出这个房间？'),
-        content: const Text('退出后本机将删除这条房间记录，房间码随之失效。'),
+        title: Text(cloud ? '退出这个轻云房间？' : '退出这个房间？'),
+        content: Text(
+          cloud ? '退出后将从云端删除这个房间，其他设备无法再用房间码加入。' : '退出后本机将删除这条房间记录，房间码随之失效。',
+        ),
         actions: [
           CupertinoDialogAction(
             isDefaultAction: true,
@@ -367,7 +375,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         context: context,
         builder: (dialogContext) => CupertinoAlertDialog(
           title: const Text('退出失败'),
-          content: const Text('没有删除本机记录，请再试一次。'),
+          content: Text(cloud ? '没有删除云端房间，请检查网络后再试一次。' : '没有删除本机记录，请再试一次。'),
           actions: [
             CupertinoDialogAction(
               isDefaultAction: true,
@@ -488,7 +496,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   ],
                   if (!widget.remote) ...[
                     Text(
-                      '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
+                      room.isCloud
+                          ? '轻云房间保存在云端；其他设备输入房间码即可跨网络加入，退出房间会从云端删除。'
+                          : '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
+                      key: const ValueKey('room-storage-note'),
                       textAlign: TextAlign.center,
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
@@ -594,8 +605,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
-                          key: const ValueKey('lan-remote-note'),
+                          widget.cloudRemote
+                              ? '来自轻云房间：房间保存在云端，关闭不会删除房间；房主退出或到期后房间会消失。'
+                              : '来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
+                          key: ValueKey(
+                            widget.cloudRemote
+                                ? 'cloud-remote-note'
+                                : 'lan-remote-note',
+                          ),
                           textAlign: TextAlign.center,
                           style: AppText.caption.copyWith(
                             color: c.textSecondary,

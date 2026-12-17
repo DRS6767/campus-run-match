@@ -45,6 +45,11 @@ ios/Flutter/Flutter.podspec
 ios/Runner/GeneratedPluginRegistrant.*
 macos/Pods/
 
+# Cloudflare Workers
+node_modules/
+cloudflare/.wrangler/
+cloudflare/.dev.vars
+
 # Secrets / private config — 绝不进仓库
 *.env
 .env*

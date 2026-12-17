@@ -1,6 +1,19 @@
 import '../domain/run_room.dart';
 
-/// 房间仓库接口：v1.0 用本机实现；v1.1 可直接换成云端实现。
+/// 查房失败原因（本地仓库不会抛这个，只有轻云查房等场景会用到）。
+enum RoomLookupError { expired, network, invalidResponse }
+
+class RoomLookupException implements Exception {
+  const RoomLookupException(this.kind, [this.message]);
+
+  final RoomLookupError kind;
+  final String? message;
+
+  @override
+  String toString() => 'RoomLookupException($kind, $message)';
+}
+
+/// 房间仓库接口：本机与轻云共用。
 abstract interface class RoomRepository {
   Future<RunRoom> create({
     required String campusId,
@@ -13,14 +26,24 @@ abstract interface class RoomRepository {
     String? note,
   });
 
-  /// 按 6 位房间码找本机保存的房间（过期与否由调用方用 [RunRoom.isExpiredAt] 判断）。
+  /// 按 6 位房间码找房间（过期与否由调用方用 [RunRoom.isExpiredAt] 判断）。
   Future<RunRoom?> findByCode(String code);
 
   Future<List<RunRoom>> listAll();
 
-  /// 退出房间：删除本机保存的这条房间记录。
+  /// 退出房间：本机房间删除本机记录；轻云房主房间删除云端并清缓存。
   Future<void> leave(String roomId);
 
-  /// 清除本地数据：删掉房间记录与匿名设备 ID。
+  /// 清除本地数据：删掉房间缓存、匿名设备 ID 与令牌等。
   Future<void> clear();
+}
+
+/// 仓库是否启用了轻云房间（UI 用来提示可跨网络查房）。
+abstract interface class CloudRoomAware {
+  bool get cloudEnabled;
+}
+
+/// 这条房间是否由本机拥有（本机创建 / 轻云房主）；加入别人的房间返回 false。
+abstract interface class RoomOwnershipAware {
+  Future<bool> isOwnedLocally(String roomId);
 }

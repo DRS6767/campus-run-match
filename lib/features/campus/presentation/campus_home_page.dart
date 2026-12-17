@@ -6,8 +6,8 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/default_room_repository.dart';
 import '../../room/data/lan_room_finder.dart';
-import '../../room/data/local_room_repository.dart';
 import '../../room/data/room_repository.dart';
 import '../../room/domain/run_room.dart';
 import '../../room/presentation/active_rooms_section.dart';
@@ -74,7 +74,8 @@ class CampusHomePage extends StatefulWidget {
 
 class _CampusHomePageState extends State<CampusHomePage> {
   int _roomReloadToken = 0;
-  late final RoomRepository _fallbackRoomRepository = LocalRoomRepository();
+  late final RoomRepository _fallbackRoomRepository =
+      createDefaultRoomRepository();
 
   RoomRepository get _roomRepository =>
       widget.roomRepository ?? _fallbackRoomRepository;
