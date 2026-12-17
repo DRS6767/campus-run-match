@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M53 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M54 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -804,3 +804,24 @@ dev_dependencies:
 
 ### 4. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M53 APK。
+
+---
+
+## M54：iOS 设置式分组表单卡片、配速工具重排与触感反馈
+
+### 1. 表单 Sheet 收敛为系统设置式分组卡片
+- 新增 `lib/core/widgets/ios_form_card.dart`：`IosFormCard`（`bgSecondary` 圆角 16 底 + 0.5 细描边 + 12 blur 轻投影）、`IosFormSeparator`（左右 16 缩进 0.5 分隔线）、`IosFormLabel`（固定 108 宽左标题，右侧值与输入框纵向对齐）。
+- 创建 / 编辑房间 Sheet（`create_room_sheet.dart`）：去掉逐字段外置标签 + 各自灰底输入框，集合点 / 出发时间 / 距离 / 配速 / 人数上限 / 备注全部收进同一张 `IosFormCard`；选择行改为「左标题 + 右值 + 16pt chevron」，文本行改为无边框右对齐输入，人数上限行保留 44 触控 ± 按钮；错误提示统一为 `danger` 红字加粗。保留 `room-spot-row`、`room-start-row`、`room-distance-input`、`room-pace-input`、`room-max-*`、`room-note-input` 等全部测试 key 与草稿 / 编辑行为。
+- 快速匹配 Sheet（`quick_match_sheet.dart`）：集合点 / 出发时间窗 / 距离范围 / 配速范围 / 人数上限收进同一张 `IosFormCard`，保留说明文案、恢复默认、取消、全部 `quick-match-*` key 与本机草稿预填行为；错误提示同样使用 `danger`。
+- 输入房间码页错误提示统一为 `danger` 红字加粗。
+
+### 2. 配速工具对齐 iOS 27 风格
+- 模式选择改为系统分段控件外观：`bgSecondary` 胶囊底（圆角 12 + 0.5 细边），选中段为 `bg` 白色圆角 10 小胶囊 + 轻投影，180ms 过渡；高度保持 44 触控。
+- 输入区收进一张 `IosFormCard`：距离行「左标题 + 右侧灰底胶囊输入」，用时 / 目标配速改为带单位的行内胶囊输入组（时 / 分 / 秒），值居中显示；结果卡仍为玻璃卡。
+- 保留 `pace-distance-input`、`pace-hours-input`、`pace-minutes-input`、`pace-seconds-input`、`pace-pace-minutes-input`、`pace-pace-seconds-input`、`pace-mode-*`、`pace-result` 全部 key 与实时计算逻辑。
+
+### 3. 触感与反馈细节
+- 底部 Dock 切换页签时触发 `HapticFeedback.selectionClick()`（点当前页签不触发）；`PrimaryButton` 点击触发 `HapticFeedback.mediumImpact()`，对齐 iOS 触感层级。
+
+### 4. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M54 APK。

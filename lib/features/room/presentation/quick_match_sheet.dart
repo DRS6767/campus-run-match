@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/glass_sheet_surface.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
 import '../data/quick_match_draft_store.dart';
@@ -324,7 +325,10 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     );
     final spots = widget.campus.spots;
     return GlassSheetSurface(
-      maxHeight: math.min(sheetMaxHeight, MediaQuery.sizeOf(context).height * 0.9),
+      maxHeight: math.min(
+        sheetMaxHeight,
+        MediaQuery.sizeOf(context).height * 0.9,
+      ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -335,164 +339,161 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
             AppSpacing.s2,
           ),
           child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: AppSpacing.minTouch,
+                child: Row(
                   children: [
-                    SizedBox(
-                      height: AppSpacing.minTouch,
-                      child: Row(
-                        children: [
-                          Text(
-                            '快速匹配',
-                            style: AppText.title.copyWith(color: c.textPrimary),
-                          ),
-                          const Spacer(),
-                          CupertinoButton(
-                            key: const ValueKey('quick-match-reset'),
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, AppSpacing.minTouch),
-                            onPressed: _submitting ? null : _resetDefaults,
-                            child: Text(
-                              '恢复默认',
-                              style: AppText.caption.copyWith(
-                                color: _submitting ? c.textTertiary : c.accent,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.s1),
-                          CupertinoButton(
-                            key: const ValueKey('quick-match-cancel'),
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, AppSpacing.minTouch),
-                            onPressed: _submitting
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            child: Text(
-                              '取消',
-                              style: AppText.body.copyWith(color: c.accent),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
                     Text(
-                      '选好范围后开始匹配：同校区、条件合适的人会自动进同一间房；没有合适的就由你创建，其他人可以直接匹配进来。',
-                      key: const ValueKey('quick-match-hint'),
-                      style: AppText.caption.copyWith(color: c.textSecondary),
+                      '快速匹配',
+                      style: AppText.title.copyWith(color: c.textPrimary),
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('集合点'),
-                    if (spots.isEmpty)
-                      Text(
-                        '这个校区还没有集合点。',
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      )
-                    else
-                      _PickerRow(
-                        key: const ValueKey('quick-match-spot-row'),
-                        value: _spot?.name ?? '',
-                        onTap: _pickSpot,
+                    const Spacer(),
+                    CupertinoButton(
+                      key: const ValueKey('quick-match-reset'),
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, AppSpacing.minTouch),
+                      onPressed: _submitting ? null : _resetDefaults,
+                      child: Text(
+                        '恢复默认',
+                        style: AppText.caption.copyWith(
+                          color: _submitting ? c.textTertiary : c.accent,
+                        ),
                       ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('出发时间窗'),
-                    _PickerRow(
-                      key: const ValueKey('quick-match-time-row'),
-                      value: '$_timeWindow 分钟内出发',
-                      onTap: _pickTimeWindow,
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('距离范围'),
-                    _PickerRow(
-                      key: const ValueKey('quick-match-distance-row'),
-                      value: _distanceLabels[_distanceIndex],
-                      onTap: _pickDistance,
-                    ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('配速范围'),
-                    _PickerRow(
-                      key: const ValueKey('quick-match-pace-row'),
-                      value: _paceLabels[_paceIndex],
-                      onTap: _pickPace,
-                    ),
-                    const SizedBox(height: AppSpacing.s2),
-                    Row(
-                      children: [
-                        const Expanded(child: _FieldLabel('人数上限')),
-                        _RoundIconButton(
-                          key: const ValueKey('quick-match-max-minus'),
-                          icon: CupertinoIcons.minus_circle,
-                          onTap: _submitting || _maxMembers <= 2
-                              ? null
-                              : () => setState(() {
-                                  _edited = true;
-                                  _maxMembers--;
-                                }),
-                        ),
-                        SizedBox(
-                          width: 72,
-                          child: Text(
-                            '$_maxMembers 人',
-                            key: const ValueKey('quick-match-max-value'),
-                            textAlign: TextAlign.center,
-                            style: AppText.body.copyWith(color: c.textPrimary),
-                          ),
-                        ),
-                        _RoundIconButton(
-                          key: const ValueKey('quick-match-max-plus'),
-                          icon: CupertinoIcons.plus_circle,
-                          onTap: _submitting || _maxMembers >= 20
-                              ? null
-                              : () => setState(() {
-                                  _edited = true;
-                                  _maxMembers++;
-                                }),
-                        ),
-                      ],
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        _error!,
-                        key: const ValueKey('quick-match-error'),
-                        style: AppText.caption.copyWith(color: c.textPrimary),
+                    const SizedBox(width: AppSpacing.s1),
+                    CupertinoButton(
+                      key: const ValueKey('quick-match-cancel'),
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, AppSpacing.minTouch),
+                      onPressed: _submitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(
+                        '取消',
+                        style: AppText.body.copyWith(color: c.accent),
                       ),
-                    ],
-                    const SizedBox(height: AppSpacing.s3),
-                    PrimaryButton(
-                      key: const ValueKey('quick-match-submit'),
-                      label: _submitting ? '匹配中…' : '开始匹配',
-                      onPressed: _submitting || spots.isEmpty ? null : _submit,
                     ),
                   ],
                 ),
               ),
-            ),
-    );
-  }
-}
-
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s1),
-      child: Text(
-        label,
-        style: AppText.caption.copyWith(color: c.textSecondary),
+              const SizedBox(height: AppSpacing.s1),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  '选好范围后开始匹配：同校区、条件合适的人会自动进同一间房；没有合适的就由你创建，其他人可以直接匹配进来。',
+                  key: const ValueKey('quick-match-hint'),
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s2),
+              IosFormCard(
+                child: Column(
+                  children: [
+                    if (spots.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s2,
+                          vertical: AppSpacing.s2,
+                        ),
+                        child: Text(
+                          '这个校区还没有集合点。',
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      )
+                    else
+                      _PickerRow(
+                        key: const ValueKey('quick-match-spot-row'),
+                        label: '集合点',
+                        value: _spot?.name ?? '',
+                        onTap: _pickSpot,
+                      ),
+                    const IosFormSeparator(),
+                    _PickerRow(
+                      key: const ValueKey('quick-match-time-row'),
+                      label: '出发时间窗',
+                      value: '$_timeWindow 分钟内出发',
+                      onTap: _pickTimeWindow,
+                    ),
+                    const IosFormSeparator(),
+                    _PickerRow(
+                      key: const ValueKey('quick-match-distance-row'),
+                      label: '距离范围',
+                      value: _distanceLabels[_distanceIndex],
+                      onTap: _pickDistance,
+                    ),
+                    const IosFormSeparator(),
+                    _PickerRow(
+                      key: const ValueKey('quick-match-pace-row'),
+                      label: '配速范围',
+                      value: _paceLabels[_paceIndex],
+                      onTap: _pickPace,
+                    ),
+                    const IosFormSeparator(),
+                    _MaxMembersRow(
+                      value: _maxMembers,
+                      valueKey: const ValueKey('quick-match-max-value'),
+                      minusKey: const ValueKey('quick-match-max-minus'),
+                      plusKey: const ValueKey('quick-match-max-plus'),
+                      onMinus: _submitting || _maxMembers <= 2
+                          ? null
+                          : () => setState(() {
+                              _edited = true;
+                              _maxMembers--;
+                            }),
+                      onPlus: _submitting || _maxMembers >= 20
+                          ? null
+                          : () => setState(() {
+                              _edited = true;
+                              _maxMembers++;
+                            }),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.s1),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
+                  ),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('quick-match-error'),
+                    style: AppText.caption.copyWith(
+                      color: c.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.s3),
+              PrimaryButton(
+                key: const ValueKey('quick-match-submit'),
+                label: _submitting ? '匹配中…' : '开始匹配',
+                onPressed: _submitting || spots.isEmpty ? null : _submit,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _PickerRow extends StatelessWidget {
-  const _PickerRow({super.key, required this.value, required this.onTap});
+  const _PickerRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
+  final String label;
   final String value;
   final VoidCallback onTap;
 
@@ -504,30 +505,93 @@ class _PickerRow extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-          decoration: BoxDecoration(
-            color: c.bgSecondary,
-            borderRadius: BorderRadius.circular(AppRadius.s),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.body.copyWith(color: c.textPrimary),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                IosFormLabel(label),
+                const SizedBox(width: AppSpacing.s1),
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: AppText.body.copyWith(color: c.textSecondary),
+                  ),
                 ),
-              ),
-              Icon(
-                CupertinoIcons.chevron_forward,
-                size: 20,
-                color: c.textTertiary,
-              ),
-            ],
+                const SizedBox(width: 4),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 16,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MaxMembersRow extends StatelessWidget {
+  const _MaxMembersRow({
+    required this.value,
+    required this.valueKey,
+    required this.minusKey,
+    required this.plusKey,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final int value;
+  final Key valueKey;
+  final Key minusKey;
+  final Key plusKey;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        child: Row(
+          children: [
+            const IosFormLabel('人数上限'),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _RoundIconButton(
+                    key: minusKey,
+                    icon: CupertinoIcons.minus_circle,
+                    onTap: onMinus,
+                  ),
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      '$value 人',
+                      key: valueKey,
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(color: c.textPrimary),
+                    ),
+                  ),
+                  _RoundIconButton(
+                    key: plusKey,
+                    icon: CupertinoIcons.plus_circle,
+                    onTap: onPlus,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

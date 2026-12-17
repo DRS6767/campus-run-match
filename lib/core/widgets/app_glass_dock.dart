@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../theme/app_tokens.dart';
@@ -193,7 +194,12 @@ class _DockTab extends StatelessWidget {
       label: item.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: () {
+          if (!selected) {
+            HapticFeedback.selectionClick();
+          }
+          onTap();
+        },
         child: SizedBox(
           height: AppGlassDock.innerHeight,
           child: Column(

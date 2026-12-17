@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/glass_sheet_surface.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
 import '../data/room_draft_store.dart';
@@ -233,8 +234,7 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.s2,
                       ),
-                      onPressed: () =>
-                          Navigator.of(pickerContext).pop(picked),
+                      onPressed: () => Navigator.of(pickerContext).pop(picked),
                       child: Text(
                         '完成',
                         style: AppText.body.copyWith(color: c.accent),
@@ -372,7 +372,10 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     final spots = widget.campus.spots;
 
     return GlassSheetSurface(
-      maxHeight: math.min(sheetMaxHeight, MediaQuery.sizeOf(context).height * 0.9),
+      maxHeight: math.min(
+        sheetMaxHeight,
+        MediaQuery.sizeOf(context).height * 0.9,
+      ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -383,167 +386,165 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
             AppSpacing.s2,
           ),
           child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: AppSpacing.minTouch,
+                child: Row(
                   children: [
-                    SizedBox(
-                      height: AppSpacing.minTouch,
-                      child: Row(
-                        children: [
-                          Text(
-                            _isEdit ? '编辑房间' : '创建房间',
-                            style: AppText.title.copyWith(color: c.textPrimary),
-                          ),
-                          const Spacer(),
-                          CupertinoButton(
-                            key: ValueKey(
-                              _isEdit
-                                  ? 'room-edit-cancel'
-                                  : 'room-create-cancel',
-                            ),
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, AppSpacing.minTouch),
-                            onPressed: _submitting
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            child: Text(
-                              '取消',
-                              style: AppText.body.copyWith(color: c.accent),
-                            ),
-                          ),
-                        ],
+                    Text(
+                      _isEdit ? '编辑房间' : '创建房间',
+                      style: AppText.title.copyWith(color: c.textPrimary),
+                    ),
+                    const Spacer(),
+                    CupertinoButton(
+                      key: ValueKey(
+                        _isEdit ? 'room-edit-cancel' : 'room-create-cancel',
+                      ),
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, AppSpacing.minTouch),
+                      onPressed: _submitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(
+                        '取消',
+                        style: AppText.body.copyWith(color: c.accent),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s1),
-                    _FieldLabel('集合点'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s2),
+              IosFormCard(
+                child: Column(
+                  children: [
                     if (spots.isEmpty)
-                      Text(
-                        '这个校区还没有集合点，先补集合点再${_isEdit ? '编辑' : '创建'}房间。',
-                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s2,
+                          vertical: AppSpacing.s2,
+                        ),
+                        child: Text(
+                          '这个校区还没有集合点，先补集合点再${_isEdit ? '编辑' : '创建'}房间。',
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
                       )
                     else
                       _TapRow(
                         key: const ValueKey('room-spot-row'),
+                        label: '集合点',
                         value: _selectedSpot?.name ?? '',
                         onTap: _pickSpot,
                       ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('出发时间'),
+                    const IosFormSeparator(),
                     _TapRow(
                       key: const ValueKey('room-start-row'),
+                      label: '出发时间',
                       value: formatRoomDateTime(_startAt),
                       onTap: _pickStartAt,
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('距离（可选）'),
+                    const IosFormSeparator(),
                     _SheetTextField(
                       key: const ValueKey('room-distance-input'),
+                      label: '距离（可选）',
                       controller: _distanceController,
                       placeholder: '如 3.0 km',
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    _FieldLabel('配速（可选）'),
+                    const IosFormSeparator(),
                     _SheetTextField(
                       key: const ValueKey('room-pace-input'),
+                      label: '配速（可选）',
                       controller: _paceController,
                       placeholder: '如 6\'00"',
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    Row(
-                      children: [
-                        const Expanded(child: _FieldLabel('人数上限')),
-                        _RoundIconButton(
-                          key: const ValueKey('room-max-minus'),
-                          icon: CupertinoIcons.minus_circle,
-                          onTap: _submitting || _maxMembers <= _minMembers
-                              ? null
-                              : () => setState(() => _maxMembers--),
-                        ),
-                        SizedBox(
-                          width: 72,
-                          child: Text(
-                            '$_maxMembers 人',
-                            key: const ValueKey('room-max-value'),
-                            textAlign: TextAlign.center,
-                            style: AppText.body.copyWith(color: c.textPrimary),
-                          ),
-                        ),
-                        _RoundIconButton(
-                          key: const ValueKey('room-max-plus'),
-                          icon: CupertinoIcons.plus_circle,
-                          onTap: _submitting || _maxMembers >= 20
-                              ? null
-                              : () => setState(() => _maxMembers++),
-                        ),
-                      ],
+                    const IosFormSeparator(),
+                    _MaxMembersRow(
+                      label: '人数上限',
+                      value: _maxMembers,
+                      valueKey: const ValueKey('room-max-value'),
+                      minusKey: const ValueKey('room-max-minus'),
+                      plusKey: const ValueKey('room-max-plus'),
+                      onMinus: _submitting || _maxMembers <= _minMembers
+                          ? null
+                          : () => setState(() => _maxMembers--),
+                      onPlus: _submitting || _maxMembers >= 20
+                          ? null
+                          : () => setState(() => _maxMembers++),
                     ),
-                    const SizedBox(height: AppSpacing.s2),
-                    if (_isEdit && _minMembers > 2) ...[
-                      Text(
-                        '已匹配 $_minMembers 人，人数上限不能低于 $_minMembers 人',
-                        key: const ValueKey('room-max-min-hint'),
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                      const SizedBox(height: AppSpacing.s2),
-                    ],
-                    _FieldLabel('备注（可选）'),
+                    const IosFormSeparator(),
                     _SheetTextField(
                       key: const ValueKey('room-note-input'),
+                      label: '备注（可选）',
                       controller: _noteController,
                       placeholder: '如 慢跑 3 公里',
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        _error!,
-                        key: ValueKey(
-                          _isEdit ? 'room-edit-error' : 'room-create-error',
-                        ),
-                        style: AppText.caption.copyWith(color: c.textPrimary),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.s3),
-                    PrimaryButton(
-                      key: ValueKey(
-                        _isEdit ? 'room-edit-submit' : 'room-create-submit',
-                      ),
-                      label: _isEdit
-                          ? (_submitting ? '保存中…' : '保存')
-                          : (_submitting ? '创建中…' : '创建'),
-                      onPressed: _submitting || spots.isEmpty ? null : _submit,
                     ),
                   ],
                 ),
               ),
-            ),
-    );
-  }
-}
-
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s1),
-      child: Text(
-        label,
-        style: AppText.caption.copyWith(color: c.textSecondary),
+              if (_isEdit && _minMembers > 2) ...[
+                const SizedBox(height: AppSpacing.s1),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
+                  ),
+                  child: Text(
+                    '已匹配 $_minMembers 人，人数上限不能低于 $_minMembers 人',
+                    key: const ValueKey('room-max-min-hint'),
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.s1),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
+                  ),
+                  child: Text(
+                    _error!,
+                    key: ValueKey(
+                      _isEdit ? 'room-edit-error' : 'room-create-error',
+                    ),
+                    style: AppText.caption.copyWith(
+                      color: c.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.s3),
+              PrimaryButton(
+                key: ValueKey(
+                  _isEdit ? 'room-edit-submit' : 'room-create-submit',
+                ),
+                label: _isEdit
+                    ? (_submitting ? '保存中…' : '保存')
+                    : (_submitting ? '创建中…' : '创建'),
+                onPressed: _submitting || spots.isEmpty ? null : _submit,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _TapRow extends StatelessWidget {
-  const _TapRow({super.key, required this.value, required this.onTap});
+  const _TapRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
+  final String label;
   final String value;
   final VoidCallback onTap;
 
@@ -555,29 +556,31 @@ class _TapRow extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-          decoration: BoxDecoration(
-            color: c.bgSecondary,
-            borderRadius: BorderRadius.circular(AppRadius.s),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.body.copyWith(color: c.textPrimary),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                IosFormLabel(label),
+                const SizedBox(width: AppSpacing.s1),
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: AppText.body.copyWith(color: c.textSecondary),
+                  ),
                 ),
-              ),
-              Icon(
-                CupertinoIcons.chevron_forward,
-                size: 20,
-                color: c.textTertiary,
-              ),
-            ],
+                const SizedBox(width: 4),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 16,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -588,11 +591,13 @@ class _TapRow extends StatelessWidget {
 class _SheetTextField extends StatelessWidget {
   const _SheetTextField({
     super.key,
+    required this.label,
     required this.controller,
     required this.placeholder,
     this.keyboardType,
   });
 
+  final String label;
   final TextEditingController controller;
   final String placeholder;
   final TextInputType? keyboardType;
@@ -600,19 +605,92 @@ class _SheetTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return SizedBox(
-      height: AppSpacing.minTouch,
-      child: CupertinoTextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        textAlignVertical: TextAlignVertical.center,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-        style: AppText.body.copyWith(color: c.textPrimary),
-        placeholder: placeholder,
-        placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
-        decoration: BoxDecoration(
-          color: c.bgSecondary,
-          borderRadius: BorderRadius.circular(AppRadius.s),
+        child: Row(
+          children: [
+            IosFormLabel(label),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: CupertinoTextField(
+                controller: controller,
+                keyboardType: keyboardType,
+                textAlign: TextAlign.right,
+                textAlignVertical: TextAlignVertical.center,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                style: AppText.body.copyWith(color: c.textPrimary),
+                placeholder: placeholder,
+                placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
+                cursorColor: c.accent,
+                decoration: const BoxDecoration(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MaxMembersRow extends StatelessWidget {
+  const _MaxMembersRow({
+    required this.label,
+    required this.value,
+    required this.valueKey,
+    required this.minusKey,
+    required this.plusKey,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final int value;
+  final Key valueKey;
+  final Key minusKey;
+  final Key plusKey;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        child: Row(
+          children: [
+            IosFormLabel(label),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _RoundIconButton(
+                    key: minusKey,
+                    icon: CupertinoIcons.minus_circle,
+                    onTap: onMinus,
+                  ),
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      '$value 人',
+                      key: valueKey,
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(color: c.textPrimary),
+                    ),
+                  ),
+                  _RoundIconButton(
+                    key: plusKey,
+                    icon: CupertinoIcons.plus_circle,
+                    onTap: onPlus,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

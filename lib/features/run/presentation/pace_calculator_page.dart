@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../domain/pace_math.dart';
 import '../domain/run_session.dart';
@@ -174,14 +175,20 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
           ),
           children: [
             _buildModeSelector(c),
-            const SizedBox(height: AppSpacing.s3),
-            ..._buildInputs(c),
+            const SizedBox(height: AppSpacing.s2),
+            IosFormCard(child: Column(children: _buildInputs(c))),
             if (error != null) ...[
               const SizedBox(height: AppSpacing.s1),
-              Text(
-                error,
-                key: const ValueKey('pace-error'),
-                style: AppText.caption.copyWith(color: c.textPrimary),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s1),
+                child: Text(
+                  error,
+                  key: const ValueKey('pace-error'),
+                  style: AppText.caption.copyWith(
+                    color: c.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: AppSpacing.s3),
@@ -224,19 +231,31 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
           child: GestureDetector(
             key: ValueKey('pace-mode-${mode.index}'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _mode = mode),
-            child: Container(
+            onTap: () {
+              if (_mode == mode) return;
+              setState(() => _mode = mode);
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
               height: AppSpacing.minTouch,
               alignment: Alignment.center,
               decoration: selected
                   ? BoxDecoration(
                       color: c.bg,
-                      borderRadius: BorderRadius.circular(AppRadius.s),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x12000000),
+                          blurRadius: 4,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
                     )
                   : null,
               child: Text(
                 label,
-                style: AppText.caption.copyWith(
+                style: AppText.body.copyWith(
                   color: selected ? c.textPrimary : c.textSecondary,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
@@ -248,9 +267,14 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
     }
 
     return Container(
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: c.bgSecondary,
-        borderRadius: BorderRadius.circular(AppRadius.s),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: c.separator.withValues(alpha: 0.55),
+          width: 0.5,
+        ),
       ),
       child: Row(
         children: [
@@ -266,81 +290,82 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
     switch (_mode) {
       case _PaceMode.pace:
         return [
-          _fieldLabel(c, '距离（km）'),
-          _distanceField(),
-          const SizedBox(height: AppSpacing.s2),
-          _fieldLabel(c, '用时'),
-          _threePartsRow([
-            _part('时', const ValueKey('pace-hours-input'), _hoursController),
-            _part(
-              '分',
-              const ValueKey('pace-minutes-input'),
-              _minutesController,
-            ),
-            _part(
-              '秒',
-              const ValueKey('pace-seconds-input'),
-              _secondsController,
-            ),
-          ]),
+          _FormInputRow(label: '距离（km）', child: _distanceField()),
+          const IosFormSeparator(),
+          _UnitInputSection(
+            label: '用时',
+            children: [
+              _part('时', const ValueKey('pace-hours-input'), _hoursController),
+              _part(
+                '分',
+                const ValueKey('pace-minutes-input'),
+                _minutesController,
+              ),
+              _part(
+                '秒',
+                const ValueKey('pace-seconds-input'),
+                _secondsController,
+              ),
+            ],
+          ),
         ];
       case _PaceMode.time:
         return [
-          _fieldLabel(c, '距离（km）'),
-          _distanceField(),
-          const SizedBox(height: AppSpacing.s2),
-          _fieldLabel(c, '目标配速（每公里）'),
-          _twoPartsRow([
-            _part(
-              '分',
-              const ValueKey('pace-pace-minutes-input'),
-              _paceMinutesController,
-            ),
-            _part(
-              '秒',
-              const ValueKey('pace-pace-seconds-input'),
-              _paceSecondsController,
-            ),
-          ]),
+          _FormInputRow(label: '距离（km）', child: _distanceField()),
+          const IosFormSeparator(),
+          _UnitInputSection(
+            label: '目标配速（每公里）',
+            children: [
+              _part(
+                '分',
+                const ValueKey('pace-pace-minutes-input'),
+                _paceMinutesController,
+              ),
+              _part(
+                '秒',
+                const ValueKey('pace-pace-seconds-input'),
+                _paceSecondsController,
+              ),
+            ],
+          ),
         ];
       case _PaceMode.distance:
         return [
-          _fieldLabel(c, '用时'),
-          _threePartsRow([
-            _part('时', const ValueKey('pace-hours-input'), _hoursController),
-            _part(
-              '分',
-              const ValueKey('pace-minutes-input'),
-              _minutesController,
-            ),
-            _part(
-              '秒',
-              const ValueKey('pace-seconds-input'),
-              _secondsController,
-            ),
-          ]),
-          const SizedBox(height: AppSpacing.s2),
-          _fieldLabel(c, '目标配速（每公里）'),
-          _twoPartsRow([
-            _part(
-              '分',
-              const ValueKey('pace-pace-minutes-input'),
-              _paceMinutesController,
-            ),
-            _part(
-              '秒',
-              const ValueKey('pace-pace-seconds-input'),
-              _paceSecondsController,
-            ),
-          ]),
+          _UnitInputSection(
+            label: '用时',
+            children: [
+              _part('时', const ValueKey('pace-hours-input'), _hoursController),
+              _part(
+                '分',
+                const ValueKey('pace-minutes-input'),
+                _minutesController,
+              ),
+              _part(
+                '秒',
+                const ValueKey('pace-seconds-input'),
+                _secondsController,
+              ),
+            ],
+          ),
+          const IosFormSeparator(),
+          _UnitInputSection(
+            label: '目标配速（每公里）',
+            children: [
+              _part(
+                '分',
+                const ValueKey('pace-pace-minutes-input'),
+                _paceMinutesController,
+              ),
+              _part(
+                '秒',
+                const ValueKey('pace-pace-seconds-input'),
+                _paceSecondsController,
+              ),
+            ],
+          ),
         ];
     }
   }
-
-  Widget _fieldLabel(AppColors c, String text) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.s1),
-    child: Text(text, style: AppText.caption.copyWith(color: c.textSecondary)),
-  );
 
   Widget _distanceField() {
     return _InputField(
@@ -360,10 +385,15 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
     final c = AppColors.of(context);
     return Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
-          const SizedBox(height: AppSpacing.s1),
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 4),
+            child: Text(
+              label,
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+          ),
           _InputField(
             key: key,
             controller: controller,
@@ -374,33 +404,70 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
               LengthLimitingTextInputFormatter(2),
             ],
             onChanged: _recompute,
+            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _threePartsRow(List<Widget> children) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      children[0],
-      const SizedBox(width: AppSpacing.s1),
-      children[1],
-      const SizedBox(width: AppSpacing.s1),
-      children[2],
-    ],
-  );
+class _FormInputRow extends StatelessWidget {
+  const _FormInputRow({required this.label, required this.child});
 
-  Widget _twoPartsRow(List<Widget> children) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      children[0],
-      const SizedBox(width: AppSpacing.s1),
-      children[1],
-      const SizedBox(width: AppSpacing.s1),
-      const Expanded(child: SizedBox.shrink()),
-    ],
-  );
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Row(
+          children: [
+            IosFormLabel(label),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UnitInputSection extends StatelessWidget {
+  const _UnitInputSection({required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final rowChildren = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) rowChildren.add(const SizedBox(width: AppSpacing.s1));
+      rowChildren.add(children[i]);
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s2,
+        vertical: 12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
+          const SizedBox(height: AppSpacing.s1),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: rowChildren,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _InputField extends StatelessWidget {
@@ -411,6 +478,7 @@ class _InputField extends StatelessWidget {
     required this.keyboardType,
     required this.formatters,
     required this.onChanged,
+    this.textAlign = TextAlign.right,
   });
 
   final TextEditingController controller;
@@ -418,25 +486,32 @@ class _InputField extends StatelessWidget {
   final TextInputType keyboardType;
   final List<TextInputFormatter> formatters;
   final ValueChanged<String> onChanged;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return SizedBox(
-      height: AppSpacing.minTouch,
+      height: 40,
       child: CupertinoTextField(
         controller: controller,
         keyboardType: keyboardType,
         inputFormatters: formatters,
         onChanged: onChanged,
+        textAlign: textAlign,
         textAlignVertical: TextAlignVertical.center,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         style: AppText.body.copyWith(color: c.textPrimary),
         placeholder: placeholder,
         placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
+        cursorColor: c.accent,
         decoration: BoxDecoration(
-          color: c.bgSecondary,
-          borderRadius: BorderRadius.circular(AppRadius.s),
+          color: c.bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: c.separator.withValues(alpha: 0.45),
+            width: 0.5,
+          ),
         ),
       ),
     );

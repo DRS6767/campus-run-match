@@ -328,7 +328,10 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
               Text(
                 _error!,
                 key: const ValueKey('join-room-error'),
-                style: AppText.caption.copyWith(color: c.textPrimary),
+                style: AppText.caption.copyWith(
+                  color: c.danger,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
             const SizedBox(height: AppSpacing.s3),
