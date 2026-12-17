@@ -18,6 +18,7 @@ class RunStatsSection extends StatelessWidget {
     final c = AppColors.of(context);
     final week = weekStats(sessions, now: now);
     final month = monthStats(sessions, now: now);
+    final total = totalStats(sessions);
     final days = lastSevenDays(sessions, now: now);
     var maxDistanceM = 0.0;
     for (final day in days) {
@@ -63,6 +64,33 @@ class RunStatsSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s1),
           _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
+          const SizedBox(height: AppSpacing.s2),
+          Container(
+            padding: const EdgeInsets.only(top: AppSpacing.s2),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: c.separator, width: 0.5)),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  '累计',
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+                const SizedBox(width: AppSpacing.s2),
+                Expanded(
+                  child: Text(
+                    '${total.formattedDistance} · ${total.count} 次 · '
+                    '${total.formattedDuration}',
+                    key: const ValueKey('run-total-summary'),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

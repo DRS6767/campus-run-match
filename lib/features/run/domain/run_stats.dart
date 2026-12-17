@@ -74,6 +74,24 @@ RunPeriodStats summarizeRuns(
   );
 }
 
+/// 全部记录的累计汇总（不限时间）。
+RunPeriodStats totalStats(Iterable<RunSession> sessions) {
+  var count = 0;
+  var distanceM = 0.0;
+  var durationS = 0;
+  for (final session in sessions) {
+    count++;
+    distanceM += session.distanceM;
+    durationS += session.durationS;
+  }
+  if (count == 0) return RunPeriodStats.empty;
+  return RunPeriodStats(
+    count: count,
+    distanceM: distanceM,
+    durationS: durationS,
+  );
+}
+
 /// 本周（周一 00:00 至下周一 00:00，本地时区）。
 RunPeriodStats weekStats(
   Iterable<RunSession> sessions, {
