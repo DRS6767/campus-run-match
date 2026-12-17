@@ -4,6 +4,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/theme/appearance_controller.dart';
+import 'core/widgets/app_wallpaper.dart';
 import 'features/campus/application/campus_selection_controller.dart';
 import 'features/home/presentation/home_shell.dart';
 import 'features/location/data/location_service.dart';
@@ -101,8 +102,15 @@ class _CampusRunAppState extends State<CampusRunApp> {
         listenable: _profile,
         builder: (context, _) {
           if (!_profile.isLoaded) {
-            return const CupertinoPageScaffold(
-              child: Center(child: CupertinoActivityIndicator()),
+            return const GlassScaffold(
+              background: AppWallpaper(),
+              body: Center(
+                child: GlassContainer(
+                  shape: LiquidRoundedSuperellipse(borderRadius: 24),
+                  padding: EdgeInsets.all(20),
+                  child: CupertinoActivityIndicator(),
+                ),
+              ),
             );
           }
           if (!_profile.hasProfile) {

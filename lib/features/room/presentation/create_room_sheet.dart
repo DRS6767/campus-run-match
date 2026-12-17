@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/glass_sheet_surface.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
@@ -186,24 +187,18 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
   Future<void> _pickSpot() async {
     final spots = widget.campus.spots;
     if (spots.length <= 1 || _submitting) return;
-    final picked = await showCupertinoModalPopup<MeetingSpot>(
-      context: context,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('选择集合点'),
-        actions: [
-          for (final spot in spots)
-            CupertinoActionSheetAction(
-              key: ValueKey('room-spot-option-${spot.id}'),
-              onPressed: () => Navigator.of(sheetContext).pop(spot),
-              child: Text(spot.name),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final picked = await showGlassOptionSheet<MeetingSpot>(
+      context,
+      title: '选择集合点',
+      options: [
+        for (final spot in spots)
+          GlassSheetOption(
+            label: spot.name,
+            value: spot,
+            optionKey: ValueKey('room-spot-option-${spot.id}'),
+            selected: _selectedSpot?.id == spot.id,
+          ),
+      ],
     );
     if (picked != null && mounted) {
       setState(() => _selectedSpot = picked);
@@ -221,53 +216,45 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     var picked = _startAt;
     final result = await showCupertinoModalPopup<DateTime>(
       context: context,
-      builder: (pickerContext) => Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          height: 320,
-          decoration: BoxDecoration(
-            color: c.bg,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppRadius.l),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              children: [
-                SizedBox(
-                  height: AppSpacing.minTouch,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      CupertinoButton(
-                        key: const ValueKey('room-start-done'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.s2,
-                        ),
-                        onPressed: () =>
-                            Navigator.of(pickerContext).pop(picked),
-                        child: Text(
-                          '完成',
-                          style: AppText.body.copyWith(color: c.accent),
-                        ),
+      builder: (pickerContext) => GlassSheetSurface(
+        maxHeight: 340,
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              SizedBox(
+                height: AppSpacing.minTouch,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CupertinoButton(
+                      key: const ValueKey('room-start-done'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s2,
                       ),
-                    ],
-                  ),
+                      onPressed: () =>
+                          Navigator.of(pickerContext).pop(picked),
+                      child: Text(
+                        '完成',
+                        style: AppText.body.copyWith(color: c.accent),
+                      ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: CupertinoDatePicker(
-                    key: const ValueKey('room-start-picker'),
-                    mode: CupertinoDatePickerMode.dateAndTime,
-                    use24hFormat: true,
-                    initialDateTime: initial,
-                    minimumDate: now,
-                    maximumDate: maxDate,
-                    onDateTimeChanged: (value) => picked = value,
-                  ),
+              ),
+              Expanded(
+                child: CupertinoDatePicker(
+                  key: const ValueKey('room-start-picker'),
+                  mode: CupertinoDatePickerMode.dateAndTime,
+                  use24hFormat: true,
+                  initialDateTime: initial,
+                  minimumDate: now,
+                  maximumDate: maxDate,
+                  onDateTimeChanged: (value) => picked = value,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

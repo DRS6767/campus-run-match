@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 import '../domain/run_stats.dart';
@@ -56,27 +57,39 @@ class RunStatsSection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: _PeriodBlock(
-                  label: '本周',
-                  stats: week,
-                  distanceKey: const ValueKey('run-week-distance'),
-                  metaKey: const ValueKey('run-week-meta'),
+                child: GlassCard(
+                  padding: const EdgeInsets.all(AppSpacing.s2),
+                  child: _PeriodBlock(
+                    label: '本周',
+                    stats: week,
+                    distanceKey: const ValueKey('run-week-distance'),
+                    metaKey: const ValueKey('run-week-meta'),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.s2),
               Expanded(
-                child: _PeriodBlock(
-                  label: '本月',
-                  stats: month,
-                  distanceKey: const ValueKey('run-month-distance'),
-                  metaKey: const ValueKey('run-month-meta'),
+                child: GlassCard(
+                  padding: const EdgeInsets.all(AppSpacing.s2),
+                  child: _PeriodBlock(
+                    label: '本月',
+                    stats: month,
+                    distanceKey: const ValueKey('run-month-distance'),
+                    metaKey: const ValueKey('run-month-meta'),
+                  ),
                 ),
               ),
             ],
           ),
           if (weeklyGoalKm != null || onEditGoal != null) ...[
             const SizedBox(height: AppSpacing.s2),
-            _WeeklyGoalBlock(progress: goalProgress, onEditGoal: onEditGoal),
+            GlassCard(
+              padding: const EdgeInsets.all(AppSpacing.s2),
+              child: _WeeklyGoalBlock(
+                progress: goalProgress,
+                onEditGoal: onEditGoal,
+              ),
+            ),
           ],
           const SizedBox(height: AppSpacing.s3),
           Text(
@@ -84,9 +97,15 @@ class RunStatsSection extends StatelessWidget {
             style: AppText.caption.copyWith(color: c.textSecondary),
           ),
           const SizedBox(height: AppSpacing.s1),
-          _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
+          GlassCard(
+            padding: const EdgeInsets.all(AppSpacing.s2),
+            child: _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
+          ),
           const SizedBox(height: AppSpacing.s3),
-          _PersonalRecordsBlock(records: records),
+          GlassCard(
+            padding: const EdgeInsets.all(AppSpacing.s2),
+            child: _PersonalRecordsBlock(records: records),
+          ),
           const SizedBox(height: AppSpacing.s3),
           Container(
             padding: const EdgeInsets.only(top: AppSpacing.s2),

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
 import '../data/room_repository.dart';
@@ -131,13 +132,8 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
               padding: EdgeInsets.zero,
               minimumSize: const Size(0, AppSpacing.minTouch),
               onPressed: () => _open(room),
-              child: Container(
-                width: double.infinity,
+              child: GlassCard(
                 padding: const EdgeInsets.all(AppSpacing.s2),
-                decoration: BoxDecoration(
-                  color: c.bgSecondary,
-                  borderRadius: BorderRadius.circular(AppRadius.l),
-                ),
                 child: Row(
                   children: [
                     Expanded(

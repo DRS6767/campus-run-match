@@ -7,6 +7,7 @@ import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/osm_attribution.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -77,39 +78,29 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
 
   Future<void> _editGoal() async {
     if (!mounted) return;
-    final c = AppColors.of(context);
     final current = _goalKm;
     // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
-    final selected = await showCupertinoModalPopup<double>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('跑步距离目标'),
-        message: const Text('只保存在本机，开跑后显示进度和预计剩余时间。'),
-        actions: [
-          for (final km in runGoalPresetsKm)
-            CupertinoActionSheetAction(
-              key: ValueKey('run-goal-${km.toInt()}'),
-              onPressed: () => Navigator.of(sheetContext).pop(km),
-              child: Text(
-                current == km
-                    ? '${formatRunGoalLabel(km)}（当前）'
-                    : formatRunGoalLabel(km),
-              ),
-            ),
-          if (current != null)
-            CupertinoActionSheetAction(
-              key: const ValueKey('run-goal-clear'),
-              onPressed: () => Navigator.of(sheetContext).pop(0.0),
-              child: const Text('不设目标'),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final selected = await showGlassOptionSheet<double>(
+      context,
+      title: '跑步距离目标',
+      message: '只保存在本机，开跑后显示进度和预计剩余时间。',
+      options: [
+        for (final km in runGoalPresetsKm)
+          GlassSheetOption(
+            label: current == km
+                ? '${formatRunGoalLabel(km)}（当前）'
+                : formatRunGoalLabel(km),
+            value: km,
+            optionKey: ValueKey('run-goal-${km.toInt()}'),
+            selected: current == km,
+          ),
+        if (current != null)
+          const GlassSheetOption(
+            label: '不设目标',
+            value: 0.0,
+            optionKey: ValueKey('run-goal-clear'),
+          ),
+      ],
     );
     if (!mounted || selected == null) return;
     final goal = selected <= 0 ? null : selected;
@@ -129,39 +120,29 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
 
   Future<void> _editPaceGoal() async {
     if (!mounted) return;
-    final c = AppColors.of(context);
     final current = _paceGoalS;
     // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
-    final selected = await showCupertinoModalPopup<double>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('目标配速'),
-        message: const Text('只保存在本机，开跑后按当前平均配速提示快慢。'),
-        actions: [
-          for (final pace in runPaceGoalPresetsS)
-            CupertinoActionSheetAction(
-              key: ValueKey('run-pace-$pace'),
-              onPressed: () => Navigator.of(sheetContext).pop(pace.toDouble()),
-              child: Text(
-                current == pace
-                    ? '${formatRunPace(pace.toDouble())} / km（当前）'
-                    : '${formatRunPace(pace.toDouble())} / km',
-              ),
-            ),
-          if (current != null)
-            CupertinoActionSheetAction(
-              key: const ValueKey('run-pace-clear'),
-              onPressed: () => Navigator.of(sheetContext).pop(0.0),
-              child: const Text('不设配速'),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final selected = await showGlassOptionSheet<double>(
+      context,
+      title: '目标配速',
+      message: '只保存在本机，开跑后按当前平均配速提示快慢。',
+      options: [
+        for (final pace in runPaceGoalPresetsS)
+          GlassSheetOption(
+            label: current == pace
+                ? '${formatRunPace(pace.toDouble())} / km（当前）'
+                : '${formatRunPace(pace.toDouble())} / km',
+            value: pace.toDouble(),
+            optionKey: ValueKey('run-pace-$pace'),
+            selected: current == pace,
+          ),
+        if (current != null)
+          const GlassSheetOption(
+            label: '不设配速',
+            value: 0.0,
+            optionKey: ValueKey('run-pace-clear'),
+          ),
+      ],
     );
     if (!mounted || selected == null) return;
     final goal = selected <= 0 ? null : selected.round();

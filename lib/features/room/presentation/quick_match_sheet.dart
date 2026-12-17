@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/glass_sheet_surface.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
@@ -135,24 +136,18 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
   Future<void> _pickSpot() async {
     final spots = widget.campus.spots;
     if (spots.length <= 1 || _submitting) return;
-    final picked = await showCupertinoModalPopup<MeetingSpot>(
-      context: context,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('选择集合点'),
-        actions: [
-          for (final spot in spots)
-            CupertinoActionSheetAction(
-              key: ValueKey('quick-match-spot-${spot.id}'),
-              onPressed: () => Navigator.of(sheetContext).pop(spot),
-              child: Text(spot.name),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final picked = await showGlassOptionSheet<MeetingSpot>(
+      context,
+      title: '选择集合点',
+      options: [
+        for (final spot in spots)
+          GlassSheetOption(
+            label: spot.name,
+            value: spot,
+            optionKey: ValueKey('quick-match-spot-${spot.id}'),
+            selected: _spot?.id == spot.id,
+          ),
+      ],
     );
     if (picked != null && mounted) {
       setState(() {
@@ -240,24 +235,17 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     required String title,
     required List<({String key, String label, T value})> options,
   }) {
-    return showCupertinoModalPopup<T>(
-      context: context,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: Text(title),
-        actions: [
-          for (final option in options)
-            CupertinoActionSheetAction(
-              key: ValueKey(option.key),
-              onPressed: () => Navigator.of(sheetContext).pop(option.value),
-              child: Text(option.label),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    return showGlassOptionSheet<T>(
+      context,
+      title: title,
+      options: [
+        for (final option in options)
+          GlassSheetOption(
+            label: option.label,
+            value: option.value,
+            optionKey: ValueKey(option.key),
+          ),
+      ],
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../campus/application/campus_selection_controller.dart';
@@ -60,69 +61,85 @@ class SettingsPage extends StatelessWidget {
     return TabPageScaffold(
       title: '设置',
       child: ListView(
-        padding: EdgeInsets.only(
-          top: AppSpacing.s3,
-          bottom: MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.s3,
+          AppSpacing.page,
+          104 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          _SettingsRow(
-            label: '已确认校区',
-            detail: campus?.displayName ?? '未设置',
-            trailing: Icon(
-              CupertinoIcons.chevron_forward,
-              size: 20,
-              color: c.textTertiary,
-            ),
-            onTap: () => _openCampusActions(context, campus),
-          ),
-          _Separator(color: c.separator),
-          _SettingsRow(
-            key: const ValueKey('campus-data-row'),
-            label: '校区数据',
-            detail: _campusDataDetail(controller),
-            trailing: controller.isRefreshing
-                ? const CupertinoActivityIndicator()
-                : Icon(
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _SettingsRow(
+                  label: '已确认校区',
+                  detail: campus?.displayName ?? '未设置',
+                  trailing: Icon(
                     CupertinoIcons.chevron_forward,
                     size: 20,
                     color: c.textTertiary,
                   ),
-            onTap: controller.isRefreshing
-                ? null
-                : () => _checkCampusUpdates(context),
-          ),
-          _Separator(color: c.separator),
-          const _ProfileRow(),
-          _Separator(color: c.separator),
-          if (appearance != null) ...[
-            _SettingsRow(
-              key: const ValueKey('appearance-row'),
-              label: '外观',
-              detail: appearance.mode.label,
-              trailing: Icon(
-                CupertinoIcons.chevron_forward,
-                size: 20,
-                color: c.textTertiary,
-              ),
-              onTap: () => _openAppearanceActions(context),
+                  onTap: () => _openCampusActions(context, campus),
+                ),
+                _Separator(color: c.separator),
+                _SettingsRow(
+                  key: const ValueKey('campus-data-row'),
+                  label: '校区数据',
+                  detail: _campusDataDetail(controller),
+                  trailing: controller.isRefreshing
+                      ? const CupertinoActivityIndicator()
+                      : Icon(
+                          CupertinoIcons.chevron_forward,
+                          size: 20,
+                          color: c.textTertiary,
+                        ),
+                  onTap: controller.isRefreshing
+                      ? null
+                      : () => _checkCampusUpdates(context),
+                ),
+                _Separator(color: c.separator),
+                const _ProfileRow(),
+                if (appearance != null) ...[
+                  _Separator(color: c.separator),
+                  _SettingsRow(
+                    key: const ValueKey('appearance-row'),
+                    label: '外观',
+                    detail: appearance.mode.label,
+                    trailing: Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 20,
+                      color: c.textTertiary,
+                    ),
+                    onTap: () => _openAppearanceActions(context),
+                  ),
+                ],
+              ],
             ),
-            _Separator(color: c.separator),
-          ],
-          _SettingsRow(
-            label: '清除本地数据',
-            onTap: () => _confirmClearLocalData(context),
           ),
-          _Separator(color: c.separator),
-          _SettingsRow(
-            label: '关于',
-            trailing: Icon(
-              CupertinoIcons.chevron_forward,
-              size: 20,
-              color: c.textTertiary,
+          const SizedBox(height: AppSpacing.s3),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _SettingsRow(
+                  label: '清除本地数据',
+                  onTap: () => _confirmClearLocalData(context),
+                ),
+                _Separator(color: c.separator),
+                _SettingsRow(
+                  label: '关于',
+                  trailing: Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 20,
+                    color: c.textTertiary,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(builder: (_) => const AboutPage()),
+                  ),
+                ),
+              ],
             ),
-            onTap: () => Navigator.of(
-              context,
-            ).push(CupertinoPageRoute<void>(builder: (_) => const AboutPage())),
           ),
         ],
       ),

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../domain/pace_math.dart';
 import '../domain/run_session.dart';
@@ -184,13 +185,8 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
               ),
             ],
             const SizedBox(height: AppSpacing.s3),
-            Container(
-              width: double.infinity,
+            GlassCard(
               padding: const EdgeInsets.all(AppSpacing.s2),
-              decoration: BoxDecoration(
-                color: c.bgSecondary,
-                borderRadius: BorderRadius.circular(AppRadius.l),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

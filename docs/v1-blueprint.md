@@ -697,3 +697,21 @@ dev_dependencies:
 
 ### 4. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过（含 `glass_ui_test` 玻璃组件断言与 M47 首次实现测试）。
+
+
+---
+
+## M48：全弹层玻璃化与列表卡片精修
+
+### 1. 剩余选项表全部切到液态玻璃
+- 新增 `lib/core/widgets/glass_option_sheet.dart`：基于 `GlassModalSheet`（fitted detent）的通用单选玻璃弹层，支持 42 个集合点等长列表滚动、选中项高亮 ✓、取消按钮，并保留原有测试 key。
+- 替换剩余全部 `CupertinoActionSheet`：创建 / 编辑房间的集合点、快速匹配的集合点 / 出发时间 / 距离 / 配速范围、记录页每周跑量目标、跑步页距离目标与目标配速。
+- 创建房间的出发时间选择器改用 `GlassSheetSurface` 浮动玻璃面板承载 `CupertinoDatePicker`，不再铺不透明底色。
+
+### 2. 加载页与列表卡片
+- `app.dart` 启动加载页从 `CupertinoPageScaffold` 改为 `GlassScaffold` + `AppWallpaper` + `GlassContainer` 玻璃加载胶囊。
+- 设置页改为两张分组玻璃卡（校区 / 资料 / 外观 与 清除数据 / 关于），底部预留悬浮 TabBar 高度；记录页统计（本周 / 本月、本周目标、近 7 天、个人纪录）与「当前房间」快捷入口、配速工具结果均改用 `GlassCard`。
+- 记录页底部按钮增加 104 底部留白，避免被悬浮 `GlassTabBar` 遮挡。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M48 APK。

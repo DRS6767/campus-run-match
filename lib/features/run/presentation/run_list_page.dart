@@ -4,6 +4,7 @@ import 'package:flutter_map/flutter_map.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
@@ -70,37 +71,27 @@ class _RunListPageState extends State<RunListPage> {
   }
 
   Future<void> _editWeeklyGoal() async {
-    final c = AppColors.of(context);
     final current = _weeklyGoalKm;
     // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
-    final selected = await showCupertinoModalPopup<double>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('每周跑量目标'),
-        message: const Text('只保存在本机，完成后可在记录页看到进度。'),
-        actions: [
-          for (final km in weeklyGoalPresetsKm)
-            CupertinoActionSheetAction(
-              key: ValueKey('weekly-goal-${km.toInt()}'),
-              onPressed: () => Navigator.of(sheetContext).pop(km),
-              child: Text(
-                current == km ? '${km.toInt()} km（当前）' : '${km.toInt()} km',
-              ),
-            ),
-          if (current != null)
-            CupertinoActionSheetAction(
-              key: const ValueKey('weekly-goal-clear'),
-              onPressed: () => Navigator.of(sheetContext).pop(0.0),
-              child: const Text('不设目标'),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final selected = await showGlassOptionSheet<double>(
+      context,
+      title: '每周跑量目标',
+      message: '只保存在本机，完成后可在记录页看到进度。',
+      options: [
+        for (final km in weeklyGoalPresetsKm)
+          GlassSheetOption(
+            label: current == km ? '${km.toInt()} km（当前）' : '${km.toInt()} km',
+            value: km,
+            optionKey: ValueKey('weekly-goal-${km.toInt()}'),
+            selected: current == km,
+          ),
+        if (current != null)
+          const GlassSheetOption(
+            label: '不设目标',
+            value: 0.0,
+            optionKey: ValueKey('weekly-goal-clear'),
+          ),
+      ],
     );
     if (!mounted || selected == null) return;
     final goal = selected <= 0 ? null : selected;
@@ -196,6 +187,7 @@ class _RunListPageState extends State<RunListPage> {
           return ListView(
             padding: const EdgeInsets.only(bottom: AppSpacing.s3),
             children: [
+              // 底部「开始一次跑步」留出悬浮液态玻璃 TabBar 的高度。
               RunStatsSection(
                 sessions: sessions,
                 now: (widget.clock ?? DateTime.now)(),
@@ -264,7 +256,7 @@ class _RunListPageState extends State<RunListPage> {
                   AppSpacing.page,
                   AppSpacing.s3,
                   AppSpacing.page,
-                  AppSpacing.s3 + MediaQuery.paddingOf(context).bottom,
+                  AppSpacing.s3 + MediaQuery.paddingOf(context).bottom + 104,
                 ),
                 child: PrimaryButton(label: '开始一次跑步', onPressed: _startRun),
               ),
