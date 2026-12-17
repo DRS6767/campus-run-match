@@ -252,7 +252,9 @@ void main() {
           at: start.add(const Duration(seconds: 240)),
         ),
       );
+      // 广播流事件走微任务，多 pump 一帧再断言，避免 CI 上间歇性读旧帧。
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(_textOf(tester, 'run-goal-percent'), '100%');
       expect(_textOf(tester, 'run-goal-status'), '目标已达成');
     });
