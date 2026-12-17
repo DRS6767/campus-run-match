@@ -104,7 +104,10 @@ class RoomDetailPage extends StatefulWidget {
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
 
-class _RoomDetailPageState extends State<RoomDetailPage> {
+class _RoomDetailPageState extends State<RoomDetailPage>
+    with WidgetsBindingObserver {
+  static const Duration _autoRefreshInterval = Duration(seconds: 20);
+
   late RunRoom _room;
   bool _leaving = false;
   bool _sharing = false;
@@ -124,8 +127,12 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _codeCopied = false;
   bool _copyFailed = false;
   bool _refreshBusy = false;
+  bool _refreshInFlight = false;
   bool _roomGone = false;
   bool _refreshFailed = false;
+  bool _autoRefreshStopped = false;
+  bool _appActive = true;
+  Timer? _autoRefreshTimer;
   String? _refreshMessage;
 
   Coordinate? get _spotCoordinate {
@@ -158,14 +165,41 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       '${room.joinedCount} / ${room.maxMembers} 人'
       '${room.isPool && room.joinedCount >= room.maxMembers ? ' · 已满员' : ''}';
 
-  Future<void> _refreshPool() async {
-    if (_refreshBusy || !_canRefresh) return;
+  bool get _autoRefreshActive =>
+      _canRefresh && _appActive && !_autoRefreshStopped;
+
+  void _syncAutoRefresh() {
+    if (!_autoRefreshActive) {
+      _autoRefreshTimer?.cancel();
+      _autoRefreshTimer = null;
+      return;
+    }
+    _autoRefreshTimer ??= Timer.periodic(
+      _autoRefreshInterval,
+      (_) => _autoRefreshTick(),
+    );
+  }
+
+  void _autoRefreshTick() {
+    if (!mounted) return;
+    if (!_canRefresh) {
+      _syncAutoRefresh();
+      return;
+    }
+    unawaited(_refreshPool(silent: true));
+  }
+
+  Future<void> _refreshPool({bool silent = false}) async {
+    if (_refreshInFlight || !_canRefresh) return;
     final refresher = widget.repository as RoomRefreshable;
-    setState(() {
-      _refreshBusy = true;
-      _refreshFailed = false;
-      _refreshMessage = null;
-    });
+    _refreshInFlight = true;
+    if (!silent) {
+      setState(() {
+        _refreshBusy = true;
+        _refreshFailed = false;
+        _refreshMessage = null;
+      });
+    }
     try {
       final fresh = await refresher.refresh(_room);
       if (!mounted) return;
@@ -173,46 +207,78 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           fresh.joinedCount == _room.joinedCount &&
           fresh.maxMembers == _room.maxMembers;
       setState(() {
-        _refreshBusy = false;
+        _refreshInFlight = false;
+        if (!silent) _refreshBusy = false;
         _room = fresh;
-        _refreshMessage = unchanged
-            ? '已是最新：${_joinedLabel(fresh)}'
-            : '已刷新：当前 ${_joinedLabel(fresh)}';
+        _autoRefreshStopped = false;
+        if (!silent) {
+          _refreshMessage = unchanged
+              ? '已是最新：${_joinedLabel(fresh)}'
+              : '已刷新：当前 ${_joinedLabel(fresh)}';
+        }
       });
+      _syncAutoRefresh();
     } on RoomRefreshException catch (error) {
       if (!mounted) return;
+      final stopAuto =
+          error.kind == RoomRefreshError.notFound ||
+          error.kind == RoomRefreshError.expired ||
+          error.kind == RoomRefreshError.disabled ||
+          error.kind == RoomRefreshError.rateLimited;
       setState(() {
-        _refreshBusy = false;
+        _refreshInFlight = false;
+        if (!silent) _refreshBusy = false;
+        if (stopAuto) _autoRefreshStopped = true;
+        if (silent && !stopAuto) return;
         _refreshFailed = true;
         if (error.kind == RoomRefreshError.notFound) _roomGone = true;
         _refreshMessage = switch (error.kind) {
           RoomRefreshError.disabled => '快速匹配暂未开启',
           RoomRefreshError.notFound => '房间已不存在，可能房主已退出或已过期',
           RoomRefreshError.expired => '房间已过期',
-          RoomRefreshError.rateLimited => '操作太频繁，请稍后再试',
+          RoomRefreshError.rateLimited =>
+            silent ? '自动刷新已暂停，请稍后手动刷新' : '操作太频繁，请稍后再试',
           RoomRefreshError.network => '刷新失败，请检查网络后重试',
           RoomRefreshError.invalidResponse => '刷新失败：服务返回异常',
         };
       });
+      _syncAutoRefresh();
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _refreshBusy = false;
-        _refreshFailed = true;
-        _refreshMessage = '刷新失败，请重试';
+        _refreshInFlight = false;
+        if (!silent) {
+          _refreshBusy = false;
+          _refreshFailed = true;
+          _refreshMessage = '刷新失败，请重试';
+        }
       });
+      _syncAutoRefresh();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _appActive) return;
+    _appActive = active;
+    _syncAutoRefresh();
+    if (active && _autoRefreshActive) {
+      unawaited(_refreshPool(silent: true));
     }
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _room = widget.room;
     if (!widget.remote && _spotCoordinate != null) {
       _arrivalStore =
           widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
       unawaited(_loadArrival());
     }
+    _syncAutoRefresh();
   }
 
   Future<void> _loadArrival() async {
@@ -279,6 +345,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   @override
   void dispose() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+    WidgetsBinding.instance.removeObserver(this);
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
@@ -660,6 +729,15 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       label: _refreshBusy ? '刷新中…' : '刷新匹配进度',
                       onPressed: _refreshBusy ? null : _refreshPool,
                     ),
+                    if (_autoRefreshActive) ...[
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        '等待新成员时每 20 秒自动刷新',
+                        key: const ValueKey('refresh-pool-auto-hint'),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
                   ],
                   if (_refreshMessage != null) ...[
                     const SizedBox(height: AppSpacing.s1),

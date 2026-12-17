@@ -375,5 +375,96 @@ void main() {
     final repo = _RefreshRepo(result: localRoom);
     await _pumpDetail(tester, room: localRoom, repository: repo);
     expect(find.byKey(const ValueKey('refresh-pool-button')), findsNothing);
+    expect(find.byKey(const ValueKey('refresh-pool-auto-hint')), findsNothing);
+  });
+
+  testWidgets('池房间详情前台每 20 秒自动刷新，人数静默更新', (tester) async {
+    final repo = _RefreshRepo(result: _poolRoom(joinedCount: 3, maxMembers: 5));
+    await _pumpDetail(
+      tester,
+      room: _poolRoom(joinedCount: 1),
+      repository: repo,
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('refresh-pool-auto-hint')))
+          .data,
+      '等待新成员时每 20 秒自动刷新',
+    );
+    expect(repo.calls, 0);
+
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 1);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('room-joined-count'))).data,
+      '3 / 5 人',
+    );
+    expect(find.byKey(const ValueKey('refresh-pool-message')), findsNothing);
+  });
+
+  testWidgets('自动刷新发现房间已不存在：提示并停止自动刷新', (tester) async {
+    final repo = _RefreshRepo(
+      result: _poolRoom(joinedCount: 1),
+      error: RoomRefreshError.notFound,
+    );
+    await _pumpDetail(
+      tester,
+      room: _poolRoom(joinedCount: 1),
+      repository: repo,
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 1);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('refresh-pool-message')))
+          .data,
+      '房间已不存在，可能房主已退出或已过期',
+    );
+    expect(find.byKey(const ValueKey('refresh-pool-button')), findsNothing);
+    expect(find.byKey(const ValueKey('refresh-pool-auto-hint')), findsNothing);
+
+    await tester.pump(const Duration(seconds: 40));
+    await tester.pump();
+    expect(repo.calls, 1);
+  });
+
+  testWidgets('自动刷新网络失败保持静默，下一轮自动重试并恢复更新', (tester) async {
+    final repo = _RefreshRepo(
+      result: _poolRoom(joinedCount: 1),
+      error: RoomRefreshError.network,
+    );
+    await _pumpDetail(
+      tester,
+      room: _poolRoom(joinedCount: 1),
+      repository: repo,
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 1);
+    expect(find.byKey(const ValueKey('refresh-pool-message')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('refresh-pool-auto-hint')),
+      findsOneWidget,
+    );
+
+    repo.error = null;
+    repo.result = _poolRoom(joinedCount: 2, maxMembers: 4);
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 2);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('room-joined-count'))).data,
+      '2 / 4 人',
+    );
   });
 }
