@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/theme/appearance_controller.dart';
@@ -8,6 +9,7 @@ import 'features/home/presentation/home_shell.dart';
 import 'features/location/data/location_service.dart';
 import 'features/profile/application/profile_controller.dart';
 import 'features/profile/presentation/profile_setup_page.dart';
+import 'features/room/data/lan_room_finder.dart';
 import 'features/room/data/room_repository.dart';
 import 'features/run/application/run_list_controller.dart';
 
@@ -19,6 +21,8 @@ class CampusRunApp extends StatefulWidget {
     this.tileProvider,
     this.runController,
     this.roomRepository,
+    this.nearbyRoomFinder,
+    this.bleRoomFinder,
     this.appearanceController,
     this.profileController,
   });
@@ -29,6 +33,8 @@ class CampusRunApp extends StatefulWidget {
   final TileProvider? tileProvider;
   final RunListController? runController;
   final RoomRepository? roomRepository;
+  final NearbyRoomFinder? nearbyRoomFinder;
+  final NearbyRoomFinder? bleRoomFinder;
   final AppearanceController? appearanceController;
 
   /// 本机资料控制器；为 null 时读取本机 SharedPreferences（首次启动会进入引导）。
@@ -80,7 +86,12 @@ class _CampusRunAppState extends State<CampusRunApp> {
                   .copyWith(platformBrightness: brightness),
               child: CupertinoTheme(
                 data: theme,
-                child: child ?? const SizedBox.shrink(),
+                child: LiquidGlassWidgets.wrap(
+                  adaptiveQuality: true,
+                  respectSystemAccessibility: true,
+                  theme: const GlassThemeData.ios27(),
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             );
           },
@@ -107,6 +118,8 @@ class _CampusRunAppState extends State<CampusRunApp> {
             tileProvider: widget.tileProvider,
             runController: widget.runController,
             roomRepository: widget.roomRepository,
+            nearbyRoomFinder: widget.nearbyRoomFinder,
+            bleRoomFinder: widget.bleRoomFinder,
             appearanceController: _appearance,
           );
         },

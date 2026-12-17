@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
+import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import '../application/campus_selection_controller.dart';
@@ -20,6 +21,8 @@ class CampusRootPage extends StatefulWidget {
     this.tileProvider,
     this.runController,
     this.roomRepository,
+    this.nearbyRoomFinder,
+    this.bleRoomFinder,
   });
 
   final CampusSelectionController controller;
@@ -27,6 +30,8 @@ class CampusRootPage extends StatefulWidget {
   final TileProvider? tileProvider;
   final RunListController? runController;
   final RoomRepository? roomRepository;
+  final NearbyRoomFinder? nearbyRoomFinder;
+  final NearbyRoomFinder? bleRoomFinder;
 
   @override
   State<CampusRootPage> createState() => _CampusRootPageState();
@@ -68,6 +73,8 @@ class _CampusRootPageState extends State<CampusRootPage> {
             tileProvider: widget.tileProvider,
             runController: widget.runController,
             roomRepository: widget.roomRepository,
+            nearbyRoomFinder: widget.nearbyRoomFinder,
+            bleRoomFinder: widget.bleRoomFinder,
           );
         }
         return LocationPage(

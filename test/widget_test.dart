@@ -42,11 +42,11 @@ void main() {
 
     expect(find.text('还没有定位'), findsOneWidget);
 
-    await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
+    await tester.tap(find.byKey(const ValueKey('tab-records')).first);
     await tester.pumpAndSettle();
     expect(find.text('还没有跑步记录'), findsOneWidget);
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     expect(find.text('已确认校区'), findsOneWidget);
     expect(find.text('未设置'), findsOneWidget);

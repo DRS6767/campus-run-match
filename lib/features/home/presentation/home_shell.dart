@@ -1,15 +1,17 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
-import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/app_wallpaper.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/data/campus_data_updater.dart';
 import '../../campus/data/campus_remote_fetcher.dart';
 import '../../campus/presentation/campus_root_page.dart';
 import '../../location/data/location_service.dart';
 import '../../room/data/default_room_repository.dart';
+import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_list_page.dart';
@@ -24,6 +26,8 @@ class HomeShell extends StatefulWidget {
     this.tileProvider,
     this.runController,
     this.roomRepository,
+    this.nearbyRoomFinder,
+    this.bleRoomFinder,
     this.appearanceController,
   });
 
@@ -33,6 +37,8 @@ class HomeShell extends StatefulWidget {
   final TileProvider? tileProvider;
   final RunListController? runController;
   final RoomRepository? roomRepository;
+  final NearbyRoomFinder? nearbyRoomFinder;
+  final NearbyRoomFinder? bleRoomFinder;
   final AppearanceController? appearanceController;
 
   @override
@@ -40,6 +46,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
+  final Set<int> _visitedTabs = <int>{0};
   late final CampusSelectionController _controller =
       widget.campusController ??
       CampusSelectionController(
@@ -68,48 +76,77 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return CupertinoTabScaffold(
-      tabBar: GlassTabBar(
-        backgroundColor: c.glassFillStrong,
-        activeColor: c.accent,
-        inactiveColor: c.textSecondary,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.location),
+    return GlassScaffold(
+      background: const AppWallpaper(),
+      extendBody: true,
+      contentAwareBrightness: true,
+      bottomBar: GlassTabBar.bottom(
+        selectedIndex: _tab,
+        onTabSelected: (index) {
+          setState(() {
+            _tab = index;
+            _visitedTabs.add(index);
+          });
+        },
+        selectedIconColor: c.accent,
+        unselectedIconColor: c.textSecondary,
+        selectedLabelColor: c.accent,
+        unselectedLabelColor: c.textSecondary,
+        tabs: const [
+          GlassTab(
+            icon: KeyedSubtree(
+              key: ValueKey('tab-run'),
+              child: Icon(CupertinoIcons.location),
+            ),
             label: '约跑',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.chart_bar),
+          GlassTab(
+            icon: KeyedSubtree(
+              key: ValueKey('tab-records'),
+              child: Icon(CupertinoIcons.chart_bar),
+            ),
             label: '记录',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.settings),
+          GlassTab(
+            icon: KeyedSubtree(
+              key: ValueKey('tab-settings'),
+              child: Icon(CupertinoIcons.settings),
+            ),
             label: '设置',
           ),
         ],
       ),
-      tabBuilder: (context, index) => CupertinoTabView(
-        builder: (context) => switch (index) {
-          0 => CampusRootPage(
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          CampusRootPage(
             controller: _controller,
             locationService: widget.locationService,
             tileProvider: widget.tileProvider,
             runController: _runController,
             roomRepository: _roomRepository,
+            nearbyRoomFinder: widget.nearbyRoomFinder,
+            bleRoomFinder: widget.bleRoomFinder,
           ),
-          1 => RunListPage(
-            controller: _runController,
-            locationService: widget.locationService,
-            tileProvider: widget.tileProvider,
-          ),
-          _ => SettingsPage(
-            controller: _controller,
-            locationService: widget.locationService,
-            runController: _runController,
-            roomRepository: _roomRepository,
-            appearanceController: widget.appearanceController,
-          ),
-        },
+          if (_visitedTabs.contains(1))
+            RunListPage(
+              controller: _runController,
+              locationService: widget.locationService,
+              tileProvider: widget.tileProvider,
+            )
+          else
+            const SizedBox.shrink(),
+          if (_visitedTabs.contains(2))
+            SettingsPage(
+              controller: _controller,
+              locationService: widget.locationService,
+              runController: _runController,
+              roomRepository: _roomRepository,
+              appearanceController: widget.appearanceController,
+            )
+          else
+            const SizedBox.shrink(),
+        ],
       ),
     );
   }

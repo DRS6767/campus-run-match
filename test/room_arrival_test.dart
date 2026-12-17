@@ -146,7 +146,11 @@ Future<void> _pumpDetail(
 }
 
 Future<void> _tapArrival(WidgetTester tester) async {
-  await tester.drag(find.byType(ListView), const Offset(0, -400));
+  await tester.dragUntilVisible(
+    find.byKey(const ValueKey('arrival-confirm-button')),
+    find.byType(ListView),
+    const Offset(0, -200),
+  );
   await tester.pumpAndSettle();
   final button = find.byKey(const ValueKey('arrival-confirm-button'));
   expect(button, findsOneWidget);
@@ -285,7 +289,11 @@ void main() {
       ),
       arrivalStore: store,
     );
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('arrival-status')),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('arrival-status')), findsOneWidget);
     expect(find.text('重新确认到场'), findsOneWidget);

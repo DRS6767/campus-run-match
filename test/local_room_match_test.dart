@@ -616,6 +616,94 @@ void main() {
       expect(joiner.joinCalls, 1, reason: '已是成员时复用本地记录不再请求房主');
     });
 
+    test('退出房间：清掉房主房间 / 已加入 / 待审批记录，不残留在房间或匹配池列表', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final joiner = _FakeJoiner(accepted: true, joinedCount: 2);
+      final repo = LocalRoomRepository(
+        preferences: prefs,
+        clock: () => _now,
+        idGenerator: () => 'room-owned',
+        codeGenerator: () => '444444',
+        nearbyFinderFactory: (_) => _FakeFinder(const []),
+        nearbyJoiner: joiner,
+        memberTokenGenerator: () => 'token-aaaa',
+      );
+
+      // 1) 房主房间：退出即删除。
+      final owned = await repo.create(
+        campusId: 'gzdx-dxc',
+        spotId: 'track',
+        spotName: '田径场',
+        startAt: DateTime.utc(2026, 12, 17, 12),
+        maxMembers: 4,
+      );
+      expect(await repo.listAll(), hasLength(1));
+      await repo.leave(owned.id);
+      expect(await repo.listAll(), isEmpty);
+      expect(await repo.findByCode('444444'), isNull);
+
+      // 2) 已加入的附近房间：退出即删除本机成员记录，并通知房主释放名额。
+      final joinedTarget = _found(_room(code: '555555', id: 'lan_555555'));
+      final joined = await repo.joinNearby(joinedTarget);
+      expect(joined.ok, isTrue);
+      expect(await repo.listAll(), hasLength(1));
+      await repo.leave(joined.room!.id);
+      expect(await repo.listAll(), isEmpty);
+      expect(await repo.isJoinedMember(joined.room!.id), isFalse);
+      expect(joiner.leaveCalls, 1);
+
+      // 3) 待审批申请：取消后删除待审批记录并通知房主。
+      final pendingJoiner = _FakeJoiner(accepted: false, reason: 'pending');
+      final pendingRepo = LocalRoomRepository(
+        preferences: prefs,
+        clock: () => _now,
+        nearbyFinderFactory: (_) => _FakeFinder(const []),
+        nearbyJoiner: pendingJoiner,
+        memberTokenGenerator: () => 'token-bbbb',
+      );
+      final pending = await pendingRepo.joinNearby(
+        _found(_room(code: '666666', id: 'lan_666666')),
+      );
+      expect(pending.pending, isTrue);
+      expect(prefs.getString(LocalRoomRepository.pendingRoomsKey), isNotNull);
+      await pendingRepo.leave('lan_666666');
+      expect(prefs.getString(LocalRoomRepository.pendingRoomsKey), '[]');
+      expect(pendingJoiner.leaveCalls, 1);
+      expect(await pendingRepo.listAll(), isEmpty);
+
+      // 4) 同一房间码的房主房间与成员记录在退出时一并清掉（不残留旧记录）。
+      final mixedRepo = LocalRoomRepository(
+        preferences: prefs,
+        clock: () => _now,
+        idGenerator: () => 'room-mixed',
+        codeGenerator: () => '777777',
+        nearbyFinderFactory: (_) => _FakeFinder(const []),
+        nearbyJoiner: pendingJoiner,
+      );
+      await mixedRepo.create(
+        campusId: 'gzdx-dxc',
+        spotId: 'track',
+        spotName: '田径场',
+        startAt: DateTime.utc(2026, 12, 17, 12),
+        maxMembers: 4,
+      );
+      await prefs.setString(
+        LocalRoomRepository.joinedRoomsKey,
+        jsonEncode([
+          {
+            'room': _room(code: '777777', id: 'lan_777777').toJson(),
+            'campus_name': _campusName,
+            'source': 'lan',
+            'token': 'token-cccc',
+          },
+        ]),
+      );
+      expect(await mixedRepo.listAll(), hasLength(2));
+      await mixedRepo.leave('lan_777777');
+      expect(await mixedRepo.listAll(), isEmpty);
+      expect(await mixedRepo.findByCode('777777'), isNull);
+    });
+
     test('不兼容的附近房间被跳过：不同校区 / 非池 / 已结束 / 已满 / 范围不重叠', () async {
       final candidates = <LanRoom>[
         _found(_room(code: '200001', id: 'a', campusId: 'other-campus')),
@@ -789,7 +877,7 @@ void main() {
     });
   });
 
-  testWidgets('附近房间：点一下直接加入进入详情（成员语义 / 人数 / 退出）', (tester) async {
+  testWidgets('附近房间：查看详情后申请加入进入详情（成员语义 / 人数 / 退出）', (tester) async {
     final prefs = await SharedPreferences.getInstance();
     final nearby = _found(_room(code: '121212', id: 'pool-ui', maxMembers: 4));
     final joiner = _FakeJoiner(accepted: true, joinedCount: 2);
@@ -814,6 +902,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nearby-room-121212')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('nearby-room-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nearby-sheet-join')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nearby-sheet-join')));
+    await tester.pumpAndSettle();
 
     expect(find.text('房间详情'), findsOneWidget);
     expect(joiner.joinCalls, 1);
@@ -832,7 +924,7 @@ void main() {
     await tester.tap(leaveButton);
     await tester.pumpAndSettle();
     expect(find.text('退出房间？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('退出房间').last);
     await tester.pumpAndSettle();
 
     expect(joiner.leaveCalls, 1);
@@ -862,6 +954,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nearby-room-131313')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nearby-sheet-join')));
     await tester.pumpAndSettle();
     expect(find.text('加入房间失败'), findsOneWidget);
     expect(find.text('房间已满员，换一个附近房间试试。'), findsOneWidget);

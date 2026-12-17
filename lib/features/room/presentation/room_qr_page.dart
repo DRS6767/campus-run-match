@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../data/room_qr_exporter.dart';
 import '../domain/room_qr.dart';
@@ -117,16 +118,8 @@ class _RoomQrPageState extends State<RoomQrPage> {
       hostAddress: widget.hostAddress,
       hostPort: widget.hostPort,
     );
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '房间二维码',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-      ),
+    return LiquidGlassPage(
+      title: '房间二维码',
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(

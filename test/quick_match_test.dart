@@ -280,7 +280,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('退出匹配？'), findsOneWidget);
     expect(find.text('退出匹配'), findsNWidgets(2));
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('退出匹配').last);
     await tester.pumpAndSettle();
     expect(repo.left, <String>['pool-1']);
     expect(find.byKey(const ValueKey('match-notice')), findsNothing);
@@ -290,7 +290,7 @@ void main() {
     await _pumpHome(tester, _LocalOnlyRepo());
     await _openQuickMatch(tester);
     expect(find.text('快速匹配不可用'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('quick-match-unavailable-ok')));
+    await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
   });
@@ -303,13 +303,13 @@ void main() {
     await _openQuickMatch(tester);
 
     expect(find.text('你已在一个匹配池中'), findsOneWidget);
-    expect(find.textContaining('回到当前匹配池，或仍然重新匹配'), findsOneWidget);
+    expect(find.textContaining('回到当前匹配池；或仍然重新匹配'), findsOneWidget);
     expect(find.textContaining('2 / 5 人'), findsOneWidget);
-    expect(find.byKey(const ValueKey('quick-match-reopen')), findsOneWidget);
-    expect(find.byKey(const ValueKey('quick-match-rematch')), findsOneWidget);
+    expect(find.text('回到当前匹配池'), findsOneWidget);
+    expect(find.text('仍然重新匹配'), findsOneWidget);
     expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('quick-match-reopen')));
+    await tester.tap(find.text('回到当前匹配池'));
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('room-code'))).data,
@@ -325,7 +325,7 @@ void main() {
     await _pumpHome(tester, repo);
     await _openQuickMatch(tester);
 
-    await tester.tap(find.byKey(const ValueKey('quick-match-reopen')));
+    await tester.tap(find.text('回到当前匹配池'));
     await tester.pumpAndSettle();
     expect(find.textContaining('你正在这个匹配池里'), findsOneWidget);
     expect(find.byKey(const ValueKey('edit-room-button')), findsNothing);
@@ -346,8 +346,10 @@ void main() {
     repo.room = _poolRoom(joinedCount: 1);
     await _pumpHome(tester, repo);
     await _openQuickMatch(tester);
-    await tester.tap(find.byKey(const ValueKey('quick-match-rematch')));
+    await tester.tap(find.text('仍然重新匹配'));
     await tester.pumpAndSettle();
+    expect(repo.left, <String>['pool-1']);
+    expect(await repo.listAll(), isEmpty);
     expect(find.byKey(const ValueKey('quick-match-submit')), findsOneWidget);
     expect(repo.lastRequest, isNull);
 
@@ -377,7 +379,7 @@ void main() {
     final repo = _MatchRepo(result: null)..room = _poolRoom(joinedCount: 1);
     await _pumpHome(tester, repo);
     await _openQuickMatch(tester);
-    await tester.tap(find.byKey(const ValueKey('quick-match-existing-cancel')));
+    await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('你已在一个匹配池中'), findsNothing);
     expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);

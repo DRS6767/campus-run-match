@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../application/profile_controller.dart';
@@ -141,15 +142,8 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final summary = _previewSummary();
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: widget.firstRun
-          ? null
-          : CupertinoNavigationBar(
-              middle: const Text('我的资料'),
-              backgroundColor: c.bg,
-              border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-            ),
+    return LiquidGlassPage(
+      title: widget.firstRun ? null : '我的资料',
       child: SafeArea(
         child: ListView(
           padding: EdgeInsets.fromLTRB(

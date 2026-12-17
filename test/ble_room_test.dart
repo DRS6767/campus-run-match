@@ -408,7 +408,7 @@ void main() {
       tester
           .widget<Text>(find.byKey(const ValueKey('nearby-rooms-count')))
           .data,
-      '附近发现 2 个房间 · 点一下直接加入',
+      '附近发现 2 个房间 · 点开看备注，申请后等房主同意',
     );
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-room-222222')), findsOneWidget);
@@ -445,7 +445,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(lan.starts, 1);
     expect(ble.starts, 1);
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('lan-share-status')),
+      find.byType(ListView),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
 
@@ -471,7 +475,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('lan-share-status')),
+      find.byType(ListView),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
     expect(find.byKey(const ValueKey('lan-share-error')), findsNothing);
@@ -491,7 +499,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('lan-share-error')),
+      find.byType(ListView),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsNothing);
     expect(find.byKey(const ValueKey('lan-share-error')), findsOneWidget);

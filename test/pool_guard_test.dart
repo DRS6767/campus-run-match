@@ -231,7 +231,7 @@ void main() {
     expect(find.text('解散匹配池？'), findsOneWidget);
     expect(find.textContaining('已经匹配进来的成员也会被移出'), findsOneWidget);
     expect(find.text('解散'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('解散'));
     await tester.pumpAndSettle();
 
     expect(repo.leftIds, <String>[room.id]);
@@ -250,7 +250,7 @@ void main() {
     await _scrollTo(tester, leave);
     await tester.tap(leave);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('解散'));
     await tester.pumpAndSettle();
 
     expect(find.text('解散失败'), findsOneWidget);

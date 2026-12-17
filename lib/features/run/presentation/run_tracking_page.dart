@@ -6,6 +6,8 @@ import '../../../core/config/app_config.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/osm_attribution.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -114,19 +116,11 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
     final saved = await _goalStore.save(goal);
     if (!mounted) return;
     if (!saved) {
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('保存失败'),
-          content: const Text('没有保存跑步目标，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '保存失败',
+        message: '没有保存跑步目标，请再试一次。',
+        actionLabel: '知道了',
       );
       return;
     }
@@ -174,19 +168,11 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
     final saved = await _goalStore.savePace(goal);
     if (!mounted) return;
     if (!saved) {
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('保存失败'),
-          content: const Text('没有保存目标配速，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '保存失败',
+        message: '没有保存目标配速，请再试一次。',
+        actionLabel: '知道了',
       );
       return;
     }
@@ -209,25 +195,13 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
   Future<void> _confirmDiscard() async {
     final wasRunning = _tracking.status == RunTrackingStatus.running;
     if (wasRunning) _tracking.pause();
-    final discard = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('放弃这次跑步？'),
-        content: const Text('本次记录不会保存。'),
-        actions: [
-          CupertinoDialogAction(
-            key: const ValueKey('keep-running'),
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('继续跑'),
-          ),
-          CupertinoDialogAction(
-            key: const ValueKey('confirm-discard-run'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('放弃'),
-          ),
-        ],
-      ),
+    final discard = await showGlassConfirm(
+      context,
+      title: '放弃这次跑步？',
+      message: '本次记录不会保存。',
+      cancelLabel: '继续跑',
+      confirmLabel: '放弃',
+      destructive: true,
     );
     if (!mounted) return;
     if (discard == true) {
@@ -241,25 +215,12 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
     if (_tracking.isSaving) return;
     final wasRunning = _tracking.status == RunTrackingStatus.running;
     if (wasRunning) _tracking.pause();
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('结束跑步？'),
-        content: const Text('将保存本次跑步记录。'),
-        actions: [
-          CupertinoDialogAction(
-            key: const ValueKey('continue-running'),
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('继续跑'),
-          ),
-          CupertinoDialogAction(
-            key: const ValueKey('confirm-finish-run'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('结束'),
-          ),
-        ],
-      ),
+    final confirmed = await showGlassConfirm(
+      context,
+      title: '结束跑步？',
+      message: '将保存本次跑步记录。',
+      cancelLabel: '继续跑',
+      confirmLabel: '结束',
     );
     if (!mounted) return;
     if (confirmed != true) {
@@ -275,28 +236,18 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
       _popNow();
     } catch (_) {
       if (!mounted) return;
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('保存失败'),
-          content: const Text('没有写入本地，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '保存失败',
+        message: '没有写入本地，请再试一次。',
+        actionLabel: '知道了',
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
+    return LiquidGlassPage(
       child: SafeArea(
         child: ListenableBuilder(
           listenable: _tracking,

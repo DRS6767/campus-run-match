@@ -11,6 +11,7 @@ import 'package:campus_run_match/features/campus/domain/campus.dart';
 import 'package:campus_run_match/features/campus/domain/campus_selection.dart';
 import 'package:campus_run_match/features/campus/domain/location_fix.dart';
 import 'package:campus_run_match/features/location/data/location_service.dart';
+import 'package:campus_run_match/features/room/data/lan_room_finder.dart';
 import 'package:campus_run_match/features/room/data/local_room_repository.dart';
 import 'package:campus_run_match/features/room/presentation/room_detail_page.dart';
 import 'package:campus_run_match/features/profile/data/profile_store.dart';
@@ -86,6 +87,11 @@ Future<LocalRoomRepository> _newRepository({
   );
 }
 
+class _EmptyNearbyFinder implements NearbyRoomFinder {
+  @override
+  Future<List<LanRoom>> find() async => const <LanRoom>[];
+}
+
 Future<void> _pumpHome(WidgetTester tester, LocalRoomRepository repo) async {
   final controller = CampusSelectionController(
     repository: _FakeCampusRepository(_dataset),
@@ -98,6 +104,7 @@ Future<void> _pumpHome(WidgetTester tester, LocalRoomRepository repo) async {
       locationService: _FakeLocationService(),
       tileProvider: _FakeTileProvider(),
       roomRepository: repo,
+      nearbyRoomFinder: _EmptyNearbyFinder(),
     ),
   );
   await tester.pumpAndSettle();
@@ -265,7 +272,7 @@ void main() {
     await tester.enterText(input, '999999');
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text('没有找到这个房间'), findsOneWidget);
+    expect(find.textContaining('没有找到这个房间'), findsOneWidget);
 
     await tester.enterText(input, '123456');
     await tester.tap(submit);
@@ -291,7 +298,7 @@ void main() {
     // 再确认退出：删除房间并回到校区主页。
     await tester.tap(find.byKey(const ValueKey('leave-room-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('退出').last);
     await tester.pumpAndSettle();
 
     expect(find.text('房间详情'), findsNothing);
@@ -376,7 +383,7 @@ void main() {
     expect(prefs.getString(LocalRoomRepository.deviceIdKey), isNotNull);
 
     await _pumpHome(tester, repo);
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('清除本地数据'));
     await tester.pumpAndSettle();

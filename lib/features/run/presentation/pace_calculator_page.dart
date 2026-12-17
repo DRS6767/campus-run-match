@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../domain/pace_math.dart';
 import '../domain/run_session.dart';
 
@@ -160,16 +161,8 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
     final error = _errorMessage();
     final result = _resultText(error);
 
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '配速工具',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-      ),
+    return LiquidGlassPage(
+      title: '配速工具',
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(

@@ -133,7 +133,11 @@ void main() {
   testWidgets('房间详情可分享房间信息，成功后显示提示', (tester) async {
     final sharer = _FakeInviteSharer();
     await _pumpDetail(tester, room: _room(), sharer: sharer);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('share-room-text')),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
 
     final button = find.byKey(const ValueKey('share-room-text'));
@@ -152,7 +156,11 @@ void main() {
   testWidgets('分享失败提示可重试，远程房间不显示分享入口', (tester) async {
     final failing = _FakeInviteSharer(throws: true);
     await _pumpDetail(tester, room: _room(), sharer: failing);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('share-room-text')),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
 
     final button = find.byKey(const ValueKey('share-room-text'));

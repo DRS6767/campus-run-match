@@ -669,3 +669,31 @@ dev_dependencies:
 - **统一发现与多通道选择**：`CompositeNearbyRoomFinder` 并行跑 UDP、mDNS、BLE，同一房间多通道只保留一个，优先可直连通道（UDP > mDNS > BLE）；结果继续按同校区 / 未过期 / 未满员过滤；房主 `UdpLanRoomAnnouncer` 同时开启 UDP、BLE 与 mDNS 广播；附近房间页标注「Wi-Fi / mDNS / 蓝牙」来源，搜不到时提示改用房间码、二维码或手机热点。
 - **Wi-Fi Direct（Android）评估**：Android 原生 `WifiP2pManager` DNS-SD 发现需要 `CHANGE_WIFI_STATE` / `ACCESS_WIFI_STATE` / `NEARBY_WIFI_DEVICES`（旧系统还需定位权限），且发现后必须再进行 P2P 建组 / GroupOwner 连接与自定义 socket 传输才能加入房间和聊天，工程量与机型差异大；为遵守「不申请无关定位权限、不新增多余权限」约束，本轮不启用，现由 UDP + mDNS + BLE + 二维码承担发现，后续可单独立项原生 P2P 通道并保留自动降级。
 - **Multipeer Connectivity（iOS）评估**：仅 Apple 设备互通，需要在 Xcode 工程加入 Swift 原生 `MCNearbyServiceAdvertiser` / `MCNearbyServiceBrowser` 通过 MethodChannel 桥接，并声明 `NSBonjourServices` 服务类型；当前构建环境为 Windows 无法编译验证 iOS 原生，本轮明确降级为 mDNS + UDP + BLE + 二维码（Info.plist 已配置 Bonjour 服务，可供后续接入）。
+
+
+---
+
+## M47：聊天室 / 房主审批 / 退房清理落地，接入真实液态玻璃底包
+
+### 1. 聊天与审批流补齐（修复“聊天记录里没有实现的功能”）
+- `RoomDetailPage`：申请区与聊天室面板上移并始终显示；房主申请区固定在顶部（`applicants-count` / `applicants-hint` / `approve-applicant-<token>` / `reject-applicant-<token>`），无需翻到底部。
+- 聊天室：固定 200 高度消息区（`room-chat-messages`）、空状态（`room-chat-empty`）、连接状态（`room-chat-connection`）、输入框与发送按钮始终可见；消息去重；聊天服务停止 / 页面退出时释放定时器与通道。
+- 附近房间：点击整行先弹出详情（`nearby-room-sheet`：备注、房主资料摘要、房间码、出发时间、距离配速、人数、发现方式），再点 `nearby-sheet-join` 才申请加入；每行另提供 `nearby-join-<code>` 快捷申请按钮。
+- 扫码加入：`ScanRoomQrPage` 注入默认房间仓库，二维码携带局域网地址时直接走 `RoomNearbyJoinable` 申请入房；旧码仍可只读查看。
+- 房间码加入：`JoinRoomPage` 支持在附近局域网 / BLE 房间中按同房间码搜索并提交申请，明确提示“需房主同意后进入”；`CampusHomePage` 正确传入 repository / clock / campusId / nearbyFinder。
+- 加入申请被拒绝 / 过期 / 满员 / 房间已解散均有明确提示，同意后自动进入房间与聊天室。
+
+### 2. 退出即删除匹配记录（不残留在池子 / 房间列表）
+- `LocalRoomRepository.leave` 按 `id + 房间码` 同时清理 `rooms_v1`、`joined_rooms_v1`、`pending_joins_v1` 三个存储桶，并删除到场确认记录；房主 / 成员退出或解散后不再出现在“当前房间”和房间列表里。
+- 兼容 `leave('lan_<code>')` 形式：先收集成员 / 待审批记录对应的房间码，再过滤房主记录，避免同码残留；同时通知房主端释放名额。
+- 新增 / 更新测试覆盖“退出房间：清掉房主房间 / 已加入 / 待审批记录，不残留在房间或匹配池列表”。
+
+### 3. 真实液态玻璃 UI（替换旧手绘伪玻璃）
+- 采用与 Flutter 同架构的开源项目 **`liquid_glass_widgets` 1.31.0**（pub.dev，MIT，零第三方依赖），直接复用其 Impeller 着色器折射 / 色散 / 菲涅尔高光 / 背景采样组件，不再用渐变模拟玻璃。
+- `main.dart` 调用 `LiquidGlassWidgets.initialize()`；`app.dart` 用 `LiquidGlassWidgets.wrap(adaptiveQuality: true, respectSystemAccessibility: true, theme: GlassThemeData.ios27())` 包裹全局。
+- 新增 `AppWallpaper` 高饱和柔光壁纸与 `LiquidGlassPage` 统一页面骨架（`GlassScaffold` + `GlassAppBar` + 自动玻璃返回键）；`HomeShell` 使用 `GlassScaffold` + `GlassTabBar.bottom`；所有推入式页面改用 `LiquidGlassPage`。
+- `glass.dart` 的 `GlassSurface` / `GlassCard` / `GlassBar` / `GlassPill` 全部委托 `GlassContainer` 真实着色器；`GlassModalSheet` 承载校区确认、附近房间详情弹层；`GlassSheetSurface` 承载创建 / 编辑房间、快速匹配浮动玻璃面板；`GlassDialog` / `showGlassConfirmationDialog` 替换全部 `CupertinoAlertDialog` 与设置 / 快速匹配动作表。
+- 遵循底包规则：仅从公开入口导入、不直接实例化内部 `LiquidGlass`、导航层用 premium、表单内按钮继承 solid 表面避免玻璃嵌套。
+
+### 4. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过（含 `glass_ui_test` 玻璃组件断言与 M47 首次实现测试）。

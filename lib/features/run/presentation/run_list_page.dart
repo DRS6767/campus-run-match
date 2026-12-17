@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
@@ -106,19 +107,11 @@ class _RunListPageState extends State<RunListPage> {
     final saved = await _goalStore.save(goal);
     if (!mounted) return;
     if (!saved) {
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('保存失败'),
-          content: const Text('没有保存本周目标，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '保存失败',
+        message: '没有保存本周目标，请再试一次。',
+        actionLabel: '知道了',
       );
       return;
     }
@@ -163,26 +156,12 @@ class _RunListPageState extends State<RunListPage> {
   }
 
   Future<bool> _confirmDelete(BuildContext context, RunSession session) async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('删除这条记录？'),
-        content: Text(
-          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
-        ),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            key: const ValueKey('confirm-delete-run'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+    final confirmed = await showGlassConfirm(
+      context,
+      title: '删除这条记录？',
+      message: '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+      confirmLabel: '删除',
+      destructive: true,
     );
     return confirmed == true;
   }

@@ -79,7 +79,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('appearance-row'));
     expect(row, findsOneWidget);
@@ -87,7 +87,7 @@ void main() {
 
     await tester.tap(row);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('appearance-dark')));
+    await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
 
     expect(appearanceController.mode, AppAppearance.dark);

@@ -448,7 +448,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.starts, 1, reason: '进入详情即自动广播');
 
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('lan-share-status')),
+      find.byType(ListView),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
     expect(find.text('停止共享给附近设备'), findsOneWidget);
@@ -486,7 +490,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间 · 点一下直接加入');
+    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间 · 点开看备注，申请后等房主同意');
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.text('广州大学 · 大学城校区 · 田径场'), findsOneWidget);
 

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../data/lan_room_finder.dart';
 import '../data/local_room_repository.dart';
 import '../data/room_repository.dart';
@@ -17,7 +18,8 @@ typedef RoomQrScannerBuilder = Widget Function(
   ValueChanged<String> onCode,
 );
 
-/// 扫码加入：识别房间二维码，直接打开只读的房间详情（不落盘）。
+/// 扫码加入：识别房间二维码，带局域网地址时直接申请加入（房主同意后进房和聊天室）；
+/// 旧二维码只含房间信息时打开只读房间详情（不落盘）。
 class ScanRoomQrPage extends StatefulWidget {
   const ScanRoomQrPage({
     super.key,
@@ -40,9 +42,12 @@ class ScanRoomQrPage extends StatefulWidget {
 }
 
 class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
+  late final RoomRepository _fallbackRepository = LocalRoomRepository();
   bool _handled = false;
   bool _joining = false;
   String? _error;
+
+  RoomRepository get _repository => widget.repository ?? _fallbackRepository;
 
   void _openRemote(LanOffer offer) {
     Navigator.of(context).pushReplacement(
@@ -57,7 +62,7 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
   }
 
   Future<void> _joinFromQr(LanOffer offer) async {
-    final repository = widget.repository ?? LocalRoomRepository();
+    final repository = _repository;
     if (repository is! RoomNearbyJoinable ||
         offer.hostAddress == null ||
         offer.hostPort == null) {
@@ -108,7 +113,7 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
             hostSummary: outcome.hostSummary.isNotEmpty
                 ? outcome.hostSummary
                 : offer.hostSummary,
-            matchNotice: '已通过扫码提交加入申请，等待房主审批；同意后自动进入房间。',
+            matchNotice: '已通过扫码提交加入申请，等待房主审批；同意后自动进入房间和聊天室。',
           ),
         ),
       );
@@ -166,7 +171,7 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
     });
     if (offer.hostAddress != null &&
         offer.hostPort != null &&
-        widget.repository is RoomNearbyJoinable) {
+        _repository is RoomNearbyJoinable) {
       unawaited(_joinFromQr(offer));
       return;
     }
@@ -177,16 +182,8 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final builder = widget.scannerBuilder ?? _buildScanner;
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '扫码加入',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-      ),
+    return LiquidGlassPage(
+      title: '扫码加入',
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

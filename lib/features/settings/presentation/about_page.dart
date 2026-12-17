@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -8,13 +9,8 @@ class AboutPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text('关于', style: AppText.title.copyWith(color: c.textPrimary)),
-      ),
+    return LiquidGlassPage(
+      title: '关于',
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.page),

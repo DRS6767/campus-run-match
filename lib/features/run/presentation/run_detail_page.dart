@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/osm_attribution.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -54,26 +56,12 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final onDelete = widget.onDelete;
     if (_deleting || onDelete == null) return;
     final session = widget.session;
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('删除这条记录？'),
-        content: Text(
-          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
-        ),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            key: const ValueKey('confirm-delete-run-detail'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+    final confirmed = await showGlassConfirm(
+      context,
+      title: '删除这条记录？',
+      message: '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+      confirmLabel: '删除',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     setState(() => _deleting = true);
@@ -89,19 +77,11 @@ class _RunDetailPageState extends State<RunDetailPage> {
       return;
     }
     setState(() => _deleting = false);
-    await showCupertinoDialog<void>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('删除失败'),
-        content: const Text('没有删除这条记录，请再试一次。'),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
+    await showGlassAlert(
+      context,
+      title: '删除失败',
+      message: '没有删除这条记录，请再试一次。',
+      actionLabel: '知道了',
     );
   }
 
@@ -151,19 +131,11 @@ class _RunDetailPageState extends State<RunDetailPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _exporting = false);
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('导出失败'),
-          content: const Text('没有生成 GPX，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '导出失败',
+        message: '没有生成 GPX，请再试一次。',
+        actionLabel: '知道了',
       );
     }
   }
@@ -176,16 +148,8 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final splitAnalysis = analyzeSplits(session.splits);
     final splitComparisons = compareSplits(session.splits);
 
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '跑步记录',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-      ),
+    return LiquidGlassPage(
+      title: '跑步记录',
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(

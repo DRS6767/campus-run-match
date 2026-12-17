@@ -155,7 +155,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(ListView), const Offset(0, -360));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('show-room-qr')),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('show-room-qr')));
     await tester.pumpAndSettle();

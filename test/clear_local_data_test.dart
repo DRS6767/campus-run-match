@@ -128,7 +128,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     expect(find.text('深色'), findsOneWidget);
 

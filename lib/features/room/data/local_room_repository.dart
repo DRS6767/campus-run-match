@@ -517,39 +517,68 @@ class LocalRoomRepository
     }
   }
 
+  /// 退出 / 解散房间：一次清掉该房间在本机的全部匹配记录（房主房间、已加入成员记录、
+  /// 待审批申请），按房间 id 或房间码命中，避免残留在匹配池或「当前房间」列表里。
   @override
   Future<void> leave(String roomId) async {
     final prefs = await _prefs();
     final rooms = await _readRooms(prefs);
-    final before = rooms.length;
-    rooms.removeWhere((room) => room.id == roomId);
-    if (rooms.length != before) {
-      await _writeRooms(prefs, rooms);
-      return;
-    }
     final joined = await _readJoined(prefs);
-    final index = joined.indexWhere((record) => record.room.id == roomId);
-    if (index < 0) {
-      // 退出待审批申请：通知房主释放申请占位并删除本地待审批记录。
-      final pending = await _readPending(prefs);
-      final pendingIndex = pending.indexWhere(
-        (record) => record.room.id == roomId,
-      );
-      if (pendingIndex >= 0) {
-        final record = pending.removeAt(pendingIndex);
-        await _writePending(prefs, pending);
-        try {
-          await _joiner.leave(record.target, token: record.token);
-        } catch (_) {}
+    final pending = await _readPending(prefs);
+
+    final removedCodes = <String>{};
+    final notified = <_JoinedRecord>[];
+
+    // 先按房间 id / 房间码找出待清理的成员与待审批记录，收集对应房间码；
+    // 这样即使传入的是 `lan_<房间码>`，同码的本机房主记录也能一起清掉。
+    final keptJoined = <_JoinedRecord>[];
+    for (final record in joined) {
+      if (record.room.id == roomId || record.room.code == roomId) {
+        removedCodes.add(record.room.code);
+        notified.add(record);
+      } else {
+        keptJoined.add(record);
       }
-      return;
     }
-    final record = joined.removeAt(index);
-    await _writeJoined(prefs, joined);
-    // 尽力通知房主释放名额；通知失败不影响本地退出（房主租约到期后自动清理）。
-    try {
-      await _joiner.leave(record.target, token: record.token);
-    } catch (_) {}
+    final keptPending = <_JoinedRecord>[];
+    for (final record in pending) {
+      if (record.room.id == roomId || record.room.code == roomId) {
+        removedCodes.add(record.room.code);
+        notified.add(record);
+      } else {
+        keptPending.add(record);
+      }
+    }
+    final keptRooms = <RunRoom>[];
+    for (final room in rooms) {
+      if (room.id == roomId ||
+          room.code == roomId ||
+          removedCodes.contains(room.code)) {
+        removedCodes.add(room.code);
+      } else {
+        keptRooms.add(room);
+      }
+    }
+
+    if (keptRooms.length != rooms.length) {
+      await _writeRooms(prefs, keptRooms);
+    }
+    if (keptJoined.length != joined.length) {
+      await _writeJoined(prefs, keptJoined);
+    }
+    if (keptPending.length != pending.length) {
+      await _writePending(prefs, keptPending);
+    }
+    // 到场确认等只在本机、按房间码存的记录也一并清掉。
+    for (final code in removedCodes) {
+      await prefs.remove(SharedPreferencesRoomArrivalStore.keyFor(code));
+    }
+    // 尽力通知房主释放名额 / 申请占位；通知失败不影响本地退出（房主租约到期后自动清理）。
+    for (final record in notified) {
+      try {
+        await _joiner.leave(record.target, token: record.token);
+      } catch (_) {}
+    }
   }
 
   @override

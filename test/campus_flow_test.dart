@@ -219,7 +219,7 @@ void main() {
     expect(find.text('在此校区约跑'), findsNothing);
 
     // 设置 tab 同步显示新校区。
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     expect(find.text('已确认校区'), findsOneWidget);
     expect(find.text('广州美术学院 · 大学城校区'), findsWidgets);
@@ -301,7 +301,7 @@ void main() {
 
     expect(find.text('广州大学 · 大学城校区'), findsOneWidget);
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('已确认校区'));
     await tester.pumpAndSettle();
@@ -316,7 +316,7 @@ void main() {
     expect(await const CampusSelectionStore().read(), isNull);
     expect(find.text('未设置'), findsOneWidget);
 
-    await tester.tap(find.byIcon(CupertinoIcons.location));
+    await tester.tap(find.byKey(const ValueKey('tab-run')).first);
     await tester.pumpAndSettle();
     expect(find.text('还没有定位'), findsOneWidget);
   });
@@ -328,7 +328,7 @@ void main() {
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller, fake);
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('清除本地数据'));

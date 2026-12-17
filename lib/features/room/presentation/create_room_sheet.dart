@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass_sheet_surface.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
 import '../data/room_draft_store.dart';
@@ -383,36 +384,18 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     );
     final spots = widget.campus.spots;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: sheetMaxHeight),
-          child: Container(
-            decoration: BoxDecoration(
-              color: c.bg,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.l),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: CupertinoColors.black.withValues(alpha: 0.15),
-                  blurRadius: 24,
-                  offset: const Offset(0, -4),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.s2,
-                  AppSpacing.page,
-                  AppSpacing.s2,
-                ),
-                child: Column(
+    return GlassSheetSurface(
+      maxHeight: math.min(sheetMaxHeight, MediaQuery.sizeOf(context).height * 0.9),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.s2,
+            AppSpacing.page,
+            AppSpacing.s2,
+          ),
+          child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -549,9 +532,6 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                 ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
+import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/domain/campus.dart';
@@ -131,26 +132,10 @@ class SettingsPage extends StatelessWidget {
   Future<void> _openAppearanceActions(BuildContext context) async {
     final appearance = appearanceController;
     if (appearance == null) return;
-    final c = AppColors.of(context);
-    final selected = await showCupertinoModalPopup<AppAppearance>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: const Text('选择外观'),
-        actions: [
-          for (final mode in AppAppearance.values)
-            CupertinoActionSheetAction(
-              key: ValueKey('appearance-${mode.name}'),
-              onPressed: () => Navigator.of(sheetContext).pop(mode),
-              child: Text(mode.label),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final selected = await showGlassActionPicker<AppAppearance>(
+      context,
+      title: '选择外观',
+      options: {for (final mode in AppAppearance.values) mode.label: mode},
     );
     if (!context.mounted || selected == null) return;
     await appearance.setMode(selected);
@@ -161,30 +146,13 @@ class SettingsPage extends StatelessWidget {
       _openSwitcher(context);
       return;
     }
-    final c = AppColors.of(context);
-    final action = await showCupertinoModalPopup<_CampusAction>(
-      context: context,
-      barrierColor: c.scrim,
-      builder: (sheetContext) => CupertinoActionSheet(
-        title: Text(campus.displayName),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () =>
-                Navigator.of(sheetContext).pop(_CampusAction.switchCampus),
-            child: const Text('切换校区'),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () =>
-                Navigator.of(sheetContext).pop(_CampusAction.reset),
-            child: const Text('重置校区'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheetContext).pop(),
-          child: const Text('取消'),
-        ),
-      ),
+    final action = await showGlassActionPicker<_CampusAction>(
+      context,
+      title: campus.displayName,
+      options: {
+        '切换校区': _CampusAction.switchCampus,
+        '重置校区': _CampusAction.reset,
+      },
     );
     if (!context.mounted) return;
     switch (action) {
@@ -234,40 +202,16 @@ class SettingsPage extends StatelessWidget {
       CampusRefreshOutcome.failed => ('更新失败', '未能获取远程校区数据，继续使用本地数据。'),
       CampusRefreshOutcome.unavailable => ('未配置更新源', '当前使用内置校区数据。'),
     };
-    await showCupertinoDialog<void>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('好'),
-          ),
-        ],
-      ),
-    );
+    await showGlassAlert(context, title: title, message: message);
   }
 
   Future<void> _confirmClearLocalData(BuildContext context) async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('清除本地数据'),
-        content: const Text('将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('清除'),
-          ),
-        ],
-      ),
+    final confirmed = await showGlassConfirm(
+      context,
+      title: '清除本地数据',
+      message: '将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。',
+      confirmLabel: '清除',
+      destructive: true,
     );
     if (confirmed == true) {
       await controller.clearLocalData();

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../application/campus_selection_controller.dart';
 import '../domain/campus.dart';
 import '../domain/location_fix.dart';
@@ -81,13 +82,8 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final results = _results();
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        middle: const Text('搜索校区'),
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-      ),
+    return LiquidGlassPage(
+      title: '搜索校区',
       child: SafeArea(
         child: Column(
           children: [

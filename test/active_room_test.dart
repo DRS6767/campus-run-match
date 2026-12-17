@@ -193,7 +193,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('leave-room-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.tap(find.text('退出').last);
     await tester.pumpAndSettle();
 
     expect(find.text('房间详情'), findsNothing);

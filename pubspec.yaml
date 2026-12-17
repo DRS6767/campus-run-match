@@ -44,6 +44,7 @@ dependencies:
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
   bluetooth_low_energy: 6.2.1
+  liquid_glass_widgets: 1.31.0
 
 dev_dependencies:
   flutter_test:

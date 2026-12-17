@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
+import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../data/ble_room_finder.dart';
 import '../data/composite_nearby_room_finder.dart';
@@ -14,8 +18,8 @@ import '../data/room_repository.dart';
 import 'room_detail_page.dart';
 import 'room_text.dart';
 
-/// 附近房间：同一 Wi-Fi / 热点（UDP）与附近 10–50 m（蓝牙 BLE 前台）正在共享的房间。
-/// 点一下直接加入（房主确认名额后进入房间详情，显示成员人数并可退出）。
+/// 附近房间：同一 Wi-Fi / 热点（UDP / mDNS）与附近 10–50 m（蓝牙 BLE 前台）正在共享的房间。
+/// 点开可查看房主备注与资料摘要，点「申请加入」等待房主同意后进入房间和聊天室。
 class NearbyRoomsPage extends StatefulWidget {
   const NearbyRoomsPage({
     super.key,
@@ -120,29 +124,143 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
   }
 
   Future<void> _showJoinFailure(String? reason) {
-    return showCupertinoDialog<void>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('加入房间失败'),
-        content: Text(_joinFailureMessage(reason)),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
-          ),
+    return showGlassAlert(
+      context,
+      title: '加入房间失败',
+      message: _joinFailureMessage(reason),
+      actionLabel: '知道了',
+    );
+  }
+
+  Future<bool?> _showDetails(LanRoom item) {
+    final joinable = widget.repository is RoomNearbyJoinable;
+    final c = AppColors.of(context);
+    final hostRows = UserProfile.summaryRows(item.hostSummary);
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 2),
+          Text(value, style: AppText.body.copyWith(color: c.textPrimary)),
         ],
+      ),
+    );
+    return GlassModalSheet.show<bool>(
+      context: context,
+      detents: const {GlassSheetDetent.fitted},
+      builder: (sheetContext) => InheritedGlassSurfaceStyle(
+        surfaceStyle: GlassSurfaceStyle.solid,
+        child: ConstrainedBox(
+          key: const ValueKey('nearby-room-sheet'),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page,
+                      AppSpacing.s2,
+                      AppSpacing.page,
+                      0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${item.campusName} · ${item.room.spotName}',
+                          style: AppText.title.copyWith(color: c.textPrimary),
+                        ),
+                        const SizedBox(height: AppSpacing.s2),
+                        row('房间码', item.room.code),
+                        row('出发时间', formatRoomStartLabel(item.room)),
+                        row('距离 · 配速', roomDistancePaceText(item.room)),
+                        row(
+                          '人数',
+                          '${item.room.joinedCount} / ${item.room.maxMembers} 人',
+                        ),
+                        row(
+                          '发现方式',
+                          item.source == NearbyRoomSource.ble
+                              ? '蓝牙 BLE（10–50 米）'
+                              : item.source == NearbyRoomSource.mdns
+                              ? 'Wi-Fi mDNS'
+                              : 'Wi-Fi 局域网 UDP',
+                        ),
+                        row('备注', item.room.note?.trim().isNotEmpty == true ? item.room.note! : '无'),
+                        row(
+                          '房主资料',
+                          hostRows.isEmpty
+                              ? '房主未展示资料'
+                              : hostRows
+                                    .map((r) => '${r.label}：${r.value}')
+                                    .join('\n'),
+                        ),
+                        Text(
+                          joinable
+                              ? '点击「申请加入」后等待房主审批，房主能看到你选择「展示」的资料；同意后进入房间和本地聊天室，拒绝或过期会提示。'
+                              : '当前为只读查看；此页面未连接本地房间仓库，无法直接申请加入。',
+                          style: AppText.caption.copyWith(color: c.textSecondary),
+                        ),
+                        const SizedBox(height: AppSpacing.s2),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.s1,
+                    AppSpacing.page,
+                    AppSpacing.s2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (joinable) ...[
+                        PrimaryButton(
+                          key: const ValueKey('nearby-sheet-join'),
+                          label: '申请加入',
+                          onPressed: () => Navigator.of(sheetContext).pop(true),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                      ],
+                      SecondaryButton(
+                        key: const ValueKey('nearby-sheet-close'),
+                        label: '关闭',
+                        onPressed: () => Navigator.of(sheetContext).pop(false),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
   Future<void> _onRoomTap(LanRoom item) async {
     if (_joiningCode != null) return;
-    final repository = widget.repository;
-    if (repository is! RoomNearbyJoinable) {
+    if (widget.repository is! RoomNearbyJoinable) {
       _openRoom(item);
       return;
     }
+    final join = await _showDetails(item);
+    if (join == true && mounted) await _joinRoom(item);
+  }
+
+  Future<void> _joinRoom(LanRoom item) async {
+    if (_joiningCode != null) return;
+    final repository = widget.repository;
+    if (repository is! RoomNearbyJoinable) return;
     final joinable = repository as RoomNearbyJoinable;
     setState(() => _joiningCode = item.room.code);
     final RoomJoinOutcome outcome;
@@ -170,7 +288,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
             hostSummary: outcome.hostSummary.isNotEmpty
                 ? outcome.hostSummary
                 : item.hostSummary,
-            matchNotice: '已提交加入申请，等待房主审批；同意后自动进入房间，被拒绝或过期会提示。',
+            matchNotice: '已提交加入申请，等待房主审批；同意后自动进入房间和聊天室，被拒绝或过期会提示。',
           ),
         ),
       );
@@ -203,16 +321,8 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '附近房间',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-      ),
+    return LiquidGlassPage(
+      title: '附近房间',
       child: SafeArea(child: _body(c)),
     );
   }
@@ -264,7 +374,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
       ),
       children: [
         Text(
-          '附近发现 ${rooms.length} 个房间 · 点一下直接加入',
+          '附近发现 ${rooms.length} 个房间 · 点开看备注，申请后等房主同意',
           key: const ValueKey('nearby-rooms-count'),
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
@@ -324,6 +434,20 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                   const SizedBox(width: AppSpacing.s1),
                   if (_joiningCode == item.room.code)
                     const CupertinoActivityIndicator()
+                  else if (widget.repository is RoomNearbyJoinable)
+                    SizedBox(
+                      width: 88,
+                      child: SecondaryButton(
+                        key: ValueKey('nearby-join-${item.room.code}'),
+                        label: '申请加入',
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s1,
+                        ),
+                        onPressed: _joiningCode == null
+                            ? () => _joinRoom(item)
+                            : null,
+                      ),
+                    )
                   else
                     Icon(
                       CupertinoIcons.chevron_right,
@@ -344,7 +468,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         ),
         const SizedBox(height: AppSpacing.s2),
         Text(
-          '点一下直接加入：房主确认名额后进入房间，退出只释放名额。支持同一 Wi-Fi（UDP / mDNS）与蓝牙 10–50 米前台发现；同一房间多通道只显示一个。若搜不到，可改用房间码、扫房间二维码，或开手机热点重试。',
+          '点开可查看完整备注和房主授权展示的资料；点「申请加入」后等待房主同意，同意后自动进入房间和本地聊天室，拒绝或过期会提示。支持同一 Wi-Fi（UDP / mDNS）与蓝牙 10–50 米前台发现；同一房间多通道只显示一个。若搜不到，可改用房间码、扫房间二维码，或开手机热点重试。',
           textAlign: TextAlign.center,
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),

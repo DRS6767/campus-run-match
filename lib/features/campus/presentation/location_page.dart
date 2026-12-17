@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
@@ -153,7 +154,6 @@ class _LocationPageState extends State<LocationPage>
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
     final body = switch (_state) {
       _Idle() => EmptyState(
         icon: CupertinoIcons.location,
@@ -179,13 +179,8 @@ class _LocationPageState extends State<LocationPage>
     if (widget.inTab) {
       return TabPageScaffold(title: '约跑', child: body);
     }
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      navigationBar: CupertinoNavigationBar(
-        middle: const Text('切换校区'),
-        backgroundColor: c.bg,
-        border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-      ),
+    return LiquidGlassPage(
+      title: '切换校区',
       child: SafeArea(child: body),
     );
   }

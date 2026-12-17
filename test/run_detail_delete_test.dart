@@ -151,7 +151,7 @@ void main() {
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-delete-run-detail')));
+    await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
 
     expect(calls, 1);
@@ -173,7 +173,7 @@ void main() {
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-delete-run-detail')));
+    await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
 
     expect(calls, 1);
@@ -214,7 +214,7 @@ void main() {
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-delete-run-detail')));
+    await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
 
     expect(find.byType(RunDetailPage), findsNothing);

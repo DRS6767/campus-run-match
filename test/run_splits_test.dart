@@ -248,7 +248,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('run-finish-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-finish-run')));
+    await tester.tap(find.text('结束').last);
     await tester.pumpAndSettle();
 
     final saved = await repository.list();

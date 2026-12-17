@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
+import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../location/data/location_service.dart';
@@ -127,6 +129,8 @@ class _CampusHomePageState extends State<CampusHomePage> {
           campuses: widget.controller.campuses,
           locationService: widget.locationService,
           clock: widget.clock,
+          campusId: widget.campus.id,
+          nearbyFinder: widget.nearbyRoomFinder,
         ),
       ),
     );
@@ -193,62 +197,41 @@ class _CampusHomePageState extends State<CampusHomePage> {
   Future<void> _quickMatch(BuildContext context) async {
     final repository = _roomRepository;
     final existing = await _activeMatchingPool();
-    if (!mounted || !context.mounted) return;
+    if (!context.mounted) return;
     if (existing != null) {
-      final choice = await showCupertinoModalPopup<String>(
-        context: context,
-        builder: (sheetContext) => CupertinoActionSheet(
-          title: const Text('你已在一个匹配池中'),
-          message: Text(
+      final choice = await showGlassActionPicker<String>(
+        context,
+        title: '你已在一个匹配池中',
+        message:
             '房间码 ${existing.code} · ${existing.spotName} · '
             '${existing.joinedCount} / ${existing.maxMembers} 人\n'
-            '回到当前匹配池，或仍然重新匹配（当前匹配池会保留）。',
-          ),
-          actions: [
-            CupertinoActionSheetAction(
-              key: const ValueKey('quick-match-reopen'),
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(sheetContext).pop('reopen'),
-              child: const Text('回到当前匹配池'),
-            ),
-            CupertinoActionSheetAction(
-              key: const ValueKey('quick-match-rematch'),
-              onPressed: () => Navigator.of(sheetContext).pop('rematch'),
-              child: const Text('仍然重新匹配'),
-            ),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            key: const ValueKey('quick-match-existing-cancel'),
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(sheetContext).pop(),
-            child: const Text('取消'),
-          ),
-        ),
+            '回到当前匹配池；或仍然重新匹配（将删除当前匹配记录，不再保留在匹配池与房间列表里）。',
+        options: {
+          '回到当前匹配池': 'reopen',
+          '仍然重新匹配': 'rematch',
+        },
       );
-      if (!mounted || !context.mounted) return;
+      if (!context.mounted) return;
       if (choice == 'reopen') {
         await _openPoolRoom(existing);
         return;
       }
       if (choice != 'rematch') return;
+      // 重新匹配前先删掉旧匹配记录：退出/解散后不残留在匹配池或房间列表里。
+      try {
+        await repository.leave(existing.id);
+      } catch (_) {
+        // 清理失败不阻塞重新匹配；回到主页时仍会重新加载房间列表。
+      }
+      if (!mounted || !context.mounted) return;
+      _reloadRooms();
     }
     if (repository is! RoomMatchmaker) {
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('快速匹配不可用'),
-          content: const Text(
-            '当前房间仓库不支持快速匹配，仍可使用本机创建房间、附近房间和扫码加入。',
-          ),
-          actions: [
-            CupertinoDialogAction(
-              key: const ValueKey('quick-match-unavailable-ok'),
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await showGlassAlert(
+        context,
+        title: '快速匹配不可用',
+        message: '当前房间仓库不支持快速匹配，仍可使用本机创建房间、附近房间和扫码加入。',
+        actionLabel: '知道了',
       );
       return;
     }
@@ -304,7 +287,11 @@ class _CampusHomePageState extends State<CampusHomePage> {
   void _scanRoomQr(BuildContext context) {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => ScanRoomQrPage(scannerBuilder: widget.qrScannerBuilder),
+        builder: (_) => ScanRoomQrPage(
+          scannerBuilder: widget.qrScannerBuilder,
+          repository: _roomRepository,
+          clock: widget.clock,
+        ),
       ),
     );
   }
@@ -344,142 +331,182 @@ class _CampusHomePageState extends State<CampusHomePage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final campus = widget.campus;
-    return CupertinoPageScaffold(
-      backgroundColor: c.bg,
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.s1,
-            AppSpacing.page,
-            AppSpacing.s3 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                height: AppSpacing.minTouch,
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, AppSpacing.minTouch),
-                  onPressed: () => _openSwitcher(context),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        CupertinoIcons.chevron_back,
-                        size: 20,
-                        color: c.accent,
-                      ),
-                      const SizedBox(width: AppSpacing.s1),
-                      Text(
-                        '切换校区',
-                        style: AppText.body.copyWith(color: c.accent),
-                      ),
-                    ],
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.s1,
+          AppSpacing.page,
+          132,
+        ),
+        children: [
+          Row(
+            children: [
+              GlassPill(
+                padding: EdgeInsets.zero,
+                child: SizedBox(
+                  height: AppSpacing.minTouch,
+                  child: CupertinoButton(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s2,
+                    ),
+                    minimumSize: const Size(0, AppSpacing.minTouch),
+                    onPressed: () => _openSwitcher(context),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.chevron_back,
+                          size: 18,
+                          color: c.accent,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '切换校区',
+                          style: AppText.caption.copyWith(
+                            color: c.accent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Text(
-              campus.displayName,
-              style: AppText.title.copyWith(color: c.textPrimary),
-            ),
-            const SizedBox(height: AppSpacing.s2),
-            CampusMap(campus: campus, tileProvider: widget.tileProvider),
-            const SizedBox(height: AppSpacing.s3),
-            Text('集合点', style: AppText.title.copyWith(color: c.textPrimary)),
-            const SizedBox(height: AppSpacing.s1),
-            if (campus.spots.isEmpty)
-              Text(
-                '这个校区还没有集合点。',
-                style: AppText.caption.copyWith(color: c.textSecondary),
-              )
-            else
-              for (final spot in campus.spots)
-                ConstrainedBox(
-                  key: ValueKey('spot-row-${spot.id}'),
-                  constraints: const BoxConstraints(
-                    minHeight: AppSpacing.minTouch,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '· ${spot.name}',
-                      style: AppText.body.copyWith(color: c.textPrimary),
-                    ),
+              const SizedBox(width: AppSpacing.s2),
+              Expanded(
+                child: Text(
+                  campus.displayName,
+                  style: AppText.title.copyWith(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-            const SizedBox(height: AppSpacing.s3),
-            Row(
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          GlassCard(
+            padding: const EdgeInsets.all(6),
+            borderRadius: 24,
+            child: CampusMap(campus: campus, tileProvider: widget.tileProvider),
+          ),
+          const SizedBox(height: AppSpacing.s3),
+          GlassCard(
+            padding: const EdgeInsets.all(AppSpacing.s2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: SecondaryButton(
-                    key: const ValueKey('create-room-button'),
-                    label: '我要当房主',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s1,
+                Row(
+                  children: [
+                    Icon(
+                      CupertinoIcons.location_fill,
+                      size: 16,
+                      color: c.accent,
                     ),
-                    onPressed: () => _createRoom(context),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.s2),
-                Expanded(
-                  child: SecondaryButton(
-                    key: const ValueKey('join-room-button'),
-                    label: '输入房间码加入',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s1,
+                    const SizedBox(width: 6),
+                    Text(
+                      '集合点',
+                      style: AppText.body.copyWith(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    onPressed: () => _joinRoom(context),
-                  ),
+                  ],
                 ),
+                const SizedBox(height: AppSpacing.s1),
+                if (campus.spots.isEmpty)
+                  Text(
+                    '这个校区还没有集合点。',
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  )
+                else
+                  for (final spot in campus.spots)
+                    ConstrainedBox(
+                      key: ValueKey('spot-row-${spot.id}'),
+                      constraints: const BoxConstraints(
+                        minHeight: AppSpacing.minTouch,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '· ${spot.name}',
+                          style: AppText.body.copyWith(color: c.textPrimary),
+                        ),
+                      ),
+                    ),
               ],
             ),
-            const SizedBox(height: AppSpacing.s1),
-            Row(
-              children: [
-                Expanded(
-                  child: SecondaryButton(
-                    key: const ValueKey('nearby-rooms-button'),
-                    label: '附近房间',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s1,
-                    ),
-                    onPressed: () => _openNearbyRooms(context),
+          ),
+          const SizedBox(height: AppSpacing.s3),
+          Row(
+            children: [
+              Expanded(
+                child: SecondaryButton(
+                  key: const ValueKey('create-room-button'),
+                  label: '我要当房主',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
                   ),
+                  onPressed: () => _createRoom(context),
                 ),
-                const SizedBox(width: AppSpacing.s2),
-                Expanded(
-                  child: SecondaryButton(
-                    key: const ValueKey('scan-room-qr-button'),
-                    label: '扫码加入',
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s1,
-                    ),
-                    onPressed: () => _scanRoomQr(context),
+              ),
+              const SizedBox(width: AppSpacing.s2),
+              Expanded(
+                child: SecondaryButton(
+                  key: const ValueKey('join-room-button'),
+                  label: '输入房间码加入',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
                   ),
+                  onPressed: () => _joinRoom(context),
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.s1),
-            SecondaryButton(
-              key: const ValueKey('quick-match-button'),
-              label: '快速匹配',
-              onPressed: () => _quickMatch(context),
-            ),
-            ActiveRoomsSection(
-              campus: campus,
-              repository: _roomRepository,
-              reloadToken: _roomReloadToken,
-              clock: widget.clock,
-              locationService: widget.locationService,
-            ),
-            const SizedBox(height: AppSpacing.s2),
-            PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          Row(
+            children: [
+              Expanded(
+                child: SecondaryButton(
+                  key: const ValueKey('nearby-rooms-button'),
+                  label: '附近房间',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
+                  ),
+                  onPressed: () => _openNearbyRooms(context),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s2),
+              Expanded(
+                child: SecondaryButton(
+                  key: const ValueKey('scan-room-qr-button'),
+                  label: '扫码加入',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s1,
+                  ),
+                  onPressed: () => _scanRoomQr(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          SecondaryButton(
+            key: const ValueKey('quick-match-button'),
+            label: '快速匹配',
+            onPressed: () => _quickMatch(context),
+          ),
+          ActiveRoomsSection(
+            campus: campus,
+            repository: _roomRepository,
+            reloadToken: _roomReloadToken,
+            clock: widget.clock,
+            locationService: widget.locationService,
+          ),
+          const SizedBox(height: AppSpacing.s2),
+          PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
+        ],
       ),
     );
   }

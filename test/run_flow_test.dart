@@ -136,7 +136,7 @@ Future<void> _openRecordTab(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
+  await tester.tap(find.byKey(const ValueKey('tab-records')).first);
   await tester.pumpAndSettle();
 }
 
@@ -208,7 +208,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('run-finish-button')));
     await tester.pumpAndSettle();
     expect(find.text('结束跑步？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-finish-run')));
+    await tester.tap(find.text('结束').last);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('run-finish-button')), findsNothing);
@@ -231,7 +231,7 @@ void main() {
     await tester.drag(_rowsWithKeyPrefix('run-row-'), const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(find.text('删除这条记录？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-delete-run')));
+    await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
 
     expect(find.text('还没有跑步记录'), findsOneWidget);
@@ -395,7 +395,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('run-back')));
     await tester.pumpAndSettle();
     expect(find.text('放弃这次跑步？'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-discard-run')));
+    await tester.tap(find.text('放弃').last);
     await tester.pumpAndSettle();
 
     expect(find.text('开始跑步'), findsOneWidget);
@@ -444,11 +444,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // 先确认记录 tab 有这条记录。
-    await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
+    await tester.tap(find.byKey(const ValueKey('tab-records')).first);
     await tester.pumpAndSettle();
     expect(find.text('0.10 km'), findsWidgets);
 
-    await tester.tap(find.byIcon(CupertinoIcons.settings));
+    await tester.tap(find.byKey(const ValueKey('tab-settings')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('清除本地数据'));
     await tester.pumpAndSettle();
@@ -460,7 +460,7 @@ void main() {
     expect(runController.sessions, isEmpty);
     expect(await repo.list(), isEmpty);
 
-    await tester.tap(find.byIcon(CupertinoIcons.chart_bar));
+    await tester.tap(find.byKey(const ValueKey('tab-records')).first);
     await tester.pumpAndSettle();
     expect(find.text('还没有跑步记录'), findsOneWidget);
     expect(find.text('0.10 km'), findsNothing);
