@@ -305,21 +305,15 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       );
       if (!mounted) return;
       Navigator.of(context).pop(result);
-    } on RoomRateLimitedException {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _error = '操作太频繁，请稍后再试';
-      });
     } on RoomMatchException catch (error) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _error = switch (error.kind) {
-          RoomMatchError.disabled => '快速匹配暂未开启：需要先配置轻云房间服务',
+          RoomMatchError.disabled => '快速匹配不可用',
           RoomMatchError.invalidRequest => '匹配范围不合法，请调整后再试',
-          RoomMatchError.network => '网络连接失败，请检查网络后重试',
-          RoomMatchError.invalidResponse => '匹配服务返回异常，请稍后重试',
+          RoomMatchError.network => '附近搜索失败，请确认已连接 Wi-Fi 或开启蓝牙后重试',
+          RoomMatchError.invalidResponse => '附近设备返回异常，请稍后重试',
         };
       });
     } catch (_) {

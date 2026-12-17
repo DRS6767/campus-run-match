@@ -20,11 +20,11 @@ class BleNearbyRoomFinder implements NearbyRoomFinder {
   @override
   Future<List<LanRoom>> find() async {
     final transport = _transportFactory();
-    final payloads = await transport.scanOfferPayloads(timeout: timeout);
+    final devices = await transport.scanOfferPayloads(timeout: timeout);
     final now = _clock();
     final results = <String, LanRoom>{};
-    for (final payload in payloads) {
-      final offer = decodeBleRoomOffer(payload);
+    for (final device in devices) {
+      final offer = decodeBleRoomOffer(device.payload);
       if (offer == null) continue;
       if (offer.room.campusId != campusId) continue;
       if (offer.room.isExpiredAt(now)) continue;
@@ -32,6 +32,7 @@ class BleNearbyRoomFinder implements NearbyRoomFinder {
         room: offer.room,
         campusName: offer.campusName,
         source: NearbyRoomSource.ble,
+        blePeripheralId: device.id,
       );
     }
     final rooms = results.values.toList()

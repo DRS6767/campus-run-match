@@ -1,8 +1,9 @@
 import 'package:flutter/cupertino.dart';
 
 import '../theme/app_tokens.dart';
+import 'glass.dart';
 
-/// 次要按钮：bgSecondary 底 + textPrimary 文字，高度固定 44。
+/// 次要按钮：玻璃底 + 描边 + textPrimary 文字，高度固定 44。
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({
     super.key,
@@ -21,17 +22,21 @@ class SecondaryButton extends StatelessWidget {
     final enabled = onPressed != null;
     return SizedBox(
       height: AppSpacing.minTouch,
-      child: CupertinoButton(
-        padding: padding,
-        color: c.bgSecondary,
-        disabledColor: c.bgSecondary,
-        borderRadius: BorderRadius.circular(AppRadius.s),
-        onPressed: onPressed,
-        child: Text(
-          label,
-          style: AppText.body.copyWith(
-            color: enabled ? c.textPrimary : c.textTertiary,
-            fontWeight: FontWeight.w600,
+      child: GlassSurface(
+        level: enabled ? GlassLevel.strong : GlassLevel.subtle,
+        borderRadius: AppRadius.s,
+        padding: EdgeInsets.zero,
+        blurSigma: 14,
+        child: CupertinoButton(
+          padding: padding,
+          borderRadius: BorderRadius.circular(AppRadius.s),
+          onPressed: onPressed,
+          child: Text(
+            label,
+            style: AppText.body.copyWith(
+              color: enabled ? c.textPrimary : c.textTertiary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

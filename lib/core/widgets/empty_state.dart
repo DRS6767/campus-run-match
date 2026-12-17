@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../theme/app_tokens.dart';
 import 'primary_button.dart';
+import 'secondary_button.dart';
 
 /// 空状态：一个标题 + 至多一行说明 + 主操作（可选一个次要操作），不塞长文。
 class EmptyState extends StatelessWidget {
@@ -56,18 +57,10 @@ class EmptyState extends StatelessWidget {
             ],
             if (secondaryLabel != null) ...[
               const SizedBox(height: AppSpacing.s1),
-              SizedBox(
-                height: AppSpacing.minTouch,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s2,
-                  ),
-                  onPressed: onSecondary,
-                  child: Text(
-                    secondaryLabel!,
-                    style: AppText.body.copyWith(color: c.accent),
-                  ),
-                ),
+              SecondaryButton(
+                label: secondaryLabel!,
+                onPressed: onSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
               ),
             ],
           ],

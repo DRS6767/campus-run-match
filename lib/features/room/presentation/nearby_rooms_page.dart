@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -6,16 +8,20 @@ import '../../../core/widgets/secondary_button.dart';
 import '../data/ble_room_finder.dart';
 import '../data/composite_nearby_room_finder.dart';
 import '../data/lan_room_finder.dart';
+import '../data/room_repository.dart';
 import 'room_detail_page.dart';
 import 'room_text.dart';
 
 /// 附近房间：同一 Wi-Fi / 热点（UDP）与附近 10–50 m（蓝牙 BLE 前台）正在共享的房间。
+/// 点一下直接加入（房主确认名额后进入房间详情，显示成员人数并可退出）。
 class NearbyRoomsPage extends StatefulWidget {
   const NearbyRoomsPage({
     super.key,
     this.finder,
     this.bleFinder,
     this.campusId,
+    this.repository,
+    this.clock,
   });
 
   /// 测试注入假局域网发现器；正常为 null（UDP 广播）。
@@ -27,12 +33,20 @@ class NearbyRoomsPage extends StatefulWidget {
   /// 当前校区 ID，用于过滤蓝牙发现的同校区房间。
   final String? campusId;
 
+  /// 房间仓库；支持 [RoomNearbyJoinable] 时点击直接加入。
+  /// 为 null 时保留旧行为（只读查看房间详情）。
+  final RoomRepository? repository;
+
+  /// 测试注入固定时间。
+  final DateTime Function()? clock;
+
   @override
   State<NearbyRoomsPage> createState() => _NearbyRoomsPageState();
 }
 
 class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
   late final NearbyRoomFinder _finder = _buildFinder();
+  String? _joiningCode;
 
   NearbyRoomFinder _buildFinder() {
     final lan = widget.finder ?? UdpNearbyRoomFinder();
@@ -90,6 +104,73 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         ),
       ),
     );
+  }
+
+  String _joinFailureMessage(String? reason) {
+    return switch (reason) {
+      'full' => '房间已满员，换一个附近房间试试。',
+      'expired' => '房间已过期，换一个附近房间试试。',
+      'not_found' => '房主已解散房间，或已经不在附近了。',
+      _ => '没有收到房主确认：请靠近对方（同一 Wi-Fi 或蓝牙 10–50 米）再试一次。',
+    };
+  }
+
+  Future<void> _showJoinFailure(String? reason) {
+    return showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('加入房间失败'),
+        content: Text(_joinFailureMessage(reason)),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _onRoomTap(LanRoom item) async {
+    if (_joiningCode != null) return;
+    final repository = widget.repository;
+    if (repository is! RoomNearbyJoinable) {
+      _openRoom(item);
+      return;
+    }
+    final joinable = repository as RoomNearbyJoinable;
+    setState(() => _joiningCode = item.room.code);
+    final RoomJoinOutcome outcome;
+    try {
+      outcome = await joinable.joinNearby(item);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _joiningCode = null);
+      await _showJoinFailure('unavailable');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _joiningCode = null);
+    final joined = outcome.room;
+    if (!outcome.ok || joined == null) {
+      await _showJoinFailure(outcome.reason);
+      if (mounted) unawaited(_search());
+      return;
+    }
+    final left = await Navigator.of(context).push<Object?>(
+      CupertinoPageRoute<Object?>(
+        builder: (_) => RoomDetailPage(
+          room: joined,
+          campusName: item.campusName,
+          repository: repository,
+          clock: widget.clock,
+          joinedMember: true,
+          matchNotice: '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
+        ),
+      ),
+    );
+    if (left == true && mounted) unawaited(_search());
   }
 
   @override
@@ -156,7 +237,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
       ),
       children: [
         Text(
-          '附近发现 ${rooms.length} 个房间',
+          '附近发现 ${rooms.length} 个房间 · 点一下直接加入',
           key: const ValueKey('nearby-rooms-count'),
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
@@ -165,7 +246,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
           GestureDetector(
             key: ValueKey('nearby-room-${item.room.code}'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => _openRoom(item),
+            onTap: () => _onRoomTap(item),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Row(
@@ -182,6 +263,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                           style: AppText.body.copyWith(color: c.textPrimary),
                         ),
                         Text(
+                          '${item.room.joinedCount}/${item.room.maxMembers}人 · '
                           '出发 ${formatRoomDateTime(item.room.startAt)} · '
                           '${roomDistancePaceText(item.room)} · '
                           '${item.source == NearbyRoomSource.ble ? '蓝牙' : 'Wi-Fi'}',
@@ -195,11 +277,14 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.s1),
-                  Icon(
-                    CupertinoIcons.chevron_right,
-                    size: 20,
-                    color: c.textTertiary,
-                  ),
+                  if (_joiningCode == item.room.code)
+                    const CupertinoActivityIndicator()
+                  else
+                    Icon(
+                      CupertinoIcons.chevron_right,
+                      size: 20,
+                      color: c.textTertiary,
+                    ),
                 ],
               ),
             ),
@@ -214,7 +299,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         ),
         const SizedBox(height: AppSpacing.s2),
         Text(
-          '仅同一 Wi-Fi 或蓝牙 10–50 米内（前台）可见；对方关闭共享或离开房间详情页后可能消失。',
+          '点一下直接加入：房主确认名额后进入房间，退出只释放名额。仅同一 Wi-Fi 或蓝牙 10–50 米内（前台）可见；对方关闭共享或离开房间详情页后可能消失。',
           textAlign: TextAlign.center,
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),

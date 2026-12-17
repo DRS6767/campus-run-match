@@ -1,28 +1,6 @@
 import '../domain/room_match.dart';
 import '../domain/run_room.dart';
-
-/// 查房失败原因（本地仓库不会抛这个，只有轻云查房等场景会用到）。
-enum RoomLookupError { expired, rateLimited, network, invalidResponse }
-
-class RoomLookupException implements Exception {
-  const RoomLookupException(this.kind, [this.message]);
-
-  final RoomLookupError kind;
-  final String? message;
-
-  @override
-  String toString() => 'RoomLookupException($kind, $message)';
-}
-
-/// 轻云写操作（创建 / 编辑 / 退出）被服务端匿名限流（HTTP 429）。
-class RoomRateLimitedException implements Exception {
-  const RoomRateLimitedException([this.message]);
-
-  final String? message;
-
-  @override
-  String toString() => 'RoomRateLimitedException($message)';
-}
+import 'lan_room_finder.dart';
 
 /// 编辑房间失败原因。
 enum RoomUpdateError { notFound, expired, forbidden, network, invalidResponse }
@@ -37,7 +15,7 @@ class RoomUpdateException implements Exception {
   String toString() => 'RoomUpdateException($kind, $message)';
 }
 
-/// 房间仓库接口：本机与轻云共用。
+/// 房间仓库接口：纯本地房间（本机创建 + 附近加入的成员记录）。
 abstract interface class RoomRepository {
   Future<RunRoom> create({
     required String campusId,
@@ -55,24 +33,14 @@ abstract interface class RoomRepository {
 
   Future<List<RunRoom>> listAll();
 
-  /// 退出房间：本机房间删除本机记录；轻云房主房间删除云端并清缓存。
+  /// 退出房间：本机房主删除本机记录；附近加入的成员释放名额并删除成员记录。
   Future<void> leave(String roomId);
 
-  /// 清除本地数据：删掉房间缓存、匿名设备 ID 与令牌等。
+  /// 清除本地数据：删掉房间记录、成员记录与匿名设备 ID 等。
   Future<void> clear();
 }
 
-/// 仓库是否启用了轻云房间（UI 用来提示可跨网络查房）。
-abstract interface class CloudRoomAware {
-  bool get cloudEnabled;
-}
-
-/// 房间是否由本机拥有（本机创建 / 轻云房主）；加入别人的房间返回 false。
-abstract interface class RoomOwnershipAware {
-  Future<bool> isOwnedLocally(String roomId);
-}
-
-/// 支持房主编辑房间公开信息（本机房间与轻云房主房间）。
+/// 支持房主编辑房间公开信息。
 abstract interface class RoomEditable {
   Future<RunRoom> update({
     required String roomId,
@@ -99,37 +67,38 @@ class RoomMatchException implements Exception {
   String toString() => 'RoomMatchException($kind, $message)';
 }
 
-/// 自动匹配池：第一个匹配的人建房，后面范围兼容的人自动进同一间。
+/// 自动匹配池：先找附近兼容的本地房间直接加入；没有就本机建房并自动广播。
 abstract interface class RoomMatchmaker {
   Future<RoomMatchResult> match(RoomMatchRequest request);
 }
 
-/// 当前设备是否通过自动匹配加入了某个房间（持成员令牌）。
+/// 当前设备是否以成员身份加入了某个房间。
 abstract interface class RoomMembershipAware {
   Future<bool> isJoinedMember(String roomId);
 }
 
-/// 刷新轻云匹配池房间失败原因。
-enum RoomRefreshError {
-  disabled,
-  notFound,
-  expired,
-  rateLimited,
-  network,
-  invalidResponse,
+/// 一键加入附近发现房间的结果。
+class RoomJoinOutcome {
+  const RoomJoinOutcome({required this.ok, this.room, this.reason});
+
+  final bool ok;
+
+  /// 加入成功后的房间快照（人数为房主确认后的最新值）。
+  final RunRoom? room;
+
+  /// 失败原因：full / expired / not_found / unavailable / invalid。
+  final String? reason;
 }
 
-class RoomRefreshException implements Exception {
-  const RoomRefreshException(this.kind, [this.message]);
-
-  final RoomRefreshError kind;
-  final String? message;
-
-  @override
-  String toString() => 'RoomRefreshException($kind, $message)';
+/// 加入附近发现的房间（通知房主 + 本地保存成员记录）。
+abstract interface class RoomNearbyJoinable {
+  Future<RoomJoinOutcome> joinNearby(LanRoom target);
 }
 
-/// 重新从云端拉取匹配池房间的最新人数 / 公开信息，并更新本机缓存。
-abstract interface class RoomRefreshable {
-  Future<RunRoom> refresh(RunRoom room);
+/// 房主侧成员人数同步 & 成员侧续期心跳。
+abstract interface class RoomMemberCountSync {
+  Future<void> updateJoinedCount(String roomId, int joinedCount);
+
+  /// 成员在房间详情页前台定期续期；返回最新房间快照，失败返回 null。
+  Future<RunRoom?> heartbeatMembership(RunRoom room);
 }

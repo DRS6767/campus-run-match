@@ -1,15 +1,8 @@
-import 'dart:convert';
-
 import 'package:campus_run_match/core/geo/geo_utils.dart';
 import 'package:campus_run_match/core/theme/app_theme.dart';
 import 'package:campus_run_match/features/campus/application/campus_selection_controller.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
 import 'package:campus_run_match/features/campus/presentation/campus_home_page.dart';
-import 'package:campus_run_match/features/room/data/cloud_room_api.dart';
-import 'package:campus_run_match/features/room/data/cloud_room_cache.dart';
-import 'package:campus_run_match/features/room/data/cloud_room_transport.dart';
-import 'package:campus_run_match/features/room/data/hybrid_room_repository.dart';
-import 'package:campus_run_match/features/room/data/local_room_repository.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
 import 'package:campus_run_match/features/room/domain/room_match.dart';
 import 'package:campus_run_match/features/room/domain/run_room.dart';
@@ -75,43 +68,8 @@ RunRoom _poolRoom({
 }) {
   final json = _poolRoomJson(code: code, id: id, joinedCount: joinedCount)
     ..['schema_version'] = RunRoom.schemaVersion
-    ..['host_device_id'] = 'cloud'
-    ..['is_cloud'] = true;
+    ..['host_device_id'] = 'host-a';
   return RunRoom.fromJson(json);
-}
-
-class _RecordedRequest {
-  _RecordedRequest({
-    required this.method,
-    required this.uri,
-    required this.headers,
-    required this.body,
-  });
-
-  final String method;
-  final Uri uri;
-  final Map<String, String> headers;
-  final String? body;
-}
-
-class _QueueTransport implements CloudRoomTransport {
-  _QueueTransport(this.handlers);
-
-  final List<CloudRoomResponse Function()> handlers;
-  final List<_RecordedRequest> requests = <_RecordedRequest>[];
-
-  @override
-  Future<CloudRoomResponse> send({
-    required String method,
-    required Uri uri,
-    required Map<String, String> headers,
-    String? body,
-  }) async {
-    requests.add(
-      _RecordedRequest(method: method, uri: uri, headers: headers, body: body),
-    );
-    return handlers.removeAt(0)();
-  }
 }
 
 class _FakeTileProvider extends TileProvider {
@@ -120,16 +78,9 @@ class _FakeTileProvider extends TileProvider {
       MemoryImage(TileProvider.transparentImage);
 }
 
-class _MatchRepo
-    implements
-        RoomRepository,
-        RoomMatchmaker,
-        CloudRoomAware,
-        RoomMembershipAware {
+class _MatchRepo implements RoomRepository, RoomMatchmaker, RoomMembershipAware {
   _MatchRepo({this.result});
 
-  @override
-  bool get cloudEnabled => true;
   RoomMatchResult? result;
   RoomMatchRequest? lastRequest;
   RunRoom? room;
@@ -259,166 +210,20 @@ void main() {
     expect(roomDistancePaceText(room), '按匹配范围');
   });
 
-  test('轻云匹配 API：解析池房间 / 令牌，成员退出 DELETE members 且 404 视为已退出', () async {
-    final transport = _QueueTransport([
-      () => CloudRoomResponse(
-        statusCode: 201,
-        body: jsonEncode(<String, dynamic>{
-          'matched': false,
-          'role': 'owner',
-          'room': _poolRoomJson(),
-          'owner_token': 'owner-1',
-        }),
-      ),
-      () => CloudRoomResponse(
-        statusCode: 200,
-        body: jsonEncode(<String, dynamic>{
-          'matched': true,
-          'role': 'member',
-          'room': _poolRoomJson(joinedCount: 2),
-          'member_token': 'member-1',
-        }),
-      ),
-      () => const CloudRoomResponse(statusCode: 204, body: ''),
-      () => const CloudRoomResponse(statusCode: 404, body: '{}'),
-      () => const CloudRoomResponse(statusCode: 429, body: '{}'),
-    ]);
-    final api = CloudRoomApi(
-      baseUrl: 'https://rooms.example.dev/',
-      transport: transport,
-    );
-    const request = RoomMatchRequest(
-      campusId: 'gzdx-dxc',
-      spotId: 'track',
-      spotName: '田径场',
-      timeWindowMinutes: 60,
-      maxMembers: 5,
-      distanceMinKm: 3,
-      distanceMaxKm: 5,
-      paceMinS: 300,
-      paceMaxS: 390,
-    );
-
-    final owner = await api.match(request);
-    expect(owner.isOwner, isTrue);
-    expect(owner.matched, isFalse);
-    expect(owner.token, 'owner-1');
-    expect(owner.room.isPool, isTrue);
-    expect(owner.room.isCloud, isTrue);
-    expect(owner.room.joinedCount, 1);
-    final sent =
-        jsonDecode(transport.requests.first.body!) as Map<String, dynamic>;
-    expect(sent['time_window_minutes'], 60);
-    expect(sent['distance_min_km'], 3.0);
-    expect(sent['pace_max_s'], 390);
-    expect(sent.containsKey('device_id'), isFalse);
-
-    final member = await api.match(request);
-    expect(member.isOwner, isFalse);
-    expect(member.matched, isTrue);
-    expect(member.token, 'member-1');
-    expect(member.room.joinedCount, 2);
-    expect(member.room.matchUntil, isNotNull);
-
-    await api.leaveMember(code: '654321', memberToken: 'member-1');
-    expect(transport.requests.last.method, 'DELETE');
-    expect(
-      transport.requests.last.uri.toString(),
-      'https://rooms.example.dev/v1/rooms/654321/members',
-    );
-    expect(transport.requests.last.headers['authorization'], 'Bearer member-1');
-    await api.leaveMember(code: '654321', memberToken: 'member-1');
-    expect(
-      () => api.leaveMember(code: '654321', memberToken: 'member-1'),
-      throwsA(isA<RoomRateLimitedException>()),
-    );
-  });
-
-  test('混合仓库：先匹配的人缓存房主令牌，后匹配的人缓存成员令牌；成员退出只释放名额', () async {
-    final prefs = await SharedPreferences.getInstance();
-    final local = LocalRoomRepository(preferences: prefs, clock: () => _now);
-    final transport = _QueueTransport([
-      () => CloudRoomResponse(
-        statusCode: 201,
-        body: jsonEncode(<String, dynamic>{
-          'matched': false,
-          'role': 'owner',
-          'room': _poolRoomJson(code: '111111', id: 'pool-owner'),
-          'owner_token': 'owner-tok',
-        }),
-      ),
-      () => CloudRoomResponse(
-        statusCode: 200,
-        body: jsonEncode(<String, dynamic>{
-          'matched': true,
-          'role': 'member',
-          'room': _poolRoomJson(
-            code: '222222',
-            id: 'pool-member',
-            joinedCount: 2,
-          ),
-          'member_token': 'member-tok',
-        }),
-      ),
-      () => const CloudRoomResponse(statusCode: 204, body: ''),
-      () => const CloudRoomResponse(statusCode: 204, body: ''),
-    ]);
-    final hybrid = HybridRoomRepository(
-      local: local,
-      cloud: CloudRoomApi(
-        baseUrl: 'https://rooms.example.dev',
-        transport: transport,
-      ),
-    );
-    const request = RoomMatchRequest(
-      campusId: 'gzdx-dxc',
-      spotId: 'track',
-      spotName: '田径场',
-      timeWindowMinutes: 60,
-      maxMembers: 5,
-    );
-
-    final owner = await hybrid.match(request);
-    expect(owner.isOwner, isTrue);
-    expect(await hybrid.isOwnedLocally('pool-owner'), isTrue);
-    expect(await hybrid.isJoinedMember('pool-owner'), isFalse);
-
-    final member = await hybrid.match(request);
-    expect(member.isOwner, isFalse);
-    expect(await hybrid.isJoinedMember('pool-member'), isTrue);
-    expect(await hybrid.isOwnedLocally('pool-member'), isFalse);
-    expect((await hybrid.listAll()).map((r) => r.id), <String>[
-      'pool-owner',
-      'pool-member',
-    ]);
-    expect((await hybrid.findByCode('222222'))?.joinedCount, 2);
-    expect(transport.requests, hasLength(2), reason: '成员房间从本机缓存命中');
-
-    await hybrid.leave('pool-member');
-    expect(transport.requests, hasLength(3));
-    expect(transport.requests.last.method, 'DELETE');
-    expect(transport.requests.last.uri.path, '/v1/rooms/222222/members');
-    expect(
-      transport.requests.last.headers['authorization'],
-      'Bearer member-tok',
-    );
-    expect(await hybrid.isJoinedMember('pool-member'), isFalse);
-    expect((await CloudMembershipCache().readAll()), isEmpty);
-    expect((await hybrid.listAll()).map((r) => r.id), <String>['pool-owner']);
-
-    await hybrid.leave('pool-owner');
-    expect(transport.requests.last.uri.path, '/v1/rooms/111111');
-    expect(
-      transport.requests.last.headers['authorization'],
-      'Bearer owner-tok',
-    );
-    expect(await hybrid.listAll(), isEmpty);
+  test('匹配池房间旧 JSON 缺省字段兼容：无 is_cloud 也能正常解析', () {
+    final json = _poolRoomJson()
+      ..['schema_version'] = RunRoom.schemaVersion
+      ..['host_device_id'] = 'lan'
+      ..['is_cloud'] = true;
+    final room = RunRoom.fromJson(json);
+    expect(room.isPool, isTrue);
+    expect(room.joinedCount, 1);
   });
 
   testWidgets('快速匹配：选范围点匹配直接进入房间详情，成员只读且退出释放名额', (tester) async {
     final repo = _MatchRepo(
       result: RoomMatchResult(
-        room: _poolRoom(joinedCount: 2).asCloudRoom(),
+        room: _poolRoom(joinedCount: 2),
         matched: true,
         isOwner: false,
         token: 'member-tok',
@@ -481,10 +286,10 @@ void main() {
     expect(find.byKey(const ValueKey('match-notice')), findsNothing);
   });
 
-  testWidgets('未配置轻云时点快速匹配只弹说明对话框，不进入表单', (tester) async {
+  testWidgets('仓库不支持快速匹配时点快速匹配只弹说明对话框，不进入表单', (tester) async {
     await _pumpHome(tester, _LocalOnlyRepo());
     await _openQuickMatch(tester);
-    expect(find.text('快速匹配暂未开启'), findsOneWidget);
+    expect(find.text('快速匹配不可用'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-match-unavailable-ok')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('quick-match-submit')), findsNothing);
@@ -532,7 +337,7 @@ void main() {
   testWidgets('已有匹配池时可选仍然重新匹配；匹配窗已结束的旧池不再拦截', (tester) async {
     final repo = _MatchRepo(
       result: RoomMatchResult(
-        room: _poolRoom(code: '777777', id: 'pool-new').asCloudRoom(),
+        room: _poolRoom(code: '777777', id: 'pool-new'),
         matched: false,
         isOwner: true,
         token: 'owner-new',

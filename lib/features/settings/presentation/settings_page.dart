@@ -57,7 +57,10 @@ class SettingsPage extends StatelessWidget {
     return TabPageScaffold(
       title: '设置',
       child: ListView(
-        padding: const EdgeInsets.only(top: AppSpacing.s3),
+        padding: EdgeInsets.only(
+          top: AppSpacing.s3,
+          bottom: MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           _SettingsRow(
             label: '已确认校区',

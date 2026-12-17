@@ -48,10 +48,9 @@ class _FakeMatchmaker implements RoomMatchmaker {
         spotName: '田径场',
         startAt: DateTime.utc(2026, 12, 17, 10),
         maxMembers: 5,
-        hostDeviceId: 'cloud',
+        hostDeviceId: 'host-a',
         createdAt: DateTime.utc(2026, 12, 17, 10),
         expiresAt: DateTime.utc(2026, 12, 18, 10),
-        isCloud: true,
         matchUntil: DateTime.utc(2026, 12, 17, 11),
       );
 

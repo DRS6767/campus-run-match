@@ -56,6 +56,15 @@ class AppColors {
     required this.scrim,
     required this.qrBackground,
     required this.qrForeground,
+    this.glassFill = const Color(0xD9FFFFFF),
+    this.glassFillStrong = const Color(0xF2FFFFFF),
+    this.glassFillSubtle = const Color(0x99FFFFFF),
+    this.glassBorder = const Color(0x1A0A0A0B),
+    this.glassHighlight = const Color(0xF2FFFFFF),
+    this.glassAccentFill = const Color(0xE62563EB),
+    this.glassAccentBorder = const Color(0x662563EB),
+    this.glassAccentHighlight = const Color(0xB3FFFFFF),
+    this.glassShadow = const Color(0x140A0A0B),
   });
 
   /// 页面背景。
@@ -82,6 +91,33 @@ class AppColors {
   final Color qrBackground;
   final Color qrForeground;
 
+  /// 液态玻璃常规填充。
+  final Color glassFill;
+
+  /// 液态玻璃强填充，用于按钮、导航栏等需要更稳底色的表面。
+  final Color glassFillStrong;
+
+  /// 液态玻璃弱填充，用于悬浮层、禁用态等轻量表面。
+  final Color glassFillSubtle;
+
+  /// 1px 玻璃描边。
+  final Color glassBorder;
+
+  /// 顶部 / 左上边缘高光。
+  final Color glassHighlight;
+
+  /// 强调色玻璃填充，仅用于主操作。
+  final Color glassAccentFill;
+
+  /// 强调色玻璃描边。
+  final Color glassAccentBorder;
+
+  /// 强调色玻璃的边缘高光。
+  final Color glassAccentHighlight;
+
+  /// 玻璃表面的柔和投影。
+  final Color glassShadow;
+
   static const AppColors light = AppColors(
     bg: Color(0xFFFFFFFF),
     bgSecondary: Color(0xFFF4F4F5),
@@ -94,6 +130,15 @@ class AppColors {
     scrim: Color(0x66000000),
     qrBackground: Color(0xFFFFFFFF),
     qrForeground: Color(0xFF000000),
+    glassFill: Color(0xD9FFFFFF),
+    glassFillStrong: Color(0xF2FFFFFF),
+    glassFillSubtle: Color(0x99FFFFFF),
+    glassBorder: Color(0x1A0A0A0B),
+    glassHighlight: Color(0xF2FFFFFF),
+    glassAccentFill: Color(0xE62563EB),
+    glassAccentBorder: Color(0x662563EB),
+    glassAccentHighlight: Color(0xB3FFFFFF),
+    glassShadow: Color(0x140A0A0B),
   );
 
   static const AppColors dark = AppColors(
@@ -108,6 +153,15 @@ class AppColors {
     scrim: Color(0x99000000),
     qrBackground: Color(0xFFFFFFFF),
     qrForeground: Color(0xFF000000),
+    glassFill: Color(0xB31C1C1E),
+    glassFillStrong: Color(0xE61C1C1E),
+    glassFillSubtle: Color(0x801C1C1E),
+    glassBorder: Color(0x26FFFFFF),
+    glassHighlight: Color(0x40FFFFFF),
+    glassAccentFill: Color(0xD96B8AFD),
+    glassAccentBorder: Color(0x596B8AFD),
+    glassAccentHighlight: Color(0x66FFFFFF),
+    glassShadow: Color(0x66000000),
   );
 
   static AppColors of(BuildContext context) =>

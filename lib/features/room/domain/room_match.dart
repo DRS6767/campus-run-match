@@ -65,21 +65,21 @@ class RoomMatchRequest {
   };
 }
 
-/// 匹配结果：进入已有房间（member）或新建了池房间（owner）。
+/// 匹配结果：先加入附近兼容的本地池房间（member），没有再本机建房（owner）。
 class RoomMatchResult {
   const RoomMatchResult({
     required this.room,
     required this.matched,
     required this.isOwner,
-    required this.token,
+    this.token = '',
   });
 
   final RunRoom room;
 
-  /// true 表示直接加入了别人的池房间；false 表示由本机创建了新池。
+  /// true 表示直接加入了附近别人的池房间；false 表示由本机创建了新池。
   final bool matched;
   final bool isOwner;
 
-  /// 房主令牌（[isOwner]）或匹配成员令牌（! [isOwner]）。
+  /// 预留字段（纯本地局域网 / 蓝牙模式不再需要云端令牌，固定为空串）。
   final String token;
 }

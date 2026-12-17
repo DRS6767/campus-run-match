@@ -254,7 +254,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('解散失败'), findsOneWidget);
-    expect(find.text('没有解散匹配池，请检查网络后再试一次。'), findsOneWidget);
+    expect(find.text('没有解散匹配池，请再试一次。'), findsOneWidget);
     expect(repo.leftIds, <String>[room.id]);
     expect(find.byKey(const ValueKey('room-code')), findsOneWidget);
   });

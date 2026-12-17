@@ -372,10 +372,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // 地图占用了列表上半部的手势，从「集合点」标题处往上拖露出底部按钮。
-    await tester.drag(find.text('集合点'), const Offset(0, -320));
+    await tester.drag(find.text('集合点'), const Offset(0, -400));
     await tester.pumpAndSettle();
     final startButton = find.text('开始跑步');
     expect(startButton, findsOneWidget);
+    await tester.ensureVisible(startButton);
+    await tester.pumpAndSettle();
     await tester.tap(startButton);
     await tester.pump();
 

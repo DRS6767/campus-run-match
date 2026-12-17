@@ -9,6 +9,7 @@ import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
 import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
+import '../data/local_room_host.dart';
 import '../data/room_arrival_store.dart';
 import '../data/room_code_copier.dart';
 import '../data/room_invite_sharer.dart';
@@ -20,22 +21,17 @@ import 'create_room_sheet.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
 
-typedef LanAnnouncerFactory = LanRoomAnnouncer Function(
-  RunRoom room,
-  String campusName,
-);
+typedef LanAnnouncerFactory = LanRoomAnnouncer Function(LocalRoomHostSession session);
 
-typedef BleAnnouncerFactory = BleRoomAnnouncer Function(
-  RunRoom room,
-  String campusName,
-);
+typedef BleAnnouncerFactory = BleRoomAnnouncer Function(LocalRoomHostSession session);
 
 /// 房间详情（蓝图 §7.5 E）：房间码（display）/ 校区 + 集合点 / 出发时间 /
 /// 距离 · 配速 / 人数 / 备注 / 「退出房间」。
 ///
-/// 本地房间可手动开启「共享给附近设备」（局域网 UDP + 蓝牙 BLE 前台共享，
-/// 任意一路成功即可）；从「附近房间」打开的远程房间 [remote] 只读展示，
-/// 底部为「关闭」。
+/// - 本机房主：进入页面自动通过局域网 UDP + 蓝牙 BLE 广播，附近的人可以一键加入，
+///   成员加入 / 退出 / 租约过期时人数实时更新；也可手动停止共享；
+/// - 附近加入的房间 [joinedMember]：显示最新人数与「退出」语义（只释放名额）；
+/// - 扫码打开的远程房间 [remote]：只读展示，底部为「关闭」。
 class RoomDetailPage extends StatefulWidget {
   const RoomDetailPage({
     super.key,
@@ -45,7 +41,6 @@ class RoomDetailPage extends StatefulWidget {
     this.clock,
     this.campus,
     this.remote = false,
-    this.cloudRemote = false,
     this.joinedMember = false,
     this.matchNotice,
     this.announcerFactory,
@@ -56,8 +51,7 @@ class RoomDetailPage extends StatefulWidget {
     this.inviteSharer,
     this.codeCopier,
   }) : assert(remote || repository != null, '本地房间需要 repository'),
-       assert(!cloudRemote || remote, 'cloudRemote 需要同时 remote'),
-       assert(!joinedMember || repository != null, '匹配成员需要 repository');
+       assert(!joinedMember || repository != null, '成员房间需要 repository');
 
   final RunRoom room;
   final String campusName;
@@ -67,22 +61,19 @@ class RoomDetailPage extends StatefulWidget {
   /// 房间所属校区；提供且仓库支持 [RoomEditable] 时，本机房主可编辑房间信息。
   final Campus? campus;
 
-  /// true 表示从附近（局域网 / 蓝牙）或轻云发现的只读房间，不弹退出确认。
+  /// true 表示只读远程房间（扫码快照），不弹退出确认。
   final bool remote;
 
-  /// true 表示从轻云（Cloudflare Workers + D1）查到的跨网络房间。
-  final bool cloudRemote;
-
-  /// true 表示本机是通过自动匹配加入这间池房间的成员（只读，退出只释放名额）。
+  /// true 表示本机以成员身份加入了这间附近房间（只读，退出只释放名额）。
   final bool joinedMember;
 
-  /// 刚匹配成功时的提示文案（如「已加入自习室的匹配池」）。
+  /// 刚匹配 / 加入成功时的提示文案。
   final String? matchNotice;
 
-  /// 测试注入假局域网共享器；正常为 null（UDP 广播回应发现请求）。
+  /// 测试注入假局域网共享器；正常为 null（UDP 广播回应发现与加入请求）。
   final LanAnnouncerFactory? announcerFactory;
 
-  /// 测试注入假蓝牙共享器；正常为 null（BLE 前台广播 + 只读 GATT 特征）。
+  /// 测试注入假蓝牙共享器；正常为 null（BLE 前台广播 + 动态 offer / join 特征）。
   final BleAnnouncerFactory? bleAnnouncerFactory;
 
   /// 集合点 WGS-84 坐标；为 null（如远程房间或测试未提供）时不显示到场确认。
@@ -104,17 +95,19 @@ class RoomDetailPage extends StatefulWidget {
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
 
-class _RoomDetailPageState extends State<RoomDetailPage>
-    with WidgetsBindingObserver {
-  static const Duration _autoRefreshInterval = Duration(seconds: 20);
+class _RoomDetailPageState extends State<RoomDetailPage> {
+  static const Duration _heartbeatInterval = Duration(seconds: 15);
 
   late RunRoom _room;
   bool _leaving = false;
   bool _sharing = false;
   bool _shareBusy = false;
   bool _shareFailed = false;
+  LocalRoomHostSession? _session;
   LanRoomAnnouncer? _lanAnnouncer;
   BleRoomAnnouncer? _bleAnnouncer;
+  Timer? _heartbeatTimer;
+  bool _heartbeatInFlight = false;
   RoomArrivalStore? _arrivalStore;
   DateTime? _arrivalAt;
   bool _arrivalBusy = false;
@@ -126,14 +119,8 @@ class _RoomDetailPageState extends State<RoomDetailPage>
   bool _copyingCode = false;
   bool _codeCopied = false;
   bool _copyFailed = false;
-  bool _refreshBusy = false;
-  bool _refreshInFlight = false;
-  bool _roomGone = false;
-  bool _refreshFailed = false;
-  bool _autoRefreshStopped = false;
-  bool _appActive = true;
-  Timer? _autoRefreshTimer;
-  String? _refreshMessage;
+
+  bool get _isHostRoom => !widget.remote && !widget.joinedMember;
 
   Coordinate? get _spotCoordinate {
     final campus = widget.campus;
@@ -148,144 +135,34 @@ class _RoomDetailPageState extends State<RoomDetailPage>
       !widget.remote && _spotCoordinate != null && _arrivalStore != null;
 
   bool get _canEdit =>
-      !widget.remote &&
-      !widget.joinedMember &&
+      _isHostRoom &&
       widget.campus != null &&
       widget.repository is RoomEditable &&
-      !_room.isExpiredAt((widget.clock ?? DateTime.now)());
-
-  bool get _canRefresh =>
-      _room.isPool &&
-      _room.isCloud &&
-      !_roomGone &&
-      widget.repository is RoomRefreshable &&
       !_room.isExpiredAt((widget.clock ?? DateTime.now)());
 
   String _joinedLabel(RunRoom room) =>
       '${room.joinedCount} / ${room.maxMembers} 人'
       '${room.isPool && room.joinedCount >= room.maxMembers ? ' · 已满员' : ''}';
 
-  bool get _matchWindowOpen {
-    final until = _room.matchUntil;
-    if (until == null) return false;
-    return until.isAfter((widget.clock ?? DateTime.now)());
-  }
-
-  bool get _autoRefreshActive =>
-      _canRefresh && _matchWindowOpen && _appActive && !_autoRefreshStopped;
-
-  void _syncAutoRefresh() {
-    if (!_autoRefreshActive) {
-      _autoRefreshTimer?.cancel();
-      _autoRefreshTimer = null;
-      return;
-    }
-    _autoRefreshTimer ??= Timer.periodic(
-      _autoRefreshInterval,
-      (_) => _autoRefreshTick(),
-    );
-  }
-
-  void _autoRefreshTick() {
-    if (!mounted) return;
-    if (!_autoRefreshActive) {
-      _syncAutoRefresh();
-      setState(() {});
-      return;
-    }
-    unawaited(_refreshPool(silent: true));
-  }
-
-  Future<void> _refreshPool({bool silent = false}) async {
-    if (_refreshInFlight || !_canRefresh) return;
-    final refresher = widget.repository as RoomRefreshable;
-    _refreshInFlight = true;
-    if (!silent) {
-      setState(() {
-        _refreshBusy = true;
-        _refreshFailed = false;
-        _refreshMessage = null;
-      });
-    }
-    try {
-      final fresh = await refresher.refresh(_room);
-      if (!mounted) return;
-      final unchanged =
-          fresh.joinedCount == _room.joinedCount &&
-          fresh.maxMembers == _room.maxMembers;
-      setState(() {
-        _refreshInFlight = false;
-        if (!silent) _refreshBusy = false;
-        _room = fresh;
-        _autoRefreshStopped = false;
-        if (!silent) {
-          _refreshMessage = unchanged
-              ? '已是最新：${_joinedLabel(fresh)}'
-              : '已刷新：当前 ${_joinedLabel(fresh)}';
-        }
-      });
-      _syncAutoRefresh();
-    } on RoomRefreshException catch (error) {
-      if (!mounted) return;
-      final stopAuto =
-          error.kind == RoomRefreshError.notFound ||
-          error.kind == RoomRefreshError.expired ||
-          error.kind == RoomRefreshError.disabled ||
-          error.kind == RoomRefreshError.rateLimited;
-      setState(() {
-        _refreshInFlight = false;
-        if (!silent) _refreshBusy = false;
-        if (stopAuto) _autoRefreshStopped = true;
-        if (silent && !stopAuto) return;
-        _refreshFailed = true;
-        if (error.kind == RoomRefreshError.notFound) _roomGone = true;
-        _refreshMessage = switch (error.kind) {
-          RoomRefreshError.disabled => '快速匹配暂未开启',
-          RoomRefreshError.notFound => '房间已不存在，可能房主已退出或已过期',
-          RoomRefreshError.expired => '房间已过期',
-          RoomRefreshError.rateLimited =>
-            silent ? '自动刷新已暂停，请稍后手动刷新' : '操作太频繁，请稍后再试',
-          RoomRefreshError.network => '刷新失败，请检查网络后重试',
-          RoomRefreshError.invalidResponse => '刷新失败：服务返回异常',
-        };
-      });
-      _syncAutoRefresh();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _refreshInFlight = false;
-        if (!silent) {
-          _refreshBusy = false;
-          _refreshFailed = true;
-          _refreshMessage = '刷新失败，请重试';
-        }
-      });
-      _syncAutoRefresh();
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = state == AppLifecycleState.resumed;
-    if (active == _appActive) return;
-    _appActive = active;
-    _syncAutoRefresh();
-    if (active && _autoRefreshActive) {
-      unawaited(_refreshPool(silent: true));
-    }
-  }
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _room = widget.room;
     if (!widget.remote && _spotCoordinate != null) {
       _arrivalStore =
           widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
       unawaited(_loadArrival());
     }
-    _syncAutoRefresh();
+    if (_isHostRoom &&
+        !_room.isExpiredAt((widget.clock ?? DateTime.now)())) {
+      unawaited(_startSharing());
+    }
+    if (widget.joinedMember) {
+      _heartbeatTimer ??= Timer.periodic(
+        _heartbeatInterval,
+        (_) => _heartbeatTick(),
+      );
+    }
   }
 
   Future<void> _loadArrival() async {
@@ -352,15 +229,16 @@ class _RoomDetailPageState extends State<RoomDetailPage>
 
   @override
   void dispose() {
-    _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = null;
-    WidgetsBinding.instance.removeObserver(this);
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
     final ble = _bleAnnouncer;
     _bleAnnouncer = null;
     if (ble != null) _stopSilently(ble.stop());
+    _session?.dispose();
+    _session = null;
     super.dispose();
   }
 
@@ -377,47 +255,39 @@ class _RoomDetailPageState extends State<RoomDetailPage>
     }
   }
 
-  Future<void> _toggleSharing() async {
-    if (_shareBusy || widget.remote) return;
-    if (_sharing) {
-      setState(() => _shareBusy = true);
-      final lan = _lanAnnouncer;
-      _lanAnnouncer = null;
-      final ble = _bleAnnouncer;
-      _bleAnnouncer = null;
-      try {
-        await lan?.stop();
-      } catch (_) {
-        // 停止失败也恢复为未共享状态，页面退出时会再次清理。
-      }
-      try {
-        await ble?.stop();
-      } catch (_) {
-        // 同上。
-      }
-      if (!mounted) return;
-      setState(() {
-        _sharing = false;
-        _shareBusy = false;
-        _shareFailed = false;
-      });
-      return;
+  void _onHostRoomChanged(RunRoom updated) {
+    if (!mounted) return;
+    setState(() => _room = updated);
+    final repository = widget.repository;
+    if (repository is RoomMemberCountSync) {
+      final sync = repository as RoomMemberCountSync;
+      unawaited(
+        sync.updateJoinedCount(updated.id, updated.joinedCount).catchError((_) {}),
+      );
     }
+  }
 
+  Future<void> _startSharing() async {
+    if (_sharing || _shareBusy || !_isHostRoom) return;
     setState(() {
       _shareBusy = true;
       _shareFailed = false;
     });
+    final session = LocalRoomHostSession(
+      room: _room,
+      campusName: widget.campusName,
+      clock: widget.clock,
+      onRoomChanged: _onHostRoomChanged,
+    );
+    _session = session;
     final lanFactory =
         widget.announcerFactory ??
-        (RunRoom room, String campusName) =>
-            UdpLanRoomAnnouncer(room: room, campusName: campusName);
+        (LocalRoomHostSession s) => UdpLanRoomAnnouncer(session: s);
     final bleFactory =
         widget.bleAnnouncerFactory ??
-        (RunRoom room, String campusName) =>
-            BluetoothBleRoomAnnouncer(room: room, campusName: campusName);
-    final lan = lanFactory(_room, widget.campusName);
-    final ble = bleFactory(_room, widget.campusName);
+        (LocalRoomHostSession s) => BluetoothBleRoomAnnouncer(session: s);
+    final lan = lanFactory(session);
+    final ble = bleFactory(session);
     final lanOkFuture = _tryStart(lan.start);
     final bleOkFuture = _tryStart(ble.start);
     final lanOk = await lanOkFuture;
@@ -429,6 +299,7 @@ class _RoomDetailPageState extends State<RoomDetailPage>
       try {
         await ble.stop();
       } catch (_) {}
+      session.dispose();
       return;
     }
     if (lanOk) {
@@ -442,11 +313,73 @@ class _RoomDetailPageState extends State<RoomDetailPage>
       _stopSilently(ble.stop());
     }
     final sharing = lanOk || bleOk;
+    if (!sharing) {
+      session.dispose();
+      if (_session == session) _session = null;
+    }
     setState(() {
       _sharing = sharing;
       _shareBusy = false;
       _shareFailed = !sharing;
     });
+  }
+
+  Future<void> _stopSharing() async {
+    if (_shareBusy || !_sharing) return;
+    setState(() => _shareBusy = true);
+    final lan = _lanAnnouncer;
+    _lanAnnouncer = null;
+    final ble = _bleAnnouncer;
+    _bleAnnouncer = null;
+    final session = _session;
+    _session = null;
+    try {
+      await lan?.stop();
+    } catch (_) {
+      // 停止失败也恢复为未共享状态，页面退出时会再次清理。
+    }
+    try {
+      await ble?.stop();
+    } catch (_) {
+      // 同上。
+    }
+    session?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _sharing = false;
+      _shareBusy = false;
+      _shareFailed = false;
+    });
+  }
+
+  Future<void> _toggleSharing() async {
+    if (_shareBusy || widget.remote || widget.joinedMember) return;
+    if (_sharing) {
+      await _stopSharing();
+      return;
+    }
+    await _startSharing();
+  }
+
+  void _heartbeatTick() {
+    if (!mounted || !widget.joinedMember || _heartbeatInFlight) return;
+    final repository = widget.repository;
+    if (repository is! RoomMemberCountSync) return;
+    final sync = repository as RoomMemberCountSync;
+    _heartbeatInFlight = true;
+    unawaited(() async {
+      try {
+        final fresh = await sync.heartbeatMembership(_room);
+        if (!mounted || fresh == null) return;
+        if (fresh.joinedCount != _room.joinedCount) {
+          setState(() => _room = fresh);
+        }
+      } catch (_) {
+        // 心跳失败静默处理，下次再续期。
+      } finally {
+        _heartbeatInFlight = false;
+      }
+    }());
   }
 
   Future<void> _shareInvite() async {
@@ -517,7 +450,6 @@ class _RoomDetailPageState extends State<RoomDetailPage>
     );
     if (updated == null || !mounted) return;
     setState(() => _room = updated);
-    _syncAutoRefresh();
     final spotChanged = updated.spotId != previous.spotId;
     if (spotChanged) {
       try {
@@ -563,28 +495,23 @@ class _RoomDetailPageState extends State<RoomDetailPage>
 
   Future<void> _confirmLeave() async {
     if (_leaving) return;
-    final cloud = _room.isCloud;
     final member = widget.joinedMember;
-    final poolOwner = !member && cloud && _room.isPool;
+    final poolOwner = !member && _room.isPool;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
         title: Text(
           member
-              ? '退出匹配？'
+              ? (_room.isPool ? '退出匹配？' : '退出房间？')
               : poolOwner
               ? '解散匹配池？'
-              : cloud
-              ? '退出这个轻云房间？'
               : '退出这个房间？',
         ),
         content: Text(
           member
-              ? '退出后会把你的名额放回匹配池，其他人可以继续加入；房间仍会保留。'
+              ? '退出后会把你的名额放回房间，其他人可以继续加入；房间仍会保留。'
               : poolOwner
-              ? '解散后会从云端删除这个匹配池，已经匹配进来的成员也会被移出。'
-              : cloud
-              ? '退出后将从云端删除这个房间，其他设备无法再用房间码加入。'
+              ? '解散后会删除这个本机匹配池记录，附近设备无法再加入；已经匹配进来的成员也会被移出。'
               : '退出后本机将删除这条房间记录，房间码随之失效。',
         ),
         actions: [
@@ -598,7 +525,7 @@ class _RoomDetailPageState extends State<RoomDetailPage>
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
               member
-                  ? '退出匹配'
+                  ? (_room.isPool ? '退出匹配' : '退出房间')
                   : poolOwner
                   ? '解散'
                   : '退出',
@@ -619,20 +546,14 @@ class _RoomDetailPageState extends State<RoomDetailPage>
       }
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } on RoomRateLimitedException {
-      if (!mounted) return;
-      setState(() => _leaving = false);
-      await _showLeaveFailure('操作太频繁，请稍后再试。');
     } catch (_) {
       if (!mounted) return;
       setState(() => _leaving = false);
       await _showLeaveFailure(
-        widget.joinedMember
-            ? '没有退出匹配，请检查网络后再试一次。'
+        member
+            ? '没有退出房间，请再试一次。'
             : poolOwner
-            ? '没有解散匹配池，请检查网络后再试一次。'
-            : cloud
-            ? '没有删除云端房间，请检查网络后再试一次。'
+            ? '没有解散匹配池，请再试一次。'
             : '没有删除本机记录，请再试一次。',
         title: poolOwner ? '解散失败' : '退出失败',
       );
@@ -730,40 +651,13 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                     value: _joinedLabel(room),
                     valueKey: const ValueKey('room-joined-count'),
                   ),
-                  if (_canRefresh) ...[
-                    const SizedBox(height: AppSpacing.s2),
-                    SecondaryButton(
-                      key: const ValueKey('refresh-pool-button'),
-                      label: _refreshBusy ? '刷新中…' : '刷新匹配进度',
-                      onPressed: _refreshBusy ? null : _refreshPool,
-                    ),
-                    if (_autoRefreshActive) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        '等待新成员时每 20 秒自动刷新',
-                        key: const ValueKey('refresh-pool-auto-hint'),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                    ] else if (!_matchWindowOpen) ...[
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        '匹配时间窗已结束，不再自动刷新',
-                        key: const ValueKey('refresh-pool-closed-hint'),
-                        textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                    ],
-                  ],
-                  if (_refreshMessage != null) ...[
+                  if (widget.joinedMember) ...[
                     const SizedBox(height: AppSpacing.s1),
                     Text(
-                      _refreshMessage!,
-                      key: const ValueKey('refresh-pool-message'),
+                      '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
+                      key: const ValueKey('member-heartbeat-hint'),
                       textAlign: TextAlign.center,
-                      style: AppText.caption.copyWith(
-                        color: _refreshFailed ? c.textPrimary : c.textSecondary,
-                      ),
+                      style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                   ],
                   const SizedBox(height: AppSpacing.s2),
@@ -811,13 +705,11 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                     ),
                     const SizedBox(height: AppSpacing.s3),
                   ],
-                  if (!widget.remote && !widget.joinedMember) ...[
+                  if (_isHostRoom) ...[
                     Text(
                       room.isPool
-                          ? '匹配池房间保存在云端；其他人在同一校区选择兼容范围点「快速匹配」会自动进入这间房，退出房间会从云端删除。'
-                          : room.isCloud
-                          ? '轻云房间保存在云端；其他设备输入房间码即可跨网络加入，退出房间会从云端删除。'
-                          : '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
+                          ? '匹配池只保存在本机；已自动通过同一 Wi-Fi 与蓝牙向附近广播，附近的人点「快速匹配」或「附近房间」即可直接加入，退出房间会解散匹配池。'
+                          : '房间只保存在本机；已自动通过同一 Wi-Fi 与蓝牙向附近广播，附近的人点「附近房间」即可直接加入。',
                       key: const ValueKey('room-storage-note'),
                       textAlign: TextAlign.center,
                       style: AppText.caption.copyWith(color: c.textSecondary),
@@ -864,7 +756,7 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                     const SizedBox(height: AppSpacing.s1),
                     if (_sharing) ...[
                       Text(
-                        '正在共享给附近设备：仅前台可见，退出页面自动停止。',
+                        '正在自动共享给附近设备：同一 Wi-Fi / 蓝牙 10–50 米可见，退出页面自动停止。',
                         key: const ValueKey('lan-share-status'),
                         textAlign: TextAlign.center,
                         style: AppText.caption.copyWith(color: c.textSecondary),
@@ -933,8 +825,8 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                       children: [
                         Text(
                           _room.isPool && _room.matchUntil != null
-                              ? '已匹配进房：出发时间窗 ${formatRoomStartLabel(_room)}；退出只释放名额，不会删除房间。'
-                              : '已匹配进房：退出只释放名额，不会删除房间。',
+                              ? '已加入匹配池：出发时间窗 ${formatRoomStartLabel(_room)}；退出只释放名额，不会删除房主的房间。'
+                              : '已加入房间：退出只释放名额，不会删除房主的房间。',
                           key: const ValueKey('match-member-note'),
                           textAlign: TextAlign.center,
                           style: AppText.caption.copyWith(
@@ -944,7 +836,9 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                         const SizedBox(height: AppSpacing.s1),
                         SecondaryButton(
                           key: const ValueKey('leave-room-button'),
-                          label: _leaving ? '退出中…' : '退出匹配',
+                          label: _leaving
+                              ? '处理中…'
+                              : (_room.isPool ? '退出匹配' : '退出房间'),
                           onPressed: _leaving ? null : _confirmLeave,
                         ),
                       ],
@@ -954,14 +848,8 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          widget.cloudRemote
-                              ? '来自轻云房间：房间保存在云端，关闭不会删除房间；房主退出或到期后房间会消失。'
-                              : '来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
-                          key: ValueKey(
-                            widget.cloudRemote
-                                ? 'cloud-remote-note'
-                                : 'lan-remote-note',
-                          ),
+                          '来自附近设备（局域网 / 蓝牙）：房间只保存在对方设备上，对方关闭共享或离开后可能消失。',
+                          key: const ValueKey('lan-remote-note'),
                           textAlign: TextAlign.center,
                           style: AppText.caption.copyWith(
                             color: c.textSecondary,

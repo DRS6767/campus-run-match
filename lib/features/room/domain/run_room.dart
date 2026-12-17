@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-/// 6 位数字房间码（本地演示 / 轻云房间共用）。
+/// 6 位数字房间码（本机房间 / 附近共享房间共用）。
 abstract final class RoomCode {
   static const int length = 6;
 
@@ -23,7 +23,7 @@ abstract final class RoomCode {
   }
 }
 
-/// 约跑房间（蓝图 §4.4 schema；v1.0 只存本机，v1.1 轻云房间存云端）。
+/// 约跑房间（蓝图 §4.4 schema；纯本地 + 局域网 / 蓝牙附近共享）。
 @immutable
 class RunRoom {
   const RunRoom({
@@ -40,7 +40,6 @@ class RunRoom {
     this.distanceKm,
     this.paceText,
     this.note,
-    this.isCloud = false,
     this.joinedCount = 1,
     this.matchUntil,
     this.matchDistanceMinKm,
@@ -62,15 +61,12 @@ class RunRoom {
   final int maxMembers;
   final String? note;
 
-  /// 本机房间是匿名设备 ID；轻云房间固定为 `cloud`（不采集真实设备 ID）。
+  /// 本机房间是匿名设备 ID；附近发现房间固定为 `lan`（不采集真实设备 ID）。
   final String hostDeviceId;
   final DateTime createdAt;
   final DateTime expiresAt;
 
-  /// 是否来自轻云房间（Cloudflare Workers + D1）。
-  final bool isCloud;
-
-  /// 当前已匹配人数（含房主 / 创建者）；普通房间固定为 1。
+  /// 当前已加入人数（含房主）；普通房间默认 1，附近加入后由房主确认。
   final int joinedCount;
 
   /// 自动匹配池房间的出发时间范围上限；普通房间为 null。
@@ -88,28 +84,46 @@ class RunRoom {
   /// 到期时刻起即过期：now >= expiresAt。
   bool isExpiredAt(DateTime now) => !now.toUtc().isBefore(expiresAt.toUtc());
 
-  /// 转成轻云房间（hostDeviceId 固定占位，不上传真实设备 ID）。
-  RunRoom asCloudRoom() => RunRoom(
-    id: id,
-    code: code,
-    campusId: campusId,
-    spotId: spotId,
-    spotName: spotName,
-    startAt: startAt,
-    distanceKm: distanceKm,
-    paceText: paceText,
-    maxMembers: maxMembers,
-    note: note,
-    hostDeviceId: 'cloud',
-    createdAt: createdAt,
-    expiresAt: expiresAt,
-    isCloud: true,
-    joinedCount: joinedCount,
-    matchUntil: matchUntil,
-    matchDistanceMinKm: matchDistanceMinKm,
-    matchDistanceMaxKm: matchDistanceMaxKm,
-    matchPaceMinS: matchPaceMinS,
-    matchPaceMaxS: matchPaceMaxS,
+  RunRoom copyWith({
+    String? id,
+    String? code,
+    String? campusId,
+    String? spotId,
+    String? spotName,
+    DateTime? startAt,
+    double? distanceKm,
+    String? paceText,
+    int? maxMembers,
+    String? note,
+    String? hostDeviceId,
+    DateTime? createdAt,
+    DateTime? expiresAt,
+    int? joinedCount,
+    DateTime? matchUntil,
+    double? matchDistanceMinKm,
+    double? matchDistanceMaxKm,
+    int? matchPaceMinS,
+    int? matchPaceMaxS,
+  }) => RunRoom(
+    id: id ?? this.id,
+    code: code ?? this.code,
+    campusId: campusId ?? this.campusId,
+    spotId: spotId ?? this.spotId,
+    spotName: spotName ?? this.spotName,
+    startAt: startAt ?? this.startAt,
+    distanceKm: distanceKm ?? this.distanceKm,
+    paceText: paceText ?? this.paceText,
+    maxMembers: maxMembers ?? this.maxMembers,
+    note: note ?? this.note,
+    hostDeviceId: hostDeviceId ?? this.hostDeviceId,
+    createdAt: createdAt ?? this.createdAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+    joinedCount: joinedCount ?? this.joinedCount,
+    matchUntil: matchUntil ?? this.matchUntil,
+    matchDistanceMinKm: matchDistanceMinKm ?? this.matchDistanceMinKm,
+    matchDistanceMaxKm: matchDistanceMaxKm ?? this.matchDistanceMaxKm,
+    matchPaceMinS: matchPaceMinS ?? this.matchPaceMinS,
+    matchPaceMaxS: matchPaceMaxS ?? this.matchPaceMaxS,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -127,7 +141,6 @@ class RunRoom {
     'host_device_id': hostDeviceId,
     'created_at': createdAt.toUtc().toIso8601String(),
     'expires_at': expiresAt.toUtc().toIso8601String(),
-    if (isCloud) 'is_cloud': true,
     if (joinedCount != 1) 'joined_count': joinedCount,
     if (matchUntil != null)
       'match_until': matchUntil!.toUtc().toIso8601String(),
@@ -270,7 +283,6 @@ class RunRoom {
       hostDeviceId: requiredString('host_device_id'),
       createdAt: createdAt,
       expiresAt: expiresAt,
-      isCloud: json['is_cloud'] == true,
       joinedCount: joinedCount,
       matchUntil: matchUntil,
       matchDistanceMinKm: matchDistanceMinKm,

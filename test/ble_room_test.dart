@@ -7,6 +7,7 @@ import 'package:campus_run_match/features/room/data/ble_room_transport.dart';
 import 'package:campus_run_match/features/room/data/composite_nearby_room_finder.dart';
 import 'package:campus_run_match/features/room/data/lan_room_announcer.dart';
 import 'package:campus_run_match/features/room/data/lan_room_finder.dart';
+import 'package:campus_run_match/features/room/data/local_room_host.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
 import 'package:campus_run_match/features/room/domain/ble_room_protocol.dart';
 import 'package:campus_run_match/features/room/domain/lan_room_protocol.dart';
@@ -55,31 +56,60 @@ class _FakeBleTransport implements BleRoomTransport {
   final List<List<int>> payloads;
   final Object? startError;
   final Object? scanError;
-  List<int>? advertised;
+
+  /// exchange 的固定返回值；为 null 时回退到广播端 onMessage 处理（测试可写）。
+  List<int>? exchangeResult;
+  List<int> Function()? offerProvider;
+  List<int> Function(List<int> payload)? onMessage;
+  List<List<int>>? lastScan;
+  final List<List<int>> exchanged = <List<int>>[];
   int starts = 0;
   int stops = 0;
   int scans = 0;
   Duration? lastTimeout;
 
+  List<int>? get advertised => offerProvider?.call();
+
   @override
-  Future<void> startAdvertising({required List<int> payload}) async {
+  Future<void> startAdvertising({
+    required List<int> Function() offerPayload,
+    required List<int> Function(List<int> payload)? onMessage,
+  }) async {
     starts++;
     if (startError != null) throw startError!;
-    advertised = List<int>.of(payload);
+    offerProvider = offerPayload;
+    this.onMessage = onMessage;
   }
 
   @override
   Future<void> stopAdvertising() async {
     stops++;
-    advertised = null;
+    offerProvider = null;
+    onMessage = null;
   }
 
   @override
-  Future<List<List<int>>> scanOfferPayloads({required Duration timeout}) async {
+  Future<List<BleScannedDevice>> scanOfferPayloads({
+    required Duration timeout,
+  }) async {
     scans++;
     lastTimeout = timeout;
     if (scanError != null) throw scanError!;
-    return payloads;
+    return [
+      for (var i = 0; i < payloads.length; i++)
+        BleScannedDevice(id: 'dev-$i', payload: payloads[i]),
+    ];
+  }
+
+  @override
+  Future<List<int>?> exchange({
+    required String id,
+    required List<int> payload,
+    required Duration timeout,
+  }) async {
+    exchanged.add(payload);
+    if (exchangeResult != null) return exchangeResult;
+    return onMessage?.call(payload);
   }
 }
 
@@ -216,8 +246,11 @@ void main() {
     test('广播端把编码后的 offer 交给传输，停止时调用停止', () async {
       final transport = _FakeBleTransport();
       final announcer = BluetoothBleRoomAnnouncer(
-        room: _room(),
-        campusName: '广州大学 · 大学城校区',
+        session: LocalRoomHostSession(
+          room: _room(),
+          campusName: '广州大学 · 大学城校区',
+          clock: () => _now,
+        ),
         transportFactory: () => transport,
       );
 
@@ -240,8 +273,11 @@ void main() {
     test('广播启动失败会清理并抛出，不留下半开状态', () async {
       final transport = _FakeBleTransport(startError: StateError('off'));
       final announcer = BluetoothBleRoomAnnouncer(
-        room: _room(),
-        campusName: '广州大学 · 大学城校区',
+        session: LocalRoomHostSession(
+          room: _room(),
+          campusName: '广州大学 · 大学城校区',
+          clock: () => _now,
+        ),
         transportFactory: () => transport,
       );
       await expectLater(announcer.start(), throwsStateError);
@@ -372,7 +408,7 @@ void main() {
       tester
           .widget<Text>(find.byKey(const ValueKey('nearby-rooms-count')))
           .data,
-      '附近发现 2 个房间',
+      '附近发现 2 个房间 · 点一下直接加入',
     );
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-room-222222')), findsOneWidget);
@@ -390,7 +426,7 @@ void main() {
     );
   });
 
-  testWidgets('房间详情：共享同时启动局域网与蓝牙，停止时都停止', (tester) async {
+  testWidgets('房间详情：进入自动同时启动局域网与蓝牙，停止时都停止', (tester) async {
     final lan = _FakeLanAnnouncer();
     final ble = _FakeBleAnnouncer();
     await tester.pumpWidget(
@@ -401,19 +437,16 @@ void main() {
           campusName: '广州大学 · 大学城校区',
           repository: _FakeRoomRepository(),
           clock: () => _now,
-          announcerFactory: (_, _) => lan,
-          bleAnnouncerFactory: (_, _) => ble,
+          announcerFactory: (_) => lan,
+          bleAnnouncerFactory: (_) => ble,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
-    await tester.pumpAndSettle();
     expect(lan.starts, 1);
     expect(ble.starts, 1);
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
@@ -432,15 +465,13 @@ void main() {
           campusName: '广州大学 · 大学城校区',
           repository: _FakeRoomRepository(),
           clock: () => _now,
-          announcerFactory: (_, _) => _FakeLanAnnouncer(throwsOnStart: true),
-          bleAnnouncerFactory: (_, _) => _FakeBleAnnouncer(),
+          announcerFactory: (_) => _FakeLanAnnouncer(throwsOnStart: true),
+          bleAnnouncerFactory: (_) => _FakeBleAnnouncer(),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -320));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
     expect(find.byKey(const ValueKey('lan-share-error')), findsNothing);
@@ -454,15 +485,13 @@ void main() {
           campusName: '广州大学 · 大学城校区',
           repository: _FakeRoomRepository(),
           clock: () => _now,
-          announcerFactory: (_, _) => _FakeLanAnnouncer(throwsOnStart: true),
-          bleAnnouncerFactory: (_, _) => _FakeBleAnnouncer(throwsOnStart: true),
+          announcerFactory: (_) => _FakeLanAnnouncer(throwsOnStart: true),
+          bleAnnouncerFactory: (_) => _FakeBleAnnouncer(throwsOnStart: true),
         ),
       ),
     );
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -320));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('lan-share-status')), findsNothing);
     expect(find.byKey(const ValueKey('lan-share-error')), findsOneWidget);

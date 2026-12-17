@@ -281,11 +281,11 @@ class _RunListPageState extends State<RunListPage> {
                 ],
               ],
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   AppSpacing.page,
                   AppSpacing.s3,
                   AppSpacing.page,
-                  AppSpacing.s3,
+                  AppSpacing.s3 + MediaQuery.paddingOf(context).bottom,
                 ),
                 child: PrimaryButton(label: '开始一次跑步', onPressed: _startRun),
               ),

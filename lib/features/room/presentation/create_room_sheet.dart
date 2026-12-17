@@ -43,7 +43,7 @@ Future<RunRoom?> showCreateRoomSheet(
   );
 }
 
-/// 编辑已有房间（本机房间或本机拥有的轻云房间）的公开字段；
+/// 编辑已有本机房间的公开字段；
 /// 房间码、校区、创建时间与过期时间不变。
 Future<RunRoom?> showEditRoomSheet(
   BuildContext context, {
@@ -353,12 +353,6 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
       }
       if (!mounted) return;
       Navigator.of(context).pop(room);
-    } on RoomRateLimitedException {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _error = '操作太频繁，请稍后再试';
-      });
     } on RoomUpdateException catch (error) {
       if (!mounted) return;
       setState(() {

@@ -177,8 +177,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
           campus: widget.campus,
           repository: repository,
           clock: widget.clock,
-          remote: joinedMember,
-          cloudRemote: joinedMember,
+          remote: false,
           joinedMember: joinedMember,
           matchNotice: joinedMember
               ? '你正在这个匹配池里，当前 ${room.joinedCount} / ${room.maxMembers} 人。'
@@ -233,17 +232,13 @@ class _CampusHomePageState extends State<CampusHomePage> {
       }
       if (choice != 'rematch') return;
     }
-    final cloudReady =
-        repository is RoomMatchmaker &&
-        (repository is! CloudRoomAware ||
-            (repository as CloudRoomAware).cloudEnabled);
-    if (!cloudReady) {
+    if (repository is! RoomMatchmaker) {
       await showCupertinoDialog<void>(
         context: context,
         builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('快速匹配暂未开启'),
+          title: const Text('快速匹配不可用'),
           content: const Text(
-            '快速匹配需要轻云房间服务（Cloudflare Workers + D1）。当前安装包没有配置轻云地址，仍可使用本机创建房间、附近房间和扫码加入。',
+            '当前房间仓库不支持快速匹配，仍可使用本机创建房间、附近房间和扫码加入。',
           ),
           actions: [
             CupertinoDialogAction(
@@ -267,7 +262,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
     final room = result.room;
     final notice = member
         ? '已自动加入匹配池，当前 ${room.joinedCount} / ${room.maxMembers} 人。'
-        : '已创建匹配池：其他人选择兼容范围点「快速匹配」会自动进入这间房。';
+        : '已创建匹配池并自动向附近（Wi-Fi / 蓝牙）广播：附近的人点「快速匹配」或「附近房间」可直接加入。';
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => RoomDetailPage(
@@ -276,8 +271,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
           campus: widget.campus,
           repository: repository,
           clock: widget.clock,
-          remote: member,
-          cloudRemote: member,
+          remote: false,
           joinedMember: member,
           matchNotice: notice,
           spotCoordinate: member ? null : _spotCoordinateFor(room),
@@ -288,16 +282,19 @@ class _CampusHomePageState extends State<CampusHomePage> {
     _reloadRooms();
   }
 
-  void _openNearbyRooms(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _openNearbyRooms(BuildContext context) async {
+    await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => NearbyRoomsPage(
           finder: widget.nearbyRoomFinder,
           bleFinder: widget.bleRoomFinder,
           campusId: widget.campus.id,
+          repository: _roomRepository,
+          clock: widget.clock,
         ),
       ),
     );
+    _reloadRooms();
   }
 
   void _scanRoomQr(BuildContext context) {
@@ -348,11 +345,11 @@ class _CampusHomePageState extends State<CampusHomePage> {
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.page,
             AppSpacing.s1,
             AppSpacing.page,
-            AppSpacing.s3,
+            AppSpacing.s3 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             Align(

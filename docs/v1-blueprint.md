@@ -2,7 +2,7 @@
 
 > 状态：v0.1 设计稿（2026-12-16）· 本轮只做设计，不写业务代码
 
-一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网 / 轻云约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。
+一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
 ---
 
@@ -10,7 +10,7 @@
 
 ### 1.1 需求复述
 
-- **核心闭环**：获取定位 → 附近「学校 + 校区」候选 → 用户确认或修正 → 进入对应校区匹配池 → 房间码 / 局域网 / 蓝牙 / 轻云约跑。
+- **核心闭环**：获取定位 → 附近「学校 + 校区」候选 → 用户确认或修正 → 进入对应校区匹配池 → 房间码 / 局域网 UDP / 蓝牙 BLE / 二维码约跑（纯本地，不依赖云）。
 - **最小单位是「学校 + 校区」**（如「广州大学 · 大学城校区」），不是学校名。
 - **自动识别只负责猜候选**，永远不替用户拍板；大学城、相邻学校挨在一起时，相邻校区全部列出、带距离、让用户选。
 - **用户手动选择权重最高**，本地记住，下次优先。
@@ -93,11 +93,12 @@
 | 纯本地（单机） | 0 | 只能本机 | 不是真匹配，只演示数据流 | **v1.0** |
 | 局域网（UDP 广播 / mDNS + WebSocket） | 0 | 同 Wi-Fi / 热点 | 校园网常开 AP 隔离（广播不通）；iOS 需本地网络权限；Android 需 multicast | v1.1 可选 |
 | BLE | 0 | 10–50 m，前台 | 权限多、后台限制大 | v1.1 可选，仅前台 |
-| 轻云（Cloudflare Workers + D1） | 免费层 | 跨网络 | 匿名滥用、合规、国内网络 | v1.1 主路线（M29 已做） |
+| 轻云（Cloudflare Workers + D1） | 免费层 | 跨网络 | 匿名滥用、合规、国内网络 | 已废弃（M45 移除全部 Worker 与客户端云代码） |
+| 局域网 UDP + 蓝牙 BLE 一键组队 | 0 | 同 Wi-Fi / 热点 + 10–50 m 前台 | 校园网 AP 隔离 / 前台限制 | **最终方案（M45）** |
 
-轻云候选曾比较 **Supabase**（Postgres + Realtime + 匿名 Auth）、**Cloudflare Workers + D1 + Durable Objects**（要自己写 API）、**轻 VPS**（有运维）。**最终选定：Cloudflare Workers + D1**（M29 落地，不引 Durable Objects / 不引 KV；房间创建 / 按 6 位码查房 / 房主编辑 / 房主删除，固定 24h 过期并清过期行；M30 在 Worker 内做匿名限流：默认创建 20 次 / IP / 小时、查房 30 次 / IP / 分钟、编辑 30 次 / IP / 分钟、删除 30 次 / IP / 分钟，429 带 `Retry-After`，阈值可用环境变量覆盖；M31 增加房主编辑 `PUT /v1/rooms/:code`，只更新公开字段且不延长有效期；控制台 Rate limiting 可作额外一层）。
+轻云候选曾比较 **Supabase**、**Cloudflare Workers + D1 + Durable Objects**、**轻 VPS**，M29–M40 一度按 Workers + D1 实现；**M45 起用户明确要求放弃 Cloudflare，改为纯局域网（Wi-Fi/UDP）+ 蓝牙 BLE 建房组队**，不部署 Worker、不引入任何云依赖。
 
-**推荐组合**：v1.0 `RoomRepository` 接口 + `LocalRoomRepository`（纯本地）；v1.1 `HybridRoomRepository`（本机优先、配置 `CLOUD_ROOM_API_BASE` 后启用轻云房间）+ 局域网 / BLE 可选增强。
+**最终组合**：只有 `RoomRepository` 接口 + `LocalRoomRepository`（纯本机存储 + 局域网 UDP / 蓝牙 BLE 附近发现与一键加入）；快速匹配先搜索附近兼容本机池房间，有则加入，否则本机创建并自动广播；不再有 `HybridRoomRepository` / `CloudRoomApi` / `CLOUD_ROOM_API_BASE`。
 
 ---
 
@@ -126,19 +127,21 @@ campus_run_match/
 │  │  │  └─ presentation/ (location_page, campus_confirm_sheet, campus_search_page, campus_home_page)
 │  │  ├─ location/                      # geolocator 封装：权限、定位、错误归一化
 │  │  ├─ room/
-│  │  │  ├─ domain/run_room.dart        # RunRoom + RoomCode
-│  │  │  ├─ data/room_repository.dart   # 接口 + CloudRoomAware / RoomOwnershipAware
-│  │  │  ├─ data/local_room_repository.dart
-│  │  │  ├─ data/cloud_room_api.dart / cloud_room_transport.dart / cloud_room_cache.dart  # 轻云客户端、缓存
-│  │  │  ├─ data/hybrid_room_repository.dart / default_room_repository.dart              # 本地优先 + 轻云兜底
-│  │  │  └─ presentation/ (create_room_sheet, join_room_page, room_detail_page)
+│  │  │  ├─ domain/run_room.dart        # RunRoom（copyWith / 匹配池字段）
+│  │  │  ├─ domain/lan_room_protocol.dart / ble_room_protocol.dart  # offer / probe / join / join_ack / leave
+│  │  │  ├─ data/room_repository.dart   # 接口 + RoomMatchmaker / RoomNearbyJoinable / RoomMemberCountSync / RoomMembershipAware
+│  │  │  ├─ data/local_room_repository.dart  # 本机房间 rooms_v1 + 加入记录 joined_rooms_v1 + 本地快速匹配
+│  │  │  ├─ data/local_room_host.dart   # 房主成员租约（45s）与人数同步
+│  │  │  ├─ data/nearby_room_joiner.dart # UDP / BLE / 组合加入与退出
+│  │  │  ├─ data/lan_room_announcer.dart / lan_room_finder.dart / ble_room_announcer.dart / ble_room_finder.dart / ble_room_transport.dart
+│  │  │  ├─ data/default_room_repository.dart  # 默认返回 LocalRoomRepository
+│  │  │  └─ presentation/ (create_room_sheet, join_room_page, room_detail_page, nearby_rooms_page, quick_match_sheet)
 │  │  ├─ run/
 │  │  │  ├─ domain/run_session.dart
 │  │  │  ├─ data/run_store.dart         # runs/<id>.json
 │  │  │  └─ presentation/ (run_page, run_summary_page, run_list_page)
 │  │  └─ settings/presentation/settings_page.dart
 ├─ assets/data/campuses.json
-├─ cloudflare/                         # Worker + D1 schema + wrangler 配置 + Node 测试
 ├─ tool/validate_campus_data.dart
 ├─ test/
 ├─ docs/v1-blueprint.md
@@ -217,9 +220,8 @@ campus_run_match/
 | paceText | string? | 否 | 可选配速（自由文本，如 `6'00"`） |
 | maxMembers | int | 是 | 2–20，默认 4 |
 | note | string? | 否 | 备注 |
-| hostDeviceId | string | 是 | 本地随机 UUID（不是账号）；轻云房间固定 `cloud`，不上传设备 ID |
+| hostDeviceId | string | 是 | 本地随机 UUID（不是账号）；不通过局域网 / 蓝牙上传设备 ID |
 | createdAt / expiresAt | ISO-8601 | 是 | 默认 24 h 过期 |
-| isCloud | bool | 否 | 是否来自轻云房间（仅本机缓存 / 客户端，默认 false） |
 | joinedCount | int | 否 | 当前已匹配人数（含创建者），普通房间为 1 |
 | matchUntil | ISO-8601? | 否 | 自动匹配池出发时间窗上限；非空表示这是池房间 |
 | matchDistanceMinKm / matchDistanceMaxKm | double? | 否 | 匹配池距离范围（null 不限） |
@@ -228,6 +230,10 @@ campus_run_match/
 轻云房间（`cloudflare/schema.sql` D1 表 `rooms`）只存：`id, code(6 位 UNIQUE), campus_id, spot_id, spot_name, start_at, distance_km?, pace_text?, max_members(2–20), note?, owner_token_hash(SHA-256), created_at, expires_at`。**不存** `host_device_id`、设备 ID、账号、位置或成员身份。API：`POST /v1/rooms` 返回 `{room, owner_token}`；`GET /v1/rooms/:code` 返回 `{room}`（404 不存在 / 410 已过期）；`PUT /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>` 编辑公开字段并返回 `{room}`（401 缺令牌 / 403 令牌不对 / 404 不存在 / 410 已过期 / 400 字段非法；不改 id、房间码、创建时间、过期时间与令牌，不延长 24h）；`DELETE /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>`（204 / 404 视为已删，401 / 403 拒绝）；`GET /health`。四个房间接口（创建 / 查房 / 编辑 / 删除）超限统一返回 429 `{error:"rate_limited", retry_after_seconds}` + `Retry-After`；M30 新增 `rate_limits(key PRIMARY KEY, count, expires_at)`，`key = SHA-256("rate:v1:动作:窗口起点:IP")`，**不存原始 IP**，窗口结束自动清理。
 
 M32 自动匹配池：`POST /v1/match` 接收 `campus_id, spot_id, spot_name, time_window_minutes(15–240), max_members(2–20), distance_min_km/max_km?, pace_min_s/max_s?(120–1800 秒/公里), note?`；找同校区、未过期、未满员、时间窗 `[now, now+time_window]` 与池 `[match_from, match_to]` 有交集、距离与配速范围重叠（null 不限）且创建最早的池房间并原子占用名额，返回 200 `{matched:true, role:"member", room, member_token}`；否则创建新池房间（`start_at = match_from = 匹配时刻`，`match_to = 匹配时刻 + time_window`），返回 201 `{matched:false, role:"owner", room, owner_token}`。`DELETE /v1/rooms/:code/members` 带 `Authorization: Bearer <member_token>` 只释放名额不删房间（204；404 视为已退出）。D1 新增 `match_pools(room_code PK, match_from, match_to, distance_min_km, distance_max_km, pace_min_s, pace_max_s, joined_count DEFAULT 1 CHECK>=1, created_at, expires_at)` 与 `match_members(token_hash PK, room_code, joined_at, expires_at)`，成员只存 `SHA-256(member_token)`，**不存原始令牌 / 设备 ID / 账号**；匹配与成员退出各有独立限流桶（默认 30 次 / IP / 分钟，`RATE_LIMIT_MATCH_MAX` / `RATE_LIMIT_LEAVE_MAX` 可覆盖）；查房返回 `joined_count` 与池字段；房主删除房间会清理池与成员记录，房主编辑池房间按原窗口长度平移 `match_from/match_to`。
+
+> 注：下方 M29 / M30 / M32 / M38 / M40 / M42 段落中的 Cloudflare Workers + D1 接口、表结构与自动刷新均为历史方案，**已在 M45 整体废弃并移除**（`cloudflare/` 目录、客户端云 API / 缓存 / 混合仓库、`CLOUD_ROOM_API_BASE` 开关全部删除）。当前快速匹配与人数同步走「本地先搜后建 + 局域网 UDP / 蓝牙 BLE join / join_ack / leave + 房主成员租约」：
+
+M45 纯局域网 + 蓝牙 BLE 建房组队：`RunRoom` 去掉 `isCloud` / `asCloudRoom`，新增 `copyWith`；`lan_room_protocol.dart` 的 offer 扩展 `joined_count / match_until / match_distance_min_km / max_km / match_pace_min_s / max_s`（旧 offer 缺省按 1 人兼容），新增 `join`（6 位码 + `^[A-Za-z0-9_-]{8,64}$` 成员令牌）/ `join_ack`（ok、joined_count、max_members、reason: full / expired / not_found / invalid）/ `leave`；`ble_room_protocol.dart` 新增 join 可写特征 UUID `6d2f6a20-7b3c-4c8e-9f42-0a1b2c3d4e5f` 与 `decodeBleControlMessage`；`ble_room_transport.dart` 改为动态 offer（`startAdvertising({offerPayload, onMessage})`）、`scanOfferPayloads` 返回 `BleScannedDevice(id, payload)`、`exchange({id, payload, timeout})`（连接 → 写 join 特征 → 读回 ack）；新增 `LocalRoomHostSession` 管理成员令牌租约（45 秒有效期、15 秒 sweep、同 token 续期不重复计数、人数 = base + 活跃成员并 clamp 到 maxMembers）；`UdpLanRoomAnnouncer` / `BluetoothBleRoomAnnouncer` 接收 session 并处理 probe / join / leave；新增 `LanRoomJoiner` / `BleRoomJoiner` / `CompositeNearbyRoomJoiner`；`LanRoom` 增加 `hostAddress / hostPort / blePeripheralId`；`room_repository.dart` 删除 cloud 相关接口，新增 `RoomNearbyJoinable.joinNearby(LanRoom)`、`RoomMemberCountSync.updateJoinedCount / heartbeatMembership`、`RoomJoinOutcome`；`LocalRoomRepository` 存 `rooms_v1`（本机房主）+ `joined_rooms_v1`（加入的成员记录：room、campus_name、source、token、host_address、host_port、ble_id），`match()` 先用 finder 搜索兼容池（同校区、未过期、池未关闭、未满、时间窗 / 距离 / 配速范围有交集），按 createdAt 依次 `joinNearby`，都不行则本机创建池房间（`startAt = now`、`matchUntil = now + window`、`expiresAt = now + roomTtl`）；`joinNearby` 幂等复用已有记录；成员 `leave` 先删本地记录再尽力通知房主；`heartbeatMembership` 用存好的 token 续期并更新人数；`clear()` 同时清 `joined_rooms_v1`。界面：`CampusHomePage` 快速匹配去掉云门禁、本地池房主进入详情自动开启局域网 + 蓝牙共享并实时刷新人数，附近房间入口传入 repository 且返回后刷新；`NearbyRoomsPage` 点一下直接加入（失败弹窗说明满员 / 过期 / 已解散 / 未收到确认），成功后进入成员详情，退出后回到列表刷新；`RoomDetailPage` 去掉云刷新 / 限流逻辑，房主进入自动广播（可手动停止）、成员每 15 秒心跳续期、退出文案区分「退出匹配 / 退出房间 / 解散匹配池」；`JoinRoomPage` / `ActiveRoomsSection` / `QuickMatchSheet` / `CreateRoomSheet` 清理云引用；`createDefaultRoomRepository()` 直接返回 `LocalRoomRepository()`；`AppConfig` 删除 cloud 常量。液态玻璃 UI（M45 一并）：新增零依赖 `lib/core/widgets/glass.dart`（`GlassLevel`、`GlassSurface`、`GlassCard`、`GlassBar`、`GlassPill`、`GlassTabBar extends CupertinoTabBar`），`PrimaryButton` / `SecondaryButton` / `EmptyState` 次操作改为玻璃质感，`HomeShell` 底部 tab 栏改为 `GlassTabBar` 半透明毛玻璃；`AppColors` 新增浅 / 深色玻璃填充、描边、高光、强调色玻璃、投影 token（都有默认值不破坏既有构造）；`CampusHomePage` / `RunListPage` / `SettingsPage` 列表底部按 `MediaQuery.padding.bottom` 避让半透明玻璃 tab 栏；遵守 4 档字号、8 倍数间距、16 圆角、唯一 accent、无新依赖无新权限；测试：新增 `test/local_room_match_test.dart` 15 条（协议 join / join_ack / leave 往返与兼容、房主会话续期 / 满员 / 过期 / sweep、UDP 与 BLE 端到端一键加入 / 退出、组合 joiner 回退、本地仓库先搜后建 / 兼容过滤 / 被拒回落 / 心跳 / 退出 / 编辑保护、附近房间点击加入与满员弹窗），删除 cloud 测试，适配 `lan_room_test` / `ble_room_test` / `quick_match_test` / `quick_match_draft_test` / `room_edit_test` / `pool_guard_test` / `run_flow_test`。
 
 M33 跑步洞察（纯本地）：`run_insights.dart` 新增个人纪录（最远距离；跑满 1 km 且时长 > 0 的最快平均配速；用时最短的有效完整公里分段；成绩相同取更早的一次）、公里分段趋势（至少 2 个有效分段才给结论；前一半分段与后一半分段平均用时相差 2% 内算持平，否则后半程更快 / 更慢；奇数分段中间一公里不参与比较）、`WeeklyGoalProgress`（目标、本周已跑、完成比例、百分比向下取整或达成 100%、剩余公里）；`WeeklyGoalStore` 读写 `weekly_goal_km_v1`（只接受 0 < 值 ≤ 1000，读取异常按未设置、保存异常返回 false）。记录页统计区增加本周目标进度条与个人纪录三列，详情页分段列表增加趋势卡；不新增依赖、权限与上传。
 
@@ -257,11 +263,11 @@ M44 清除本地数据补齐：设置页确认弹窗说明改为「将删除本�
 
 ### 4.5 本地存储
 
-- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`cloud_rooms_v1` = 本机房主创建的轻云房间副本 + 房主令牌（仅配置轻云后使用；被别人通过房间码加入的云房间不落盘）；`cloud_memberships_v1` = 自动匹配加入的池房间快照 + 成员令牌（M32，仅本机保存，服务端只存令牌哈希）；`weekly_goal_km_v1` = 每周跑量目标（公里，M33，本机数字，不联网；未设置或非法值按未设置处理）；`run_goal_km_v1` = 单次跑步距离目标（公里，M34，本机数字，2 / 3 / 5 / 10 预设，不联网；未设置或非法值按未设置处理）；`run_pace_goal_s_v1` = 目标配速（秒 / 公里，M35，本机整数，5'00"–7'00" 预设，不联网；只接受 120–1200 的整数秒，否则按未设置处理）；`quick_match_draft_v1` = 上次快速匹配偏好（集合点 / 时间窗 / 距离范围 / 配速范围 / 人数上限，M37，仅本机预填、不上传；非法字段回退默认，清除本地数据一并删除）。
+- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`rooms_v1` = 本机创建的房间 / 匹配池；`joined_rooms_v1` = 加入的附近池 / 房间成员记录（房间快照、校区名、来源、随机成员令牌、房主地址 / 端口 / 蓝牙外设 id，M45）；`weekly_goal_km_v1` = 每周跑量目标（公里，M33，本机数字，不联网；未设置或非法值按未设置处理）；`run_goal_km_v1` = 单次跑步距离目标（公里，M34，本机数字，2 / 3 / 5 / 10 预设，不联网；未设置或非法值按未设置处理）；`run_pace_goal_s_v1` = 目标配速（秒 / 公里，M35，本机整数，5'00"–7'00" 预设，不联网；只接受 120–1200 的整数秒，否则按未设置处理）；`quick_match_draft_v1` = 上次快速匹配偏好（集合点 / 时间窗 / 距离范围 / 配速范围 / 人数上限，M37，仅本机预填、不上传；非法字段回退默认，清除本地数据一并删除）。
 - 跑步记录：`<app documents>/runs/<runId>.json`，一条一个文件（无需 sqflite，可整目录删，方便导出），文件内带 `schemaVersion`。
 - 键名统一带 `_v1` 后缀，方便以后升级。
 - **不存**：账号、IMEI、广告 ID、通讯录、学号 / 姓名 / 手机号。
-- **清除本地数据**：设置页 → 删全部 prefs 键（校区选择、房间 / 草稿 / 到场记录、轻云房主与成员令牌、跑步目标与每周目标、外观偏好、远程校区数据缓存）+ 删 runs 目录与 exports 导出目录（二次确认）；云端轻云房间最迟 24 h 自动清理（M44 补齐）。
+- **清除本地数据**：设置页 → 删全部 prefs 键（校区选择、房间 / 加入的成员记录 / 草稿 / 到场记录、跑步目标与每周目标、外观偏好、远程校区数据缓存）+ 删 runs 目录与 exports 导出目录（二次确认）；不涉及任何云端清理（M44 补齐，M45 移除云端后仍适用）。
 
 ### 4.6 数据更新方式
 
@@ -276,7 +282,7 @@ M44 清除本地数据补齐：设置页确认弹窗说明改为「将删除本�
 - v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现。M17 的「到场确认」采用本地定位校验（集合点 150 米内）并只在本机记录，不依赖 BLE，也不做服务端核验。
 - v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
-- v1.1 轻云（M29 + M30 + M31 + M32）：Cloudflare Workers + D1（`cloudflare/`）。`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE=...` 注入，为空时保持纯本机不联网；启用后创建写云端、查房顺序为本机 → 本机云房主缓存 → 匹配成员缓存 → 云端、房主退出带令牌删云端、匹配成员退出只释放名额；别人的云房间只读。请求不传设备 ID / 账号 / 定位；24h 过期由服务端强制；M30 内置匿名限流（动作 + 固定时间窗 + IP 的哈希计数，不落原始 IP），触发 429 时客户端提示「操作太频繁，请稍后再试」，退出被限流时保留房间可重试；M31 房主可编辑本机 / 轻云房间的公开信息（不换房间码、不延长有效期；轻云走 `PUT` 带房主令牌并同步本机缓存，集合点变更清本机到场记录）；M32 自动匹配池：校区主页「快速匹配」选集合点 / 时间窗 / 距离 / 配速 / 人数上限，第一个匹配者建房、后续兼容范围者自动进同一间，无需房间码；匹配成员只读、退出释放名额，未配置轻云时只弹说明对话框。M33 跑步洞察：记录页统计区显示本机每周跑量目标进度与个人纪录（最远距离 / 跑满 1 km 最快均速 / 最快 1 公里），详情页 ≥2 个有效分段显示后半程配速趋势与最快公里，全部只读本机记录、不新增权限。M34 跑步距离目标：跑步页可设 2 / 3 / 5 / 10 km 目标并本机记住，开跑后实时显示进度、剩余距离与预计剩余时间，达成后显示「目标已达成」，不新增权限与联网。M35 目标配速提示：跑步页可设 5'00"–7'00" 每公里目标配速并本机记住，开跑后按当前平均配速提示等待配速 / 配速稳定 / 比目标快或慢多少秒，可与距离目标同时使用，不新增权限与联网。
+- **M45 最终方案：纯本地 + 局域网 UDP + 蓝牙 BLE 一键组队（轻云已废弃）**。快速匹配：先搜索附近兼容池，有则加入，无则本机建房并自动广播；附近房间点一下直接加入 / 进房（join / join_ack / leave，成员人数实时同步，房主退出解散、成员退出只释放名额）；纯本地离线可用、无新增权限；不部署 Worker、不配置任何云端地址。`ble_room_transport.dart` 用动态只读 offer 特征 + `6d2f6a20-7b3c-4c8e-9f42-0a1b2c3d4e5f` join 可写特征完成局域网式即连即读 ack。M33 跑步洞察：记录页统计区显示本机每周跑量目标进度与个人纪录（最远距离 / 跑满 1 km 最快均速 / 最快 1 公里），详情页 ≥2 个有效分段显示后半程配速趋势与最快公里，全部只读本机记录、不新增权限。M34 跑步距离目标：跑步页可设 2 / 3 / 5 / 10 km 目标并本机记住，开跑后实时显示进度、剩余距离与预计剩余时间，达成后显示「目标已达成」，不新增权限与联网。M35 目标配速提示：跑步页可设 5'00"–7'00" 每公里目标配速并本机记住，开跑后按当前平均配速提示等待配速 / 配速稳定 / 比目标快或慢多少秒，可与距离目标同时使用，不新增权限与联网。
 
 ---
 
@@ -491,10 +497,10 @@ dev_dependencies:
 ### 8.2 GitHub Actions 打 APK
 
 `.github/workflows/android.yml`，push main / PR / tag 触发：
-1. checkout → setup-node（22）→ `node --test cloudflare/worker.test.mjs` → setup-java（Temurin 17）→ subosito/flutter-action（3.47.5，开 cache）
+1. checkout → setup-java（Temurin 17）→ subosito/flutter-action（3.47.5，开 cache）
 2. `flutter pub get` → `dart run tool/validate_campus_data.dart` → `flutter analyze` → `flutter test --timeout 30s`
-3. `flutter build apk --release --split-per-abi`
-4. `actions/upload-artifact` 上传 apk
+3. `flutter build apk --release --split-per-abi --target-platform android-arm64`（只构建 arm64-v8a）
+4. `actions/upload-artifact` 上传 `*arm64-v8a*.apk`
 
 签名：Secrets 里放 `ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；workflow 解码生成 `key.properties`（永不进仓库）。没有 secrets 时回退 debug 签名，artifact 名标 `debug-signed`。
 
@@ -617,3 +623,5 @@ dev_dependencies:
 - M43 备注：`_resetDefaults` 先同步更新表单并置 `_edited = true` 防异步加载回填，再异步清除本机偏好，清除失败静默处理；不修改 `QuickMatchDraftStore` 接口与存储键，预填 / 保存逻辑保持 M37 不变。
 - M44 验收：设置页确认弹窗显示新说明「将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。」；预置跑步距离目标 5 km、目标配速 330 s、每周目标 20 km、外观深色、远程校区缓存与 ETag 后确认清除，读取各 prefs 键均为 null，外观立即恢复「跟随系统」、校区数据回到「内置」与内置版本；`LocalFilesCleaner` 删除 `<documents>/exports`（含 GPX / 二维码 PNG）但保留 runs 目录，exports 不存在时不报错；不新增依赖 / 权限 / 接口 / 上传；`dart analyze` 0 issue、Flutter 274 条测试全过（新增 `clear_local_data_test` 2 条）、Worker 14 条测试全过。
 - M44 备注：`RunGoalStore.clear()` / `WeeklyGoalStore.clear()` / `AppearanceStore.clear()` + `AppearanceController.reset()` / `CampusDataCache.clear()` + `CampusDataUpdater.clearCache()` / `CampusSelectionController.clearLocalData()` / `LocalFilesCleaner` 各自捕获异常，任一项失败不影响其它清理；`SettingsPage` 新增可选 `filesCleaner` 便于测试，`_confirmClearLocalData` 先清校区与缓存，再并发清记录、房间、目标、外观与导出目录；不改变既有存储键名与数据格式。
+- M45 验收：快速匹配时附近无兼容池 → 本机创建匹配池（`startAt = now`、`matchUntil = now + timeWindow`、`expiresAt = now + 24h`、joinedCount 1）并自动开启局域网 UDP + 蓝牙 BLE 前台广播；附近存在兼容池（同校区、未过期、池未关闭、未满员、时间窗与距离 / 配速范围有交集）→ 自动发 join 并被房主接受后成为成员（只读、每 15 秒心跳续期、退出只释放名额不删房间）；附近房间页点一下直接加入并进入房间详情（显示成员人数、可退出；满员 / 过期 / 已解散 / 未收到确认弹窗说明），不是只读旁观；房主详情页成员加入 / 退出 / 租约过期时人数实时更新并落盘；纯本地离线可用，不新增任何权限，不部署 Worker、无云配置；液态玻璃：主 / 次按钮、空状态次操作、底部 tab 栏为玻璃质感且不引入新依赖，桌面 / 组件测试不破坏；只构建 arm64-v8a APK；`dart analyze` 0 issue、`flutter test --timeout 30s` 全过（新增 `local_room_match_test` 15 条，删除 cloud 测试并适配受影响测试）。
+- M45 备注：`joined_rooms_v1` 里只保存房间公开快照 + 随机成员令牌 + 房主地址 / 端口 / 蓝牙外设 id；成员令牌每设备随机生成，房主 `LocalRoomHostSession` 只保存活跃成员 token 与到期时间（45 秒租约，15 秒 sweep），不上传任何身份信息；`CompositeNearbyRoomJoiner` 仅当首选通道返回 `unavailable`（超时 / 发不出去）时尝试另一通道，房主明确拒绝（full / expired / not_found / invalid）不再重试；`RoomDetailPage` 退出页面或停止共享时释放 session 与定时器，无残留 timer；`GlassSurface` 背景层与高光层均包 `IgnorePointer`、`Stack(fit: StackFit.passthrough)` 保证按钮在紧约束下整块可点。

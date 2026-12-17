@@ -48,19 +48,6 @@ abstract final class AppConfig {
   static const Duration campusDataTimeout = Duration(seconds: 5);
   static const int campusDataMaxBytes = 512 * 1024;
 
-  /// 本地演示房间默认有效期：24 小时。
+  /// 本地房间默认有效期：24 小时。
   static const Duration roomTtl = Duration(hours: 24);
-
-  /// 轻云房间（Cloudflare Workers + D1）：部署后通过
-  /// `--dart-define=CLOUD_ROOM_API_BASE=https://xxx.workers.dev` 开启。
-  /// 为空表示不联网，保持纯本地房间。
-  static const String cloudRoomApiBase = String.fromEnvironment(
-    'CLOUD_ROOM_API_BASE',
-    defaultValue: '',
-  );
-
-  static bool get cloudRoomsConfigured => cloudRoomApiBase.trim().isNotEmpty;
-
-  /// 轻云房间请求超时（国内访问 Cloudflare 可能较慢）。
-  static const Duration cloudRoomTimeout = Duration(seconds: 6);
 }

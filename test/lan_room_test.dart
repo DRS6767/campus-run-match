@@ -7,9 +7,11 @@ import 'package:campus_run_match/features/campus/application/campus_selection_co
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
 import 'package:campus_run_match/features/campus/presentation/campus_home_page.dart';
+import 'package:campus_run_match/features/room/data/ble_room_announcer.dart';
 import 'package:campus_run_match/features/room/data/lan_room_announcer.dart';
 import 'package:campus_run_match/features/room/data/lan_room_finder.dart';
 import 'package:campus_run_match/features/room/data/lan_transport.dart';
+import 'package:campus_run_match/features/room/data/local_room_host.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
 import 'package:campus_run_match/features/room/domain/lan_room_protocol.dart';
 import 'package:campus_run_match/features/room/domain/run_room.dart';
@@ -118,6 +120,20 @@ class _FakeAnnouncer implements LanRoomAnnouncer {
   Future<void> stop() async {
     stops++;
   }
+}
+
+class _FakeBleAnnouncer implements BleRoomAnnouncer {
+  _FakeBleAnnouncer({this.throwsOnStart = false});
+
+  final bool throwsOnStart;
+
+  @override
+  Future<void> start() async {
+    if (throwsOnStart) throw StateError('ble failed');
+  }
+
+  @override
+  Future<void> stop() async {}
 }
 
 /// 内存 UDP 网络：广播发给所有同端口端点，单播按端口投递。
@@ -313,10 +329,12 @@ void main() {
     test('共享端回应 probe，发现端拿到房间；停止共享或过期后不再出现', () async {
       final network = _FakeLanNetwork();
       final announcer = UdpLanRoomAnnouncer(
-        room: _room(),
-        campusName: '广州大学 · 大学城校区',
+        session: LocalRoomHostSession(
+          room: _room(),
+          campusName: '广州大学 · 大学城校区',
+          clock: () => _now,
+        ),
         transportFactory: network.bind,
-        clock: () => _now,
       );
       await announcer.start();
 
@@ -345,24 +363,28 @@ void main() {
     test('多个房间按出发时间排序，重复 offer 去重', () async {
       final network = _FakeLanNetwork();
       final later = UdpLanRoomAnnouncer(
-        room: _room(
-          code: '222222',
-          spotName: '图书馆',
-          startAt: DateTime.utc(2026, 12, 17, 13),
+        session: LocalRoomHostSession(
+          room: _room(
+            code: '222222',
+            spotName: '图书馆',
+            startAt: DateTime.utc(2026, 12, 17, 13),
+          ),
+          campusName: '广州大学 · 大学城校区',
+          clock: () => _now,
         ),
-        campusName: '广州大学 · 大学城校区',
         transportFactory: network.bind,
-        clock: () => _now,
       );
       final earlier = UdpLanRoomAnnouncer(
-        room: _room(
-          code: '111111',
-          spotName: '田径场',
-          startAt: DateTime.utc(2026, 12, 17, 11),
+        session: LocalRoomHostSession(
+          room: _room(
+            code: '111111',
+            spotName: '田径场',
+            startAt: DateTime.utc(2026, 12, 17, 11),
+          ),
+          campusName: '华南师范大学 · 大学城校区',
+          clock: () => _now,
         ),
-        campusName: '华南师范大学 · 大学城校区',
         transportFactory: network.bind,
-        clock: () => _now,
       );
       await later.start();
       await earlier.start();
@@ -381,7 +403,7 @@ void main() {
     });
   });
 
-  testWidgets('共享端开启失败时提示，不崩溃', (tester) async {
+  testWidgets('共享端进入详情自动开启；开启失败时提示，不崩溃', (tester) async {
     final fake = _FakeAnnouncer(throwsOnStart: true);
     await tester.pumpWidget(
       CupertinoApp(
@@ -391,15 +413,15 @@ void main() {
           campusName: '广州大学 · 大学城校区',
           repository: _FakeRoomRepository(),
           clock: () => _now,
-          announcerFactory: (_, _) => fake,
+          announcerFactory: (_) => fake,
+          bleAnnouncerFactory: (_) =>
+              _FakeBleAnnouncer(throwsOnStart: true),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
     await tester.pumpAndSettle();
 
     expect(fake.starts, 1);
@@ -408,7 +430,7 @@ void main() {
     expect(find.text('共享给附近设备'), findsOneWidget);
   });
 
-  testWidgets('共享端手动开启 / 停止，退出页面时自动停止', (tester) async {
+  testWidgets('共享端自动开启，可手动停止 / 重新开启，退出页面时自动停止', (tester) async {
     final fake = _FakeAnnouncer();
     await tester.pumpWidget(
       CupertinoApp(
@@ -418,17 +440,16 @@ void main() {
           campusName: '广州大学 · 大学城校区',
           repository: _FakeRoomRepository(),
           clock: () => _now,
-          announcerFactory: (_, _) => fake,
+          announcerFactory: (_) => fake,
+          bleAnnouncerFactory: (_) => _FakeBleAnnouncer(),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(fake.starts, 1, reason: '进入详情即自动广播');
 
     await tester.drag(find.byType(ListView), const Offset(0, -320));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
-    await tester.pumpAndSettle();
-    expect(fake.starts, 1);
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
     expect(find.text('停止共享给附近设备'), findsOneWidget);
 
@@ -437,6 +458,20 @@ void main() {
     expect(fake.stops, 1);
     expect(find.byKey(const ValueKey('lan-share-status')), findsNothing);
     expect(find.text('共享给附近设备'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('toggle-lan-share')));
+    await tester.pumpAndSettle();
+    expect(fake.starts, 2);
+    expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: const SizedBox.shrink(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fake.stops, 2, reason: '退出页面停止共享');
   });
 
   testWidgets('附近房间：展示发现结果，点进远程详情只读并可关闭', (tester) async {
@@ -451,7 +486,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间');
+    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间 · 点一下直接加入');
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.text('广州大学 · 大学城校区 · 田径场'), findsOneWidget);
 

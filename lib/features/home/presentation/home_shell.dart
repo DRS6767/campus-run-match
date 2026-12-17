@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
+import '../../../core/widgets/glass.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/data/campus_data_updater.dart';
 import '../../campus/data/campus_remote_fetcher.dart';
@@ -68,11 +69,10 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return CupertinoTabScaffold(
-      tabBar: CupertinoTabBar(
-        backgroundColor: c.bg,
+      tabBar: GlassTabBar(
+        backgroundColor: c.glassFillStrong,
         activeColor: c.accent,
         inactiveColor: c.textSecondary,
-        border: Border(top: BorderSide(color: c.separator, width: 0.5)),
         items: const [
           BottomNavigationBarItem(
             icon: Icon(CupertinoIcons.location),

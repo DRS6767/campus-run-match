@@ -208,7 +208,7 @@ void main() {
     expect(saved.note, '改成慢跑 8 公里');
   });
 
-  testWidgets('编辑房间失败：非法距离不请求仓库；限流 / 失效 / 未知错误分别提示并留在弹层', (tester) async {
+  testWidgets('编辑房间失败：非法距离不请求仓库；失效 / 未知错误分别提示并留在弹层', (tester) async {
     final room = RunRoom(
       id: 'room_edit',
       code: '123456',
@@ -222,7 +222,6 @@ void main() {
       expiresAt: _now.add(const Duration(hours: 24)),
     );
     final repo = _FailingEditable(<Object>[
-      const RoomRateLimitedException(),
       const RoomUpdateException(RoomUpdateError.expired),
       Exception('offline'),
     ]);
@@ -240,17 +239,13 @@ void main() {
 
     await tester.enterText(distanceInput, '4');
     await _tapEditSubmit(tester);
-    expect(find.text('操作太频繁，请稍后再试'), findsOneWidget);
+    expect(find.text('房间已失效，无法保存'), findsOneWidget);
     expect(repo.updateCalls, 1);
     expect(find.byKey(const ValueKey('room-edit-submit')), findsOneWidget);
 
     await _tapEditSubmit(tester);
-    expect(find.text('房间已失效，无法保存'), findsOneWidget);
-    expect(repo.updateCalls, 2);
-
-    await _tapEditSubmit(tester);
     expect(find.text('保存失败，请重试'), findsOneWidget);
-    expect(repo.updateCalls, 3);
+    expect(repo.updateCalls, 2);
     expect(find.text('房间详情'), findsOneWidget);
   });
 
