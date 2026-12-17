@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/appearance_controller.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/data/campus_data_updater.dart';
 import '../../campus/data/campus_remote_fetcher.dart';
@@ -22,6 +23,7 @@ class HomeShell extends StatefulWidget {
     this.tileProvider,
     this.runController,
     this.roomRepository,
+    this.appearanceController,
   });
 
   /// 测试 / 假数据注入；默认自建并负责释放。
@@ -30,6 +32,7 @@ class HomeShell extends StatefulWidget {
   final TileProvider? tileProvider;
   final RunListController? runController;
   final RoomRepository? roomRepository;
+  final AppearanceController? appearanceController;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -104,6 +107,7 @@ class _HomeShellState extends State<HomeShell> {
             locationService: widget.locationService,
             runController: _runController,
             roomRepository: _roomRepository,
+            appearanceController: widget.appearanceController,
           ),
         },
       ),

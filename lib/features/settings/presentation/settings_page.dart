@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/appearance_controller.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/domain/campus.dart';
@@ -20,73 +21,127 @@ class SettingsPage extends StatelessWidget {
     this.locationService,
     this.runController,
     this.roomRepository,
+    this.appearanceController,
   });
 
   final CampusSelectionController controller;
   final LocationService? locationService;
   final RunListController? runController;
   final RoomRepository? roomRepository;
+  final AppearanceController? appearanceController;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final c = AppColors.of(context);
-        final campus = controller.selectedCampus;
-        return TabPageScaffold(
-          title: '设置',
-          child: ListView(
-            padding: const EdgeInsets.only(top: AppSpacing.s3),
-            children: [
-              _SettingsRow(
-                label: '已确认校区',
-                detail: campus?.displayName ?? '未设置',
-                trailing: Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 20,
-                  color: c.textTertiary,
-                ),
-                onTap: () => _openCampusActions(context, campus),
-              ),
-              _Separator(color: c.separator),
-              _SettingsRow(
-                key: const ValueKey('campus-data-row'),
-                label: '校区数据',
-                detail: _campusDataDetail(controller),
-                trailing: controller.isRefreshing
-                    ? const CupertinoActivityIndicator()
-                    : Icon(
-                        CupertinoIcons.chevron_forward,
-                        size: 20,
-                        color: c.textTertiary,
-                      ),
-                onTap: controller.isRefreshing
-                    ? null
-                    : () => _checkCampusUpdates(context),
-              ),
-              _Separator(color: c.separator),
-              _SettingsRow(
-                label: '清除本地数据',
-                onTap: () => _confirmClearLocalData(context),
-              ),
-              _Separator(color: c.separator),
-              _SettingsRow(
-                label: '关于',
-                trailing: Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 20,
-                  color: c.textTertiary,
-                ),
-                onTap: () => Navigator.of(context).push(
-                  CupertinoPageRoute<void>(builder: (_) => const AboutPage()),
-                ),
-              ),
-            ],
-          ),
+        final appearance = appearanceController;
+        if (appearance == null) return _buildPage(context);
+        return ListenableBuilder(
+          listenable: appearance,
+          builder: (context, _) => _buildPage(context),
         );
       },
     );
+  }
+
+  Widget _buildPage(BuildContext context) {
+    final c = AppColors.of(context);
+    final campus = controller.selectedCampus;
+    final appearance = appearanceController;
+    return TabPageScaffold(
+      title: '设置',
+      child: ListView(
+        padding: const EdgeInsets.only(top: AppSpacing.s3),
+        children: [
+          _SettingsRow(
+            label: '已确认校区',
+            detail: campus?.displayName ?? '未设置',
+            trailing: Icon(
+              CupertinoIcons.chevron_forward,
+              size: 20,
+              color: c.textTertiary,
+            ),
+            onTap: () => _openCampusActions(context, campus),
+          ),
+          _Separator(color: c.separator),
+          _SettingsRow(
+            key: const ValueKey('campus-data-row'),
+            label: '校区数据',
+            detail: _campusDataDetail(controller),
+            trailing: controller.isRefreshing
+                ? const CupertinoActivityIndicator()
+                : Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 20,
+                    color: c.textTertiary,
+                  ),
+            onTap: controller.isRefreshing
+                ? null
+                : () => _checkCampusUpdates(context),
+          ),
+          _Separator(color: c.separator),
+          if (appearance != null) ...[
+            _SettingsRow(
+              key: const ValueKey('appearance-row'),
+              label: '外观',
+              detail: appearance.mode.label,
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 20,
+                color: c.textTertiary,
+              ),
+              onTap: () => _openAppearanceActions(context),
+            ),
+            _Separator(color: c.separator),
+          ],
+          _SettingsRow(
+            label: '清除本地数据',
+            onTap: () => _confirmClearLocalData(context),
+          ),
+          _Separator(color: c.separator),
+          _SettingsRow(
+            label: '关于',
+            trailing: Icon(
+              CupertinoIcons.chevron_forward,
+              size: 20,
+              color: c.textTertiary,
+            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(CupertinoPageRoute<void>(builder: (_) => const AboutPage())),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openAppearanceActions(BuildContext context) async {
+    final appearance = appearanceController;
+    if (appearance == null) return;
+    final c = AppColors.of(context);
+    final selected = await showCupertinoModalPopup<AppAppearance>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: const Text('选择外观'),
+        actions: [
+          for (final mode in AppAppearance.values)
+            CupertinoActionSheetAction(
+              key: ValueKey('appearance-${mode.name}'),
+              onPressed: () => Navigator.of(sheetContext).pop(mode),
+              child: Text(mode.label),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: const Text('取消'),
+        ),
+      ),
+    );
+    if (!context.mounted || selected == null) return;
+    await appearance.setMode(selected);
   }
 
   Future<void> _openCampusActions(BuildContext context, Campus? campus) async {
