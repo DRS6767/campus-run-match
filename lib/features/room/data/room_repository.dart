@@ -108,3 +108,28 @@ abstract interface class RoomMatchmaker {
 abstract interface class RoomMembershipAware {
   Future<bool> isJoinedMember(String roomId);
 }
+
+/// 刷新轻云匹配池房间失败原因。
+enum RoomRefreshError {
+  disabled,
+  notFound,
+  expired,
+  rateLimited,
+  network,
+  invalidResponse,
+}
+
+class RoomRefreshException implements Exception {
+  const RoomRefreshException(this.kind, [this.message]);
+
+  final RoomRefreshError kind;
+  final String? message;
+
+  @override
+  String toString() => 'RoomRefreshException($kind, $message)';
+}
+
+/// 重新从云端拉取匹配池房间的最新人数 / 公开信息，并更新本机缓存。
+abstract interface class RoomRefreshable {
+  Future<RunRoom> refresh(RunRoom room);
+}

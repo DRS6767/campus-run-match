@@ -17,7 +17,8 @@ class HybridRoomRepository
         RoomOwnershipAware,
         RoomEditable,
         RoomMatchmaker,
-        RoomMembershipAware {
+        RoomMembershipAware,
+        RoomRefreshable {
   HybridRoomRepository({
     required this.local,
     this.cloud,
@@ -138,6 +139,44 @@ class HybridRoomRepository
     if (await _cache.findByRoomId(roomId) != null) return true;
     final localRooms = await local.listAll();
     return localRooms.any((room) => room.id == roomId);
+  }
+
+  @override
+  Future<RunRoom> refresh(RunRoom room) async {
+    final cloudApi = cloud;
+    if (cloudApi == null) {
+      throw const RoomRefreshException(RoomRefreshError.disabled);
+    }
+    final RunRoom? fresh;
+    try {
+      fresh = await cloudApi.findByCode(room.code);
+    } on RoomLookupException catch (error) {
+      throw RoomRefreshException(switch (error.kind) {
+        RoomLookupError.expired => RoomRefreshError.expired,
+        RoomLookupError.rateLimited => RoomRefreshError.rateLimited,
+        RoomLookupError.network => RoomRefreshError.network,
+        RoomLookupError.invalidResponse => RoomRefreshError.invalidResponse,
+      });
+    }
+    if (fresh == null) {
+      // 云端 404：房间已被房主删除或清理，本机缓存 / 成员记录也一并清掉。
+      await _cache.removeById(room.id);
+      await _memberships.removeById(room.id);
+      throw const RoomRefreshException(RoomRefreshError.notFound);
+    }
+    final cached = await _cache.findByRoomId(room.id);
+    if (cached != null) {
+      await _cache.save(
+        CloudCachedRoom(room: fresh, ownerToken: cached.ownerToken),
+      );
+    }
+    final membership = await _memberships.findByRoomId(room.id);
+    if (membership != null) {
+      await _memberships.save(
+        CloudMemberRoom(room: fresh, memberToken: membership.memberToken),
+      );
+    }
+    return fresh;
   }
 
   @override

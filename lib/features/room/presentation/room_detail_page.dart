@@ -123,6 +123,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _copyingCode = false;
   bool _codeCopied = false;
   bool _copyFailed = false;
+  bool _refreshBusy = false;
+  bool _roomGone = false;
+  bool _refreshFailed = false;
+  String? _refreshMessage;
 
   Coordinate? get _spotCoordinate {
     final campus = widget.campus;
@@ -142,6 +146,59 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       widget.campus != null &&
       widget.repository is RoomEditable &&
       !_room.isExpiredAt((widget.clock ?? DateTime.now)());
+
+  bool get _canRefresh =>
+      _room.isPool &&
+      _room.isCloud &&
+      !_roomGone &&
+      widget.repository is RoomRefreshable &&
+      !_room.isExpiredAt((widget.clock ?? DateTime.now)());
+
+  Future<void> _refreshPool() async {
+    if (_refreshBusy || !_canRefresh) return;
+    final refresher = widget.repository as RoomRefreshable;
+    setState(() {
+      _refreshBusy = true;
+      _refreshFailed = false;
+      _refreshMessage = null;
+    });
+    try {
+      final fresh = await refresher.refresh(_room);
+      if (!mounted) return;
+      final unchanged =
+          fresh.joinedCount == _room.joinedCount &&
+          fresh.maxMembers == _room.maxMembers;
+      setState(() {
+        _refreshBusy = false;
+        _room = fresh;
+        _refreshMessage = unchanged
+            ? '已是最新：${fresh.joinedCount} / ${fresh.maxMembers} 人'
+            : '已刷新：当前 ${fresh.joinedCount} / ${fresh.maxMembers} 人';
+      });
+    } on RoomRefreshException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _refreshBusy = false;
+        _refreshFailed = true;
+        if (error.kind == RoomRefreshError.notFound) _roomGone = true;
+        _refreshMessage = switch (error.kind) {
+          RoomRefreshError.disabled => '快速匹配暂未开启',
+          RoomRefreshError.notFound => '房间已不存在，可能房主已退出或已过期',
+          RoomRefreshError.expired => '房间已过期',
+          RoomRefreshError.rateLimited => '操作太频繁，请稍后再试',
+          RoomRefreshError.network => '刷新失败，请检查网络后重试',
+          RoomRefreshError.invalidResponse => '刷新失败：服务返回异常',
+        };
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _refreshBusy = false;
+        _refreshFailed = true;
+        _refreshMessage = '刷新失败，请重试';
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -573,7 +630,27 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   _InfoRow(
                     label: '人数',
                     value: '${room.joinedCount} / ${room.maxMembers} 人',
+                    valueKey: const ValueKey('room-joined-count'),
                   ),
+                  if (_canRefresh) ...[
+                    const SizedBox(height: AppSpacing.s2),
+                    SecondaryButton(
+                      key: const ValueKey('refresh-pool-button'),
+                      label: _refreshBusy ? '刷新中…' : '刷新匹配进度',
+                      onPressed: _refreshBusy ? null : _refreshPool,
+                    ),
+                  ],
+                  if (_refreshMessage != null) ...[
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      _refreshMessage!,
+                      key: const ValueKey('refresh-pool-message'),
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(
+                        color: _refreshFailed ? c.textPrimary : c.textSecondary,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(label: '备注', value: room.note ?? '无'),
                   const SizedBox(height: AppSpacing.s3),
@@ -797,10 +874,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+  const _InfoRow({required this.label, required this.value, this.valueKey});
 
   final String label;
   final String value;
+  final Key? valueKey;
 
   @override
   Widget build(BuildContext context) {
@@ -809,7 +887,11 @@ class _InfoRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
-        Text(value, style: AppText.body.copyWith(color: c.textPrimary)),
+        Text(
+          value,
+          key: valueKey,
+          style: AppText.body.copyWith(color: c.textPrimary),
+        ),
       ],
     );
   }
