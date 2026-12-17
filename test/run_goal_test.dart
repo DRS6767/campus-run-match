@@ -165,6 +165,73 @@ void main() {
       expect(await broken.load(), isNull);
       expect(await broken.save(3), isFalse);
     });
+
+    test('配速提示：等待配速 / 比目标快 / 稳定（±5 秒）/ 比目标慢', () {
+      final waiting = runPaceGuidance(
+        targetSPerKm: 330,
+        avgPaceSPerKm: 0,
+        distanceM: 0,
+      );
+      expect(waiting.hasPace, isFalse);
+      expect(waiting.deltaS, isNull);
+      expect(waiting.targetLabel, "5'30\"");
+      expect(waiting.message, "目标配速 5'30\" · 等待配速");
+
+      final faster = runPaceGuidance(
+        targetSPerKm: 330,
+        avgPaceSPerKm: 300,
+        distanceM: 1000,
+      );
+      expect(faster.isFaster, isTrue);
+      expect(faster.isSlower, isFalse);
+      expect(faster.deltaS, -30);
+      expect(faster.message, "比目标快 30 秒/km · 目标 5'30\"");
+
+      final slower = runPaceGuidance(
+        targetSPerKm: 330,
+        avgPaceSPerKm: 360.2,
+        distanceM: 1000,
+      );
+      expect(slower.isSlower, isTrue);
+      expect(slower.isFaster, isFalse);
+      expect(slower.deltaS, 30);
+      expect(slower.message, "比目标慢 30 秒/km · 目标 5'30\"");
+
+      final onTarget = runPaceGuidance(
+        targetSPerKm: 330,
+        avgPaceSPerKm: 325.2,
+        distanceM: 1000,
+      );
+      expect(onTarget.isOnTarget, isTrue, reason: '相差四舍五入 5 秒内算稳定');
+      expect(onTarget.message, "目标配速 5'30\" · 配速稳定");
+
+      final noDistance = runPaceGuidance(
+        targetSPerKm: 300,
+        avgPaceSPerKm: 250,
+        distanceM: double.nan,
+      );
+      expect(noDistance.hasPace, isFalse);
+      expect(noDistance.message, "目标配速 5'00\" · 等待配速");
+    });
+
+    test('目标配速存储：读取 / 保存 / 取消 / 非法值 / 异常安全', () async {
+      final store = RunGoalStore();
+      expect(await store.loadPace(), isNull);
+      expect(await store.savePace(330), isTrue);
+      expect(await store.loadPace(), 330);
+      expect(await store.savePace(null), isTrue);
+      expect(await store.loadPace(), isNull);
+      expect(await store.savePace(119), isFalse);
+      expect(await store.savePace(1201), isFalse);
+      expect(await store.savePace(120), isTrue);
+      expect(await store.savePace(1200), isTrue);
+
+      final broken = RunGoalStore(
+        prefsFactory: () async => throw Exception('prefs unavailable'),
+      );
+      expect(await broken.loadPace(), isNull);
+      expect(await broken.savePace(300), isFalse);
+    });
   });
 
   group('跑步页距离目标', () {
@@ -259,12 +326,81 @@ void main() {
       expect(_textOf(tester, 'run-goal-status'), '目标已达成');
     });
 
-    testWidgets('小屏 320×568 显示目标进度时不溢出，结束按钮仍可点', (tester) async {
+    testWidgets('目标配速显示实时快慢，可改配速并保存，也可取消', (tester) async {
+      SharedPreferences.setMockInitialValues({'run_pace_goal_s_v1': 330});
+      final runController = RunListController(
+        repository: _MemoryRunRepository(),
+      );
+      addTearDown(runController.dispose);
+      final service = _FakeRunLocationService();
+      addTearDown(service.close);
+
+      await _openTrackingPage(
+        tester,
+        service: service,
+        runController: runController,
+      );
+      expect(find.text("配速 5'30\""), findsOneWidget);
+      expect(_textOf(tester, 'run-pace-guidance'), "目标配速 5'30\" · 等待配速");
+
+      final start = DateTime.utc(2026, 12, 17, 8, 30);
+      service.emit(_fixAt(const Coordinate(23.041452, 113.377235), at: start));
+      await tester.pump();
+      service.emit(
+        _fixAt(
+          const Coordinate(23.041902, 113.377235),
+          at: start.add(const Duration(seconds: 10)),
+        ),
+      );
+      await tester.pump();
+      service.emit(
+        _fixAt(
+          const Coordinate(23.042352, 113.377235),
+          at: start.add(const Duration(seconds: 20)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+      // 100 m / 30 s ≈ 5'00"/km，比 5'30" 目标快 30 秒。
+      expect(_textOf(tester, 'run-pace-guidance'), "比目标快 30 秒/km · 目标 5'30\"");
+
+      // 暂停后计时不再变化，便于稳定验证改配速后的提示。
+      await tester.tap(find.byKey(const ValueKey('run-pause-toggle')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('run-pace-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('目标配速'), findsOneWidget);
+      expect(find.text("5'30\" / km（当前）"), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('run-pace-300')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text("配速 5'00\""), findsOneWidget);
+      expect(_textOf(tester, 'run-pace-guidance'), "目标配速 5'00\" · 配速稳定");
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt(runPaceGoalCacheKey), 300);
+
+      await tester.tap(find.byKey(const ValueKey('run-pace-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const ValueKey('run-pace-clear')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('设配速'), findsOneWidget);
+      expect(find.byKey(const ValueKey('run-pace-guidance')), findsNothing);
+      expect(prefs.containsKey(runPaceGoalCacheKey), isFalse);
+    });
+
+    testWidgets('小屏 320×568 同时显示目标和配速提示时不溢出', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      SharedPreferences.setMockInitialValues({'run_goal_km_v1': 10.0});
+      SharedPreferences.setMockInitialValues({
+        'run_goal_km_v1': 10.0,
+        'run_pace_goal_s_v1': 300,
+      });
       final runController = RunListController(
         repository: _MemoryRunRepository(),
       );
@@ -279,6 +415,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.byKey(const ValueKey('run-goal-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('run-pace-guidance')), findsOneWidget);
       expect(find.byKey(const ValueKey('run-finish-button')), findsOneWidget);
     });
   });

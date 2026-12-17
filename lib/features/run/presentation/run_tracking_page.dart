@@ -49,6 +49,7 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
   late final RunGoalStore _goalStore = widget.goalStore ?? RunGoalStore();
   final RunTrackingController _tracking = RunTrackingController();
   double? _goalKm;
+  int? _paceGoalS;
   bool _allowPop = false;
 
   @override
@@ -56,12 +57,19 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
     super.initState();
     _tracking.start(_service);
     _loadGoal();
+    _loadPaceGoal();
   }
 
   Future<void> _loadGoal() async {
     final goal = await _goalStore.load();
     if (!mounted || goal == _goalKm) return;
     setState(() => _goalKm = goal);
+  }
+
+  Future<void> _loadPaceGoal() async {
+    final pace = await _goalStore.loadPace();
+    if (!mounted || pace == _paceGoalS) return;
+    setState(() => _paceGoalS = pace);
   }
 
   Future<void> _editGoal() async {
@@ -122,6 +130,66 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
       return;
     }
     setState(() => _goalKm = goal);
+  }
+
+  Future<void> _editPaceGoal() async {
+    if (!mounted) return;
+    final c = AppColors.of(context);
+    final current = _paceGoalS;
+    // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
+    final selected = await showCupertinoModalPopup<double>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: const Text('目标配速'),
+        message: const Text('只保存在本机，开跑后按当前平均配速提示快慢。'),
+        actions: [
+          for (final pace in runPaceGoalPresetsS)
+            CupertinoActionSheetAction(
+              key: ValueKey('run-pace-$pace'),
+              onPressed: () => Navigator.of(sheetContext).pop(pace.toDouble()),
+              child: Text(
+                current == pace
+                    ? '${formatRunPace(pace.toDouble())} / km（当前）'
+                    : '${formatRunPace(pace.toDouble())} / km',
+              ),
+            ),
+          if (current != null)
+            CupertinoActionSheetAction(
+              key: const ValueKey('run-pace-clear'),
+              onPressed: () => Navigator.of(sheetContext).pop(0.0),
+              child: const Text('不设配速'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: const Text('取消'),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final goal = selected <= 0 ? null : selected.round();
+    final saved = await _goalStore.savePace(goal);
+    if (!mounted) return;
+    if (!saved) {
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('保存失败'),
+          content: const Text('没有保存目标配速，请再试一次。'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    setState(() => _paceGoalS = goal);
   }
 
   @override
@@ -290,30 +358,54 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                 ],
               ),
             ),
-            const Spacer(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (statusText.isNotEmpty) ...[
-                  Text(
-                    statusText,
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                  const SizedBox(width: AppSpacing.s2),
-                ],
-                CupertinoButton(
-                  key: const ValueKey('run-goal-button'),
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, AppSpacing.minTouch),
-                  onPressed: _editGoal,
-                  child: Text(
-                    _goalKm == null
-                        ? '设目标'
-                        : '目标 ${formatRunGoalLabel(_goalKm!)}',
-                    style: AppText.caption.copyWith(color: c.accent),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (statusText.isNotEmpty) ...[
+                        Text(
+                          statusText,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.s2),
+                      ],
+                      CupertinoButton(
+                        key: const ValueKey('run-goal-button'),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, AppSpacing.minTouch),
+                        onPressed: _editGoal,
+                        child: Text(
+                          _goalKm == null
+                              ? '设目标'
+                              : '目标 ${formatRunGoalLabel(_goalKm!)}',
+                          style: AppText.caption.copyWith(color: c.accent),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s1),
+                      CupertinoButton(
+                        key: const ValueKey('run-pace-button'),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, AppSpacing.minTouch),
+                        onPressed: _editPaceGoal,
+                        child: Text(
+                          _paceGoalS == null
+                              ? '设配速'
+                              : '配速 ${formatRunPace(_paceGoalS!.toDouble())}',
+                          style: AppText.caption.copyWith(color: c.accent),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -367,7 +459,9 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
       _tracking.avgPaceSPerKm,
       distanceM: _tracking.distanceM,
     );
+    final hasAnyGoal = _goalKm != null || _paceGoalS != null;
 
+    // 内容区可滚动、底部按钮固定：小屏加目标 / 配速提示时也不会把操作按钮顶出屏幕。
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -378,79 +472,104 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: AppSpacing.s1),
-          Row(
-            children: [
-              _StatColumn(
-                valueKey: const ValueKey('run-distance'),
-                value: '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
-                label: '距离',
-              ),
-              _StatColumn(
-                valueKey: const ValueKey('run-duration'),
-                value: formatRunDuration(_tracking.durationS),
-                label: '时长',
-              ),
-              _StatColumn(
-                valueKey: const ValueKey('run-pace'),
-                value: paceText,
-                label: '配速',
-              ),
-            ],
-          ),
-          if (_goalKm == null)
-            const SizedBox(height: AppSpacing.s3)
-          else ...[
-            const SizedBox(height: AppSpacing.s2),
-            _GoalProgressBlock(
-              goal: runGoalProgress(
-                goalKm: _goalKm!,
-                distanceM: _tracking.distanceM,
-                durationS: _tracking.durationS,
-                avgPaceSPerKm: _tracking.avgPaceSPerKm,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s2),
-          ],
-          _RunTrackMap(
-            points: _tracking.points,
-            initialCenter: widget.initialCenter,
-            tileProvider: widget.tileProvider,
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          SizedBox(
-            height: AppSpacing.s3,
-            child: Center(
-              child: isStarting
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CupertinoActivityIndicator(),
-                        const SizedBox(width: AppSpacing.s1),
-                        Text(
-                          '正在获取定位…',
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: AppSpacing.s1),
+                  Row(
+                    children: [
+                      _StatColumn(
+                        valueKey: const ValueKey('run-distance'),
+                        value:
+                            '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
+                        label: '距离',
+                      ),
+                      _StatColumn(
+                        valueKey: const ValueKey('run-duration'),
+                        value: formatRunDuration(_tracking.durationS),
+                        label: '时长',
+                      ),
+                      _StatColumn(
+                        valueKey: const ValueKey('run-pace'),
+                        value: paceText,
+                        label: '配速',
+                      ),
+                    ],
+                  ),
+                  if (!hasAnyGoal)
+                    const SizedBox(height: AppSpacing.s3)
+                  else ...[
+                    const SizedBox(height: AppSpacing.s2),
+                    if (_goalKm != null)
+                      _GoalProgressBlock(
+                        goal: runGoalProgress(
+                          goalKm: _goalKm!,
+                          distanceM: _tracking.distanceM,
+                          durationS: _tracking.durationS,
+                          avgPaceSPerKm: _tracking.avgPaceSPerKm,
                         ),
-                      ],
-                    )
-                  : isPaused
-                  ? Text(
-                      '已暂停，点「继续」接着记录',
-                      style: AppText.caption.copyWith(color: c.textSecondary),
-                    )
-                  : _tracking.splits.isNotEmpty
-                  ? Text(
-                      '第 ${_tracking.splits.last.index} 公里 · '
-                      '${formatRunPace(_tracking.splits.last.durationS.toDouble())}',
-                      key: const ValueKey('run-latest-split'),
-                      style: AppText.caption.copyWith(color: c.textSecondary),
-                    )
-                  : const SizedBox.shrink(),
+                      ),
+                    if (_goalKm != null && _paceGoalS != null)
+                      const SizedBox(height: AppSpacing.s1),
+                    if (_paceGoalS != null)
+                      _PaceGuidanceLine(
+                        guidance: runPaceGuidance(
+                          targetSPerKm: _paceGoalS!,
+                          avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                          distanceM: _tracking.distanceM,
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.s2),
+                  ],
+                  _RunTrackMap(
+                    points: _tracking.points,
+                    initialCenter: widget.initialCenter,
+                    tileProvider: widget.tileProvider,
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  SizedBox(
+                    height: AppSpacing.s3,
+                    child: Center(
+                      child: isStarting
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const CupertinoActivityIndicator(),
+                                const SizedBox(width: AppSpacing.s1),
+                                Text(
+                                  '正在获取定位…',
+                                  style: AppText.caption.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : isPaused
+                          ? Text(
+                              '已暂停，点「继续」接着记录',
+                              style: AppText.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            )
+                          : _tracking.splits.isNotEmpty
+                          ? Text(
+                              '第 ${_tracking.splits.last.index} 公里 · '
+                              '${formatRunPace(_tracking.splits.last.durationS.toDouble())}',
+                              key: const ValueKey('run-latest-split'),
+                              style: AppText.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s1),
+                ],
+              ),
             ),
           ),
-          const Spacer(),
           Row(
             children: [
               Expanded(
@@ -546,6 +665,26 @@ class _GoalProgressBlock extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PaceGuidanceLine extends StatelessWidget {
+  const _PaceGuidanceLine({required this.guidance});
+
+  final PaceGuidance guidance;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Text(
+      guidance.message,
+      key: const ValueKey('run-pace-guidance'),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.caption.copyWith(
+        color: guidance.hasPace ? c.textPrimary : c.textSecondary,
+      ),
     );
   }
 }
