@@ -10,7 +10,11 @@ import 'room_repository.dart';
 /// - 退出：云房主房间会请求云端删除并清缓存；本机房间仍只删本机记录；
 /// - 清除数据：只清本机缓存 / 匿名设备 ID / 令牌，云端房间最迟 24h 自动清理。
 class HybridRoomRepository
-    implements RoomRepository, CloudRoomAware, RoomOwnershipAware {
+    implements
+        RoomRepository,
+        CloudRoomAware,
+        RoomOwnershipAware,
+        RoomEditable {
   HybridRoomRepository({required this.local, this.cloud, CloudRoomCache? cache})
     : _cache = cache ?? CloudRoomCache();
 
@@ -94,6 +98,52 @@ class HybridRoomRepository
     if (await _cache.findByRoomId(roomId) != null) return true;
     final localRooms = await local.listAll();
     return localRooms.any((room) => room.id == roomId);
+  }
+
+  @override
+  Future<RunRoom> update({
+    required String roomId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  }) async {
+    final cached = await _cache.findByRoomId(roomId);
+    if (cached != null) {
+      final cloudApi = cloud;
+      if (cloudApi == null) {
+        throw const RoomUpdateException(RoomUpdateError.network);
+      }
+      final updated = await cloudApi.update(
+        code: cached.room.code,
+        ownerToken: cached.ownerToken,
+        campusId: cached.room.campusId,
+        spotId: spotId,
+        spotName: spotName,
+        startAt: startAt,
+        maxMembers: maxMembers,
+        distanceKm: distanceKm,
+        paceText: paceText,
+        note: note,
+      );
+      await _cache.save(
+        CloudCachedRoom(room: updated, ownerToken: cached.ownerToken),
+      );
+      return updated;
+    }
+    return local.update(
+      roomId: roomId,
+      spotId: spotId,
+      spotName: spotName,
+      startAt: startAt,
+      maxMembers: maxMembers,
+      distanceKm: distanceKm,
+      paceText: paceText,
+      note: note,
+    );
   }
 
   @override

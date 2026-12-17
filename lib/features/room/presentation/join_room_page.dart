@@ -47,6 +47,13 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
     return campusId;
   }
 
+  Campus? _campusFor(String campusId) {
+    for (final campus in widget.campuses) {
+      if (campus.id == campusId) return campus;
+    }
+    return null;
+  }
+
   Coordinate? _spotCoordinateFor(RunRoom room) {
     for (final campus in widget.campuses) {
       if (campus.id != room.campusId) continue;
@@ -129,6 +136,7 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
         builder: (_) => RoomDetailPage(
           room: room!,
           campusName: _campusNameFor(room.campusId),
+          campus: _campusFor(room.campusId),
           repository: widget.repository,
           clock: widget.clock,
           remote: cloudRemote,

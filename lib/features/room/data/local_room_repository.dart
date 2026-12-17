@@ -10,7 +10,7 @@ import 'room_draft_store.dart';
 import 'room_repository.dart';
 
 /// 纯本地房间仓库：存 SharedPreferences `rooms_v1`，设备匿名 ID 存 `device_id_v1`。
-class LocalRoomRepository implements RoomRepository {
+class LocalRoomRepository implements RoomRepository, RoomEditable {
   LocalRoomRepository({
     SharedPreferences? preferences,
     String Function()? idGenerator,
@@ -96,6 +96,55 @@ class LocalRoomRepository implements RoomRepository {
     rooms.add(room);
     await _writeRooms(prefs, rooms);
     return room;
+  }
+
+  @override
+  Future<RunRoom> update({
+    required String roomId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  }) async {
+    if (spotId.trim().isEmpty || spotName.trim().isEmpty) {
+      throw ArgumentError('spotId / spotName 不能为空');
+    }
+    if (maxMembers < 2 || maxMembers > 20) {
+      throw ArgumentError.value(maxMembers, 'maxMembers', '必须在 2–20 之间');
+    }
+    if (distanceKm != null && (!distanceKm.isFinite || distanceKm <= 0)) {
+      throw ArgumentError.value(distanceKm, 'distanceKm', '必须大于 0');
+    }
+
+    final prefs = await _prefs();
+    final rooms = await _readRooms(prefs);
+    final index = rooms.indexWhere((room) => room.id == roomId);
+    if (index < 0) {
+      throw const RoomUpdateException(RoomUpdateError.notFound);
+    }
+    final existing = rooms[index];
+    final updated = RunRoom(
+      id: existing.id,
+      code: existing.code,
+      campusId: existing.campusId,
+      spotId: spotId.trim(),
+      spotName: spotName.trim(),
+      startAt: startAt.toUtc(),
+      distanceKm: distanceKm,
+      paceText: _optionalText(paceText),
+      maxMembers: maxMembers,
+      note: _optionalText(note),
+      hostDeviceId: existing.hostDeviceId,
+      createdAt: existing.createdAt,
+      expiresAt: existing.expiresAt,
+      isCloud: existing.isCloud,
+    );
+    rooms[index] = updated;
+    await _writeRooms(prefs, rooms);
+    return updated;
   }
 
   @override

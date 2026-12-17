@@ -33,7 +33,7 @@ Future<RunRoom?> showCreateRoomSheet(
   return showCupertinoModalPopup<RunRoom>(
     context: context,
     barrierColor: colors.scrim,
-    builder: (sheetContext) => _CreateRoomSheet(
+    builder: (sheetContext) => _RoomFormSheet(
       campus: campus,
       repository: repository,
       clock: clock,
@@ -43,26 +43,56 @@ Future<RunRoom?> showCreateRoomSheet(
   );
 }
 
-class _CreateRoomSheet extends StatefulWidget {
-  const _CreateRoomSheet({
-    required this.campus,
-    required this.repository,
-    this.clock,
-    this.initialDraft,
-    required this.draftStore,
-  });
-
-  final Campus campus;
-  final RoomRepository repository;
-  final DateTime Function()? clock;
-  final RoomDraft? initialDraft;
-  final RoomDraftStore draftStore;
-
-  @override
-  State<_CreateRoomSheet> createState() => _CreateRoomSheetState();
+/// 编辑已有房间（本机房间或本机拥有的轻云房间）的公开字段；
+/// 房间码、校区、创建时间与过期时间不变。
+Future<RunRoom?> showEditRoomSheet(
+  BuildContext context, {
+  required Campus campus,
+  required RunRoom room,
+  required RoomEditable editable,
+  DateTime Function()? clock,
+}) async {
+  final colors = AppColors.of(context);
+  return showCupertinoModalPopup<RunRoom>(
+    context: context,
+    barrierColor: colors.scrim,
+    builder: (sheetContext) => _RoomFormSheet(
+      campus: campus,
+      editable: editable,
+      clock: clock,
+      editingRoom: room,
+    ),
+  );
 }
 
-class _CreateRoomSheetState extends State<_CreateRoomSheet> {
+class _RoomFormSheet extends StatefulWidget {
+  const _RoomFormSheet({
+    required this.campus,
+    this.repository,
+    this.editable,
+    this.clock,
+    this.initialDraft,
+    this.draftStore,
+    this.editingRoom,
+  }) : assert(
+         (editingRoom != null && editable != null) ||
+             (editingRoom == null && repository != null && draftStore != null),
+         '创建需要 repository 与 draftStore，编辑需要 editingRoom 与 editable',
+       );
+
+  final Campus campus;
+  final RoomRepository? repository;
+  final RoomEditable? editable;
+  final DateTime Function()? clock;
+  final RoomDraft? initialDraft;
+  final RoomDraftStore? draftStore;
+  final RunRoom? editingRoom;
+
+  @override
+  State<_RoomFormSheet> createState() => _RoomFormSheetState();
+}
+
+class _RoomFormSheetState extends State<_RoomFormSheet> {
   final TextEditingController _distanceController = TextEditingController();
   final TextEditingController _paceController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
@@ -75,11 +105,32 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
+  bool get _isEdit => widget.editingRoom != null;
+
   @override
   void initState() {
     super.initState();
     final spots = widget.campus.spots;
     var spot = spots.isEmpty ? null : spots.first;
+    final editing = widget.editingRoom;
+    if (editing != null) {
+      for (final candidate in spots) {
+        if (candidate.id == editing.spotId) {
+          spot = candidate;
+          break;
+        }
+      }
+      _selectedSpot = spot;
+      _maxMembers = editing.maxMembers.clamp(2, 20).toInt();
+      final distance = editing.distanceKm;
+      if (distance != null) {
+        _distanceController.text = _formatDraftDistance(distance);
+      }
+      _paceController.text = editing.paceText ?? '';
+      _noteController.text = editing.note ?? '';
+      _startAt = editing.startAt.toLocal();
+      return;
+    }
     final draft = widget.initialDraft;
     if (draft?.spotId != null) {
       for (final candidate in spots) {
@@ -153,6 +204,10 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
     if (_submitting) return;
     final c = AppColors.of(context);
     final now = _now();
+    final maxDate = now.add(const Duration(days: 14));
+    final initial = _startAt.isBefore(now)
+        ? now
+        : (_startAt.isAfter(maxDate) ? maxDate : _startAt);
     var picked = _startAt;
     final result = await showCupertinoModalPopup<DateTime>(
       context: context,
@@ -195,9 +250,9 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
                     key: const ValueKey('room-start-picker'),
                     mode: CupertinoDatePickerMode.dateAndTime,
                     use24hFormat: true,
-                    initialDateTime: _startAt,
+                    initialDateTime: initial,
                     minimumDate: now,
-                    maximumDate: now.add(const Duration(days: 14)),
+                    maximumDate: maxDate,
                     onDateTimeChanged: (value) => picked = value,
                   ),
                 ),
@@ -243,30 +298,45 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
       _error = null;
     });
 
+    final editing = widget.editingRoom;
     try {
-      final room = await widget.repository.create(
-        campusId: widget.campus.id,
-        spotId: spot.id,
-        spotName: spot.name,
-        startAt: _startAt,
-        maxMembers: _maxMembers,
-        distanceKm: distanceKm,
-        paceText: paceText.isEmpty ? null : paceText,
-        note: note.isEmpty ? null : note,
-      );
-      if (!mounted) return;
-      try {
-        await widget.draftStore.save(
-          RoomDraft(
-            spotId: spot.id,
-            maxMembers: _maxMembers,
-            distanceKm: distanceKm,
-            paceText: paceText.isEmpty ? null : paceText,
-            note: note.isEmpty ? null : note,
-          ),
+      final RunRoom room;
+      if (editing != null) {
+        room = await widget.editable!.update(
+          roomId: editing.id,
+          spotId: spot.id,
+          spotName: spot.name,
+          startAt: _startAt,
+          maxMembers: _maxMembers,
+          distanceKm: distanceKm,
+          paceText: paceText.isEmpty ? null : paceText,
+          note: note.isEmpty ? null : note,
         );
-      } catch (_) {
-        // 草稿保存失败不影响已创建的房间。
+      } else {
+        room = await widget.repository!.create(
+          campusId: widget.campus.id,
+          spotId: spot.id,
+          spotName: spot.name,
+          startAt: _startAt,
+          maxMembers: _maxMembers,
+          distanceKm: distanceKm,
+          paceText: paceText.isEmpty ? null : paceText,
+          note: note.isEmpty ? null : note,
+        );
+        if (!mounted) return;
+        try {
+          await widget.draftStore!.save(
+            RoomDraft(
+              spotId: spot.id,
+              maxMembers: _maxMembers,
+              distanceKm: distanceKm,
+              paceText: paceText.isEmpty ? null : paceText,
+              note: note.isEmpty ? null : note,
+            ),
+          );
+        } catch (_) {
+          // 草稿保存失败不影响已创建的房间。
+        }
       }
       if (!mounted) return;
       Navigator.of(context).pop(room);
@@ -276,11 +346,22 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
         _submitting = false;
         _error = '操作太频繁，请稍后再试';
       });
+    } on RoomUpdateException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = switch (error.kind) {
+          RoomUpdateError.notFound ||
+          RoomUpdateError.expired ||
+          RoomUpdateError.forbidden => '房间已失效，无法保存',
+          _ => '保存失败，请重试',
+        };
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = '创建失败，请重试';
+        _error = editing != null ? '保存失败，请重试' : '创建失败，请重试';
       });
     }
   }
@@ -333,12 +414,16 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
                       child: Row(
                         children: [
                           Text(
-                            '创建房间',
+                            _isEdit ? '编辑房间' : '创建房间',
                             style: AppText.title.copyWith(color: c.textPrimary),
                           ),
                           const Spacer(),
                           CupertinoButton(
-                            key: const ValueKey('room-create-cancel'),
+                            key: ValueKey(
+                              _isEdit
+                                  ? 'room-edit-cancel'
+                                  : 'room-create-cancel',
+                            ),
                             padding: EdgeInsets.zero,
                             minimumSize: const Size(0, AppSpacing.minTouch),
                             onPressed: _submitting
@@ -356,7 +441,7 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
                     _FieldLabel('集合点'),
                     if (spots.isEmpty)
                       Text(
-                        '这个校区还没有集合点，先补集合点再来创建房间。',
+                        '这个校区还没有集合点，先补集合点再${_isEdit ? '编辑' : '创建'}房间。',
                         style: AppText.caption.copyWith(color: c.textSecondary),
                       )
                     else
@@ -429,14 +514,20 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
                       const SizedBox(height: AppSpacing.s1),
                       Text(
                         _error!,
-                        key: const ValueKey('room-create-error'),
+                        key: ValueKey(
+                          _isEdit ? 'room-edit-error' : 'room-create-error',
+                        ),
                         style: AppText.caption.copyWith(color: c.textPrimary),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.s3),
                     PrimaryButton(
-                      key: const ValueKey('room-create-submit'),
-                      label: _submitting ? '创建中…' : '创建',
+                      key: ValueKey(
+                        _isEdit ? 'room-edit-submit' : 'room-create-submit',
+                      ),
+                      label: _isEdit
+                          ? (_submitting ? '保存中…' : '保存')
+                          : (_submitting ? '创建中…' : '创建'),
                       onPressed: _submitting || spots.isEmpty ? null : _submit,
                     ),
                   ],

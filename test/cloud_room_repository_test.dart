@@ -275,6 +275,140 @@ void main() {
     expect(prefs.getString('room_draft_v1'), isNull);
   });
 
+  test('编辑房间：轻云房主走 PUT 并更新缓存、保留令牌；本机房间只改本机；未知房间报 notFound', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final transport = _QueueTransport([
+      () async => CloudRoomResponse(
+        statusCode: 201,
+        body: jsonEncode(<String, dynamic>{
+          'room': _serverRoom(),
+          'owner_token': 'tok-1',
+        }),
+      ),
+      () async => CloudRoomResponse(
+        statusCode: 200,
+        body: jsonEncode(<String, dynamic>{
+          'room': <String, dynamic>{
+            ..._serverRoom(),
+            'spot_id': 'gzdx-gym',
+            'spot_name': '体育馆',
+            'max_members': 6,
+            'distance_km': null,
+            'pace_text': null,
+            'note': '慢跑',
+          },
+        }),
+      ),
+      () async => const CloudRoomResponse(statusCode: 204, body: ''),
+    ]);
+    final local = LocalRoomRepository(
+      preferences: prefs,
+      idGenerator: () => 'local-1',
+      codeGenerator: () => '111111',
+      clock: () => now,
+    );
+    final hybrid = HybridRoomRepository(
+      local: local,
+      cloud: CloudRoomApi(
+        baseUrl: 'https://rooms.example.dev',
+        transport: transport,
+      ),
+    );
+
+    await hybrid.create(
+      campusId: 'gzdx-dxc',
+      spotId: 'gzdx-track',
+      spotName: '田径场',
+      startAt: DateTime.utc(2026, 12, 17, 12),
+      maxMembers: 4,
+    );
+    final updated = await hybrid.update(
+      roomId: 'cloud-1',
+      spotId: 'gzdx-gym',
+      spotName: '体育馆',
+      startAt: DateTime.utc(2026, 12, 17, 13, 30),
+      maxMembers: 6,
+      note: '慢跑',
+    );
+    expect(updated.isCloud, isTrue);
+    expect(updated.code, '654321');
+    expect(updated.spotName, '体育馆');
+    expect(updated.maxMembers, 6);
+    expect(updated.distanceKm, isNull);
+    expect(updated.paceText, isNull);
+    expect(updated.note, '慢跑');
+
+    expect(transport.requests, hasLength(2));
+    final updateRequest = transport.requests.last;
+    expect(updateRequest.method, 'PUT');
+    expect(
+      updateRequest.uri.toString(),
+      'https://rooms.example.dev/v1/rooms/654321',
+    );
+    expect(updateRequest.headers['authorization'], 'Bearer tok-1');
+    final sent = jsonDecode(updateRequest.body!) as Map<String, dynamic>;
+    expect(sent['campus_id'], 'gzdx-dxc');
+    expect(sent['spot_id'], 'gzdx-gym');
+    expect(sent['max_members'], 6);
+    expect(sent.containsKey('distance_km'), isFalse);
+    expect(sent.containsKey('pace_text'), isFalse);
+
+    final cached = await hybrid.findByCode('654321');
+    expect(cached?.spotName, '体育馆');
+    expect(transport.requests, hasLength(2), reason: '编辑后缓存已更新，查房不再联网');
+    expect((await hybrid.listAll()).single.spotName, '体育馆');
+
+    await hybrid.leave('cloud-1');
+    expect(transport.requests, hasLength(3));
+    expect(transport.requests.last.method, 'DELETE');
+    expect(transport.requests.last.headers['authorization'], 'Bearer tok-1');
+
+    // 本机房间编辑只写本机，不请求云端。
+    final localRoom = await local.create(
+      campusId: 'gzdx-dxc',
+      spotId: 'gzdx-track',
+      spotName: '田径场',
+      startAt: DateTime.utc(2026, 12, 17, 12),
+      maxMembers: 4,
+    );
+    final localUpdated = await hybrid.update(
+      roomId: localRoom.id,
+      spotId: 'gzdx-library',
+      spotName: '广州大学图书馆 (总馆)',
+      startAt: DateTime.utc(2026, 12, 17, 14),
+      maxMembers: 5,
+      distanceKm: 4.5,
+      paceText: "6'00\"",
+      note: '本机改',
+    );
+    expect(transport.requests, hasLength(3));
+    expect(localUpdated.id, localRoom.id);
+    expect(localUpdated.code, localRoom.code);
+    expect(localUpdated.createdAt, localRoom.createdAt);
+    expect(localUpdated.expiresAt, localRoom.expiresAt);
+    expect(localUpdated.spotName, '广州大学图书馆 (总馆)');
+    expect((await local.findByCode('111111'))?.note, '本机改');
+
+    await expectLater(
+      hybrid.update(
+        roomId: 'missing-room',
+        spotId: 'gzdx-track',
+        spotName: '田径场',
+        startAt: DateTime.utc(2026, 12, 17, 12),
+        maxMembers: 4,
+      ),
+      throwsA(
+        isA<RoomUpdateException>().having(
+          (error) => error.kind,
+          'kind',
+          RoomUpdateError.notFound,
+        ),
+      ),
+    );
+    expect(transport.requests, hasLength(3));
+  });
+
   test('默认仓库工厂：未给地址返回本地仓库，给了地址返回轻云仓库', () {
     final local = createDefaultRoomRepository(apiBase: '');
     expect(local, isA<LocalRoomRepository>());

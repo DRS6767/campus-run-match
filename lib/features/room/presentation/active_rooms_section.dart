@@ -91,6 +91,7 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
         builder: (_) => RoomDetailPage(
           room: room,
           campusName: widget.campus.displayName,
+          campus: widget.campus,
           repository: widget.repository,
           clock: widget.clock,
           spotCoordinate: spotCoordinate,

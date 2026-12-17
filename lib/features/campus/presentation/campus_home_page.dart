@@ -105,6 +105,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
         builder: (_) => RoomDetailPage(
           room: room,
           campusName: widget.campus.displayName,
+          campus: widget.campus,
           repository: repository,
           clock: widget.clock,
           spotCoordinate: _spotCoordinateFor(room),

@@ -258,50 +258,197 @@ void main() {
     );
   });
 
-  test('429 限流：查房返回 rateLimited，创建 / 删除抛 RoomRateLimitedException', () async {
-    final lookup = CloudRoomApi(
-      baseUrl: 'https://rooms.example.dev',
-      transport: _FakeTransport(
-        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+  test('编辑轻云房间：PUT 带房主令牌并只上传公开字段，解析更新后的云房间', () async {
+    final transport = _FakeTransport(
+      (request) async => CloudRoomResponse(
+        statusCode: 200,
+        body: jsonEncode(<String, dynamic>{
+          'room': <String, dynamic>{
+            ..._serverRoom(),
+            'spot_id': 'gzdx-gym',
+            'spot_name': '体育馆',
+            'max_members': 6,
+            'distance_km': null,
+            'pace_text': null,
+            'note': '慢跑',
+          },
+        }),
       ),
     );
-    await expectLater(
-      lookup.findByCode('654321'),
-      throwsA(
-        isA<RoomLookupException>().having(
-          (error) => error.kind,
-          'kind',
-          RoomLookupError.rateLimited,
-        ),
-      ),
+    final api = CloudRoomApi(
+      baseUrl: 'https://rooms.example.dev',
+      transport: transport,
     );
 
-    final createApi = CloudRoomApi(
-      baseUrl: 'https://rooms.example.dev',
-      transport: _FakeTransport(
-        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
-      ),
-    );
-    await expectLater(
-      createApi.create(
-        campusId: 'c',
-        spotId: 's',
-        spotName: 'n',
-        startAt: DateTime.utc(2026, 12, 17, 12),
-        maxMembers: 4,
-      ),
-      throwsA(isA<RoomRateLimitedException>()),
+    final updated = await api.update(
+      code: '654321',
+      ownerToken: 'tok-1',
+      campusId: 'gzdx-dxc',
+      spotId: 'gzdx-gym',
+      spotName: '体育馆',
+      startAt: DateTime.utc(2026, 12, 17, 13, 30),
+      maxMembers: 6,
+      paceText: '   ',
+      note: ' 慢跑 ',
     );
 
-    final deleteApi = CloudRoomApi(
-      baseUrl: 'https://rooms.example.dev',
-      transport: _FakeTransport(
-        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
-      ),
+    final request = transport.requests.single;
+    expect(request.method, 'PUT');
+    expect(request.uri.toString(), 'https://rooms.example.dev/v1/rooms/654321');
+    expect(request.headers['authorization'], 'Bearer tok-1');
+    expect(request.headers['content-type'], contains('application/json'));
+    final sent = jsonDecode(request.body!) as Map<String, dynamic>;
+    expect(sent, <String, dynamic>{
+      'campus_id': 'gzdx-dxc',
+      'spot_id': 'gzdx-gym',
+      'spot_name': '体育馆',
+      'start_at': '2026-12-17T13:30:00.000Z',
+      'max_members': 6,
+      'note': '慢跑',
+    });
+    expect(sent.containsKey('distance_km'), isFalse);
+    expect(sent.containsKey('pace_text'), isFalse);
+    expect(sent.containsKey('host_device_id'), isFalse);
+
+    expect(updated.code, '654321');
+    expect(updated.spotName, '体育馆');
+    expect(updated.maxMembers, 6);
+    expect(updated.distanceKm, isNull);
+    expect(updated.paceText, isNull);
+    expect(updated.note, '慢跑');
+    expect(updated.isCloud, isTrue);
+    expect(updated.hostDeviceId, 'cloud');
+  });
+
+  test('编辑轻云房间异常：403 / 404 / 410 / 500 / 断网 / 坏响应映射为对应错误', () async {
+    CloudRoomApi apiFor(Future<CloudRoomResponse> Function() handler) =>
+        CloudRoomApi(
+          baseUrl: 'https://rooms.example.dev',
+          transport: _FakeTransport((_) => handler()),
+        );
+
+    Future<RoomUpdateException> capture(
+      Future<CloudRoomResponse> Function() handler,
+    ) async {
+      try {
+        await apiFor(handler).update(
+          code: '654321',
+          ownerToken: 'tok-1',
+          campusId: 'gzdx-dxc',
+          spotId: 'gzdx-track',
+          spotName: '田径场',
+          startAt: DateTime.utc(2026, 12, 17, 12),
+          maxMembers: 4,
+        );
+      } on RoomUpdateException catch (error) {
+        return error;
+      }
+      fail('应该抛出 RoomUpdateException');
+    }
+
+    expect(
+      (await capture(
+        () async => const CloudRoomResponse(statusCode: 403, body: '{}'),
+      )).kind,
+      RoomUpdateError.forbidden,
     );
-    await expectLater(
-      deleteApi.delete(code: '654321', ownerToken: 'tok-1'),
-      throwsA(isA<RoomRateLimitedException>()),
+    expect(
+      (await capture(
+        () async => const CloudRoomResponse(statusCode: 404, body: '{}'),
+      )).kind,
+      RoomUpdateError.notFound,
+    );
+    expect(
+      (await capture(
+        () async => const CloudRoomResponse(statusCode: 410, body: '{}'),
+      )).kind,
+      RoomUpdateError.expired,
+    );
+    expect(
+      (await capture(
+        () async => const CloudRoomResponse(statusCode: 500, body: '{}'),
+      )).kind,
+      RoomUpdateError.invalidResponse,
+    );
+    expect(
+      (await capture(() async => throw TimeoutException('slow'))).kind,
+      RoomUpdateError.network,
+    );
+    expect(
+      (await capture(
+        () async =>
+            const CloudRoomResponse(statusCode: 200, body: '{"room":1}'),
+      )).kind,
+      RoomUpdateError.invalidResponse,
     );
   });
+
+  test(
+    '429 限流：查房返回 rateLimited，创建 / 编辑 / 删除抛 RoomRateLimitedException',
+    () async {
+      final lookup = CloudRoomApi(
+        baseUrl: 'https://rooms.example.dev',
+        transport: _FakeTransport(
+          (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+        ),
+      );
+      await expectLater(
+        lookup.findByCode('654321'),
+        throwsA(
+          isA<RoomLookupException>().having(
+            (error) => error.kind,
+            'kind',
+            RoomLookupError.rateLimited,
+          ),
+        ),
+      );
+
+      final createApi = CloudRoomApi(
+        baseUrl: 'https://rooms.example.dev',
+        transport: _FakeTransport(
+          (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+        ),
+      );
+      await expectLater(
+        createApi.create(
+          campusId: 'c',
+          spotId: 's',
+          spotName: 'n',
+          startAt: DateTime.utc(2026, 12, 17, 12),
+          maxMembers: 4,
+        ),
+        throwsA(isA<RoomRateLimitedException>()),
+      );
+
+      final updateApi = CloudRoomApi(
+        baseUrl: 'https://rooms.example.dev',
+        transport: _FakeTransport(
+          (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+        ),
+      );
+      await expectLater(
+        updateApi.update(
+          code: '654321',
+          ownerToken: 'tok-1',
+          campusId: 'c',
+          spotId: 's',
+          spotName: 'n',
+          startAt: DateTime.utc(2026, 12, 17, 12),
+          maxMembers: 4,
+        ),
+        throwsA(isA<RoomRateLimitedException>()),
+      );
+
+      final deleteApi = CloudRoomApi(
+        baseUrl: 'https://rooms.example.dev',
+        transport: _FakeTransport(
+          (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+        ),
+      );
+      await expectLater(
+        deleteApi.delete(code: '654321', ownerToken: 'tok-1'),
+        throwsA(isA<RoomRateLimitedException>()),
+      );
+    },
+  );
 }

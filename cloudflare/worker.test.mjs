@@ -64,6 +64,35 @@ class FakeStatement {
       );
       return { meta: { changes: before - this.db.rows.length } };
     }
+    if (this.sql.startsWith('UPDATE rooms SET')) {
+      const [
+        campus_id,
+        spot_id,
+        spot_name,
+        start_at,
+        distance_km,
+        pace_text,
+        max_members,
+        note,
+        code,
+        owner_token_hash,
+      ] = this.args;
+      const row = this.db.rows.find(
+        (r) => r.code === code && r.owner_token_hash === owner_token_hash,
+      );
+      if (!row) return { meta: { changes: 0 } };
+      Object.assign(row, {
+        campus_id,
+        spot_id,
+        spot_name,
+        start_at,
+        distance_km,
+        pace_text,
+        max_members,
+        note,
+      });
+      return { meta: { changes: 1 } };
+    }
     if (this.sql.startsWith('INSERT INTO rooms')) {
       const [
         id,
@@ -360,6 +389,150 @@ test('匿名限流：同 IP 创建超过配额返回 429，换 IP 或新时间�
   assert.equal(active.length, 1);
   assert.equal(active[0].count, 1);
   assert.equal(active[0].expires_at, '2026-12-17T12:00:00.000Z');
+});
+
+test('房主编辑：校验令牌与过期，正确令牌只更新公开字段且不延长有效期、不换令牌', async () => {
+  const db = new FakeD1();
+  const created = await (await createRoom(db)).json();
+  const { code } = created.room;
+  const url = `https://rooms.test/v1/rooms/${code}`;
+  const put = (payload, token = created.owner_token, now = BASE_NOW) =>
+    handleRequest(
+      new Request(url, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      }),
+      { DB: db },
+      now,
+    );
+
+  const changed = roomPayload({
+    spot_id: 'gzdx-gym',
+    spot_name: '体育馆',
+    start_at: '2026-12-17T13:30:00.000Z',
+    distance_km: 8.5,
+    pace_text: "6'00\"",
+    max_members: 6,
+    note: '  慢跑  ',
+  });
+
+  assert.equal((await put(changed, null)).status, 401);
+  assert.equal((await put(changed, 'wrong-token')).status, 403);
+  assert.equal((await put(roomPayload({ max_members: 1 }))).status, 400);
+
+  const missingUrl = 'https://rooms.test/v1/rooms/000000';
+  const missing = await handleRequest(
+    new Request(missingUrl, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${created.owner_token}` },
+      body: JSON.stringify(changed),
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(missing.status, 404);
+
+  const badCode = await handleRequest(
+    new Request('https://rooms.test/v1/rooms/abc', {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${created.owner_token}` },
+      body: JSON.stringify(changed),
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(badCode.status, 400);
+
+  const hashBefore = db.rows[0].owner_token_hash;
+  const ok = await put(changed);
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.room.code, code);
+  assert.equal(body.room.id, created.room.id);
+  assert.equal(body.room.campus_id, 'gzdx-dxc');
+  assert.equal(body.room.spot_id, 'gzdx-gym');
+  assert.equal(body.room.spot_name, '体育馆');
+  assert.equal(body.room.start_at, '2026-12-17T13:30:00.000Z');
+  assert.equal(body.room.distance_km, 8.5);
+  assert.equal(body.room.pace_text, "6'00\"");
+  assert.equal(body.room.max_members, 6);
+  assert.equal(body.room.note, '慢跑');
+  assert.equal(body.room.created_at, '2026-12-17T10:00:00.000Z');
+  assert.equal(body.room.expires_at, '2026-12-18T10:00:00.000Z');
+  assert.equal('owner_token_hash' in body.room, false);
+  assert.equal(db.rows.length, 1);
+  assert.equal(db.rows[0].owner_token_hash, hashBefore);
+
+  const fetched = await handleRequest(
+    new Request(url),
+    { DB: db },
+    new Date('2026-12-17T11:00:00.000Z'),
+  );
+  assert.equal(fetched.status, 200);
+  assert.equal((await fetched.json()).room.spot_name, '体育馆');
+
+  const expired = await put(changed, created.owner_token, new Date('2026-12-18T10:00:00.000Z'));
+  assert.equal(expired.status, 410);
+});
+
+test('编辑房间单独限流：超过配额 429 带 Retry-After，查房 / 创建 / 删除不受影响', async () => {
+  const db = new FakeD1();
+  const env = { DB: db, RATE_LIMIT_UPDATE_MAX: 1 };
+  const headers = { 'cf-connecting-ip': '7.7.7.7' };
+  const createdRes = await createRoom(db);
+  const created = await createdRes.json();
+  const url = `https://rooms.test/v1/rooms/${created.room.code}`;
+  const put = (ip = '7.7.7.7') =>
+    handleRequest(
+      new Request(url, {
+        method: 'PUT',
+        headers: {
+          ...headers,
+          'cf-connecting-ip': ip,
+          'content-type': 'application/json',
+          authorization: `Bearer ${created.owner_token}`,
+        },
+        body: JSON.stringify(roomPayload({ note: '改一下' })),
+      }),
+      env,
+      BASE_NOW,
+    );
+
+  assert.equal((await put()).status, 200);
+  const limited = await put();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '60');
+  assert.deepEqual(await limited.json(), {
+    error: 'rate_limited',
+    retry_after_seconds: 60,
+  });
+
+  const otherIp = await put('6.6.6.6');
+  assert.equal(otherIp.status, 200);
+
+  const lookup = await handleRequest(
+    new Request(url, { headers }),
+    env,
+    BASE_NOW,
+  );
+  assert.equal(lookup.status, 200);
+
+  const createAgain = await createRoom(db);
+  assert.equal(createAgain.status, 201);
+
+  const remove = await handleRequest(
+    new Request(url, {
+      method: 'DELETE',
+      headers: { ...headers, authorization: `Bearer ${created.owner_token}` },
+    }),
+    env,
+    BASE_NOW,
+  );
+  assert.equal(remove.status, 204);
 });
 
 test('查房与删除分别限流且互不影响，429 带 Retry-After', async () => {

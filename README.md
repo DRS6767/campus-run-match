@@ -52,8 +52,9 @@
 - **M28 完成**：记录页累计统计。记录页在近 7 天柱状图下方显示全部记录的「累计」里程、次数与总时长，不限于本周 / 本月；删除记录后同步更新；不新增依赖、权限与上传。
 - **M29 完成（v1.1 最后一项：轻云房间）**：后端采用 Cloudflare Workers + D1（`cloudflare/`：创建 / 按 6 位码查房 / 房主删除三个接口、D1 schema、wrangler 配置与 Node 内存 D1 测试）。客户端新增轻云 API、房主缓存（`cloud_rooms_v1`，只存本机房主令牌）、本地 + 轻云混合仓库与 `--dart-define=CLOUD_ROOM_API_BASE=...` 开关：配置后创建房间写云端；输入房间码先查本机、再查本机房主缓存、最后查云端；别人的轻云房间进入只读详情（底部提示来自轻云，不显示退出 / 附近共享 / 二维码 / 复制码），房主退出会请求云端删除并清本机缓存；未配置时保持纯本地。服务端只存房间公开信息与房主令牌 SHA-256 哈希，不存设备 ID / 账号 / 位置，固定 24 小时过期并顺带清理过期房间；部署步骤见 [cloudflare/README.md](cloudflare/README.md)。
 - **M30 完成**：轻云房间匿名限流（补齐蓝图 R7）。Worker 对创建（默认 20 次 / IP / 小时）、查房（默认 30 次 / IP / 分钟）、房主删除（默认 30 次 / IP / 分钟）按固定时间窗计数，超限返回 `429` + `Retry-After` + `{error:"rate_limited", retry_after_seconds}`；计数 key 是「动作 + 时间窗 + IP」的 SHA-256 哈希，不存原始 IP，窗口结束自动清理过期计数；D1 新增 `rate_limits` 表，阈值可用 `RATE_LIMIT_CREATE_MAX` / `RATE_LIMIT_LOOKUP_MAX` / `RATE_LIMIT_DELETE_MAX` 覆盖。客户端把 429 映射成「操作太频繁，请稍后再试」：查房、创建房间、房主退出都有对应提示且不崩溃，退出被限流时保留房间可重试。升级已有 D1 需重新执行一次 `schema.sql`。
+- **M31 完成**：房间信息编辑（本机 + 轻云房主）。房间详情页底部新增「编辑房间信息」：预填原集合点 / 出发时间 / 距离 / 配速 / 人数 / 备注，可修改并保存；房间码、校区、创建时间、24 小时有效期与房主令牌不变，过期房间与只读远程房间不显示入口；本机房间写本机，轻云房主房间通过 Worker 新增的 `PUT /v1/rooms/:code`（Bearer 房主令牌）更新云端并同步本机缓存；集合点变化后会清掉该房间本机的到场确认记录。失败提示「操作太频繁，请稍后再试」/「房间已失效，无法保存」/「保存失败，请重试」并留在弹层可重试；不新增依赖、权限与个人信息上传。升级线上 Worker 只需重新 `npx wrangler deploy`（无新表）。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 全部条目（M9–M29）已完成；M30 补齐轻云房间内置匿名限流（Cloudflare Workers + D1，需自己部署 Worker / D1 并配置 `CLOUD_ROOM_API_BASE` 后才启用跨网络）。后续可选：部署轻云 Worker 做真机跨网络联调、Cloudflare 控制台再加一层 WAF 限流、两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets。
+- 下一步：v1.0 蓝图里程碑 M1–M8 与 v1.1 全部条目（M9–M30）已完成，M31 补上房间信息编辑（本机 + 轻云房主）。后续可选：部署轻云 Worker 做真机跨网络联调、Cloudflare 控制台再加一层 WAF 限流、两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets。
 
 ## 运行与构建
 
@@ -97,7 +98,7 @@ lib/
 │  ├─ campus/       # 校区数据（内置 + GitHub raw ETag 更新）、匹配打分、定位页、校区主页与地图
 │  ├─ home/         # 底部三 tab（约跑 / 记录 / 设置）
 │  ├─ location/     # geolocator 封装（单次定位 + 前台定位流）
-│  ├─ room/         # 房间：6 位房间码、创建 / 输入码 / 详情 / 24h 过期 / 集合点到场确认 / 局域网 UDP 与蓝牙 BLE 前台发现 / 二维码、扫码、PNG 分享 / 轻云房间（Workers + D1 客户端与本地缓存）
+│  ├─ room/         # 房间：6 位房间码、创建 / 输入码 / 编辑 / 详情 / 24h 过期 / 集合点到场确认 / 局域网 UDP 与蓝牙 BLE 前台发现 / 二维码、扫码、PNG 分享 / 轻云房间（Workers + D1 客户端与本地缓存）
 │  ├─ run/          # 跑步记录：前台轨迹、暂停继续、本机 JSON、列表、统计汇总、配速工具、详情与 GPX 导出
 │  └─ settings/     # 校区切换 / 重置、清除本地数据、关于
 assets/data/campuses.json
@@ -117,6 +118,6 @@ docs/v1-blueprint.md
 - 地图底图：© OpenStreetMap contributors（ODbL）；校区与集合点均为 OSM 待核验示例数据（`status=pending`），可提 PR 核验修正（改完跑 `dart run tool/validate_campus_data.dart`）。
 - 跑步记录仅保存在本机 `<app documents>/runs/<id>.json`，不联网、不上传；导出 GPX 时写到 `<app documents>/exports/run_<id>.gpx`，是否分享由你在系统分享面板决定。
 - 到场确认仅本机记录（`SharedPreferences` `room_arrival_v1_<code>`），点按时才请求单次定位，需在集合点 150 米内；不上传、不同步给其他成员，退出房间或「清除本地数据」即删除。
-- 本机房间保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。配置 `CLOUD_ROOM_API_BASE` 后启用的轻云房间：创建 / 查房 / 房主退出会通过 HTTPS 访问你部署的 Cloudflare Worker + D1；请求只含房间公开字段（校区、集合点、出发时间、距离、配速、人数、备注），不传设备 ID、账号或定位，服务端只额外保存房主令牌的 SHA-256 哈希与 24 小时过期时间，不保存位置或身份信息；Worker 内置匿名限流只在 D1 `rate_limits` 表暂存「动作 + 时间窗 + IP」的 SHA-256 哈希计数（不落原始 IP，窗口结束自动清理）；房主令牌与本机云房间副本仅存本机 `cloud_rooms_v1`，加入别人的轻云房间不落盘；房主退出会删除云端房间，「清除本地数据」清掉本机缓存与令牌，云端房间最迟 24 小时自动清理。国内访问 Cloudflare 可能较慢，失败会提示重试且不影响本地房间。局域网共享需手动开启，仅在房间详情页前台用 UDP 广播收发房间信息；蓝牙近场共享同样只在房间详情页前台手动开启，广播只暴露自定义 Service UUID，房间信息放在只读 GATT 特征里由附近同校区设备读取（不包含设备 ID、不上传互联网），退出页面即停止。房间二维码同样只包含房间信息（不含设备 ID）；「扫码加入」仅本地识别二维码，照片 / 相机画面不保存、不上传。分享二维码图片时，PNG 写到本机 `<app documents>/exports/room_<code>.png`，是否发送由你在系统分享面板决定，不上传服务器。
+- 本机房间保存在本机 `SharedPreferences`（`rooms_v1`）与匿名设备 ID（`device_id_v1`），不联网、不上传；「退出房间」或「清除本地数据」即删除。配置 `CLOUD_ROOM_API_BASE` 后启用的轻云房间：创建 / 编辑 / 查房 / 房主退出会通过 HTTPS 访问你部署的 Cloudflare Worker + D1；请求只含房间公开字段（校区、集合点、出发时间、距离、配速、人数、备注），编辑仅由房主用本机保存的令牌发起，不延长有效期、不换房间码；不传设备 ID、账号或定位，服务端只额外保存房主令牌的 SHA-256 哈希与 24 小时过期时间，不保存位置或身份信息；Worker 内置匿名限流只在 D1 `rate_limits` 表暂存「动作 + 时间窗 + IP」的 SHA-256 哈希计数（不落原始 IP，窗口结束自动清理）；房主令牌与本机云房间副本仅存本机 `cloud_rooms_v1`，加入别人的轻云房间不落盘；房主退出会删除云端房间，「清除本地数据」清掉本机缓存与令牌，云端房间最迟 24 小时自动清理。国内访问 Cloudflare 可能较慢，失败会提示重试且不影响本地房间。局域网共享需手动开启，仅在房间详情页前台用 UDP 广播收发房间信息；蓝牙近场共享同样只在房间详情页前台手动开启，广播只暴露自定义 Service UUID，房间信息放在只读 GATT 特征里由附近同校区设备读取（不包含设备 ID、不上传互联网），退出页面即停止。房间二维码同样只包含房间信息（不含设备 ID）；「扫码加入」仅本地识别二维码，照片 / 相机画面不保存、不上传。分享二维码图片时，PNG 写到本机 `<app documents>/exports/room_<code>.png`，是否发送由你在系统分享面板决定，不上传服务器。
 - 校区数据默认用安装包内置的 `assets/data/campuses.json`；启动时后台 GET 公开的 GitHub raw JSON（只带 User-Agent / `If-None-Match`，不带设备或用户信息），成功后缓存到本机 SharedPreferences（`campus_data_body_v1` / `campus_data_etag_v1`）；失败静默回退本地数据。设置页「校区数据」可查看当前版本并手动检查。
 - 项目许可证：待定（尚未选择，暂未添加 LICENSE 文件）

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
 import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
@@ -15,6 +16,7 @@ import '../data/room_repository.dart';
 import '../domain/arrival_check.dart';
 import '../domain/room_invite.dart';
 import '../domain/run_room.dart';
+import 'create_room_sheet.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
 
@@ -41,6 +43,7 @@ class RoomDetailPage extends StatefulWidget {
     required this.campusName,
     this.repository,
     this.clock,
+    this.campus,
     this.remote = false,
     this.cloudRemote = false,
     this.announcerFactory,
@@ -57,6 +60,9 @@ class RoomDetailPage extends StatefulWidget {
   final String campusName;
   final RoomRepository? repository;
   final DateTime Function()? clock;
+
+  /// 房间所属校区；提供且仓库支持 [RoomEditable] 时，本机房主可编辑房间信息。
+  final Campus? campus;
 
   /// true 表示从附近（局域网 / 蓝牙）或轻云发现的只读房间，不弹退出确认。
   final bool remote;
@@ -90,6 +96,7 @@ class RoomDetailPage extends StatefulWidget {
 }
 
 class _RoomDetailPageState extends State<RoomDetailPage> {
+  late RunRoom _room;
   bool _leaving = false;
   bool _sharing = false;
   bool _shareBusy = false;
@@ -108,13 +115,29 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _codeCopied = false;
   bool _copyFailed = false;
 
+  Coordinate? get _spotCoordinate {
+    final campus = widget.campus;
+    if (campus == null) return widget.spotCoordinate;
+    for (final spot in campus.spots) {
+      if (spot.id == _room.spotId) return spot.coordinate;
+    }
+    return null;
+  }
+
   bool get _showArrival =>
-      !widget.remote && widget.spotCoordinate != null && _arrivalStore != null;
+      !widget.remote && _spotCoordinate != null && _arrivalStore != null;
+
+  bool get _canEdit =>
+      !widget.remote &&
+      widget.campus != null &&
+      widget.repository is RoomEditable &&
+      !_room.isExpiredAt((widget.clock ?? DateTime.now)());
 
   @override
   void initState() {
     super.initState();
-    if (!widget.remote && widget.spotCoordinate != null) {
+    _room = widget.room;
+    if (!widget.remote && _spotCoordinate != null) {
       _arrivalStore =
           widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
       unawaited(_loadArrival());
@@ -123,7 +146,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   Future<void> _loadArrival() async {
     try {
-      final at = await _arrivalStore?.read(widget.room.code);
+      final at = await _arrivalStore?.read(_room.code);
       if (!mounted || at == null) return;
       setState(() => _arrivalAt = at);
     } catch (_) {
@@ -133,7 +156,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   Future<void> _confirmArrival() async {
     if (_arrivalBusy || !_showArrival) return;
-    final spot = widget.spotCoordinate;
+    final spot = _spotCoordinate;
     final store = _arrivalStore;
     if (spot == null || store == null) return;
     setState(() {
@@ -155,7 +178,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         return;
       }
       final at = (widget.clock ?? DateTime.now)();
-      await store.write(widget.room.code, at);
+      await store.write(_room.code, at);
       if (!mounted) return;
       setState(() {
         _arrivalAt = at;
@@ -246,8 +269,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         widget.bleAnnouncerFactory ??
         (RunRoom room, String campusName) =>
             BluetoothBleRoomAnnouncer(room: room, campusName: campusName);
-    final lan = lanFactory(widget.room, widget.campusName);
-    final ble = bleFactory(widget.room, widget.campusName);
+    final lan = lanFactory(_room, widget.campusName);
+    final ble = bleFactory(_room, widget.campusName);
     final lanOkFuture = _tryStart(lan.start);
     final bleOkFuture = _tryStart(ble.start);
     final lanOk = await lanOkFuture;
@@ -288,7 +311,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     });
     try {
       final text = buildRoomInviteText(
-        room: widget.room,
+        room: _room,
         campusName: widget.campusName,
       );
       final box =
@@ -299,7 +322,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       final sharer = widget.inviteSharer ?? const ShareRoomInviteSharer();
       await sharer.share(
         text: text,
-        subject: '校园跑约伴房间 ${widget.room.code} · ${widget.campusName}',
+        subject: '校园跑约伴房间 ${_room.code} · ${widget.campusName}',
         sharePositionOrigin: origin,
       );
       if (!mounted) return;
@@ -321,7 +344,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     });
     try {
       final copier = widget.codeCopier ?? const ClipboardRoomCodeCopier();
-      await copier.copy(widget.room.code);
+      await copier.copy(_room.code);
       if (!mounted) return;
       setState(() => _codeCopied = true);
     } catch (_) {
@@ -329,6 +352,44 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       setState(() => _copyFailed = true);
     } finally {
       if (mounted) setState(() => _copyingCode = false);
+    }
+  }
+
+  Future<void> _editRoom() async {
+    final campus = widget.campus;
+    final repository = widget.repository;
+    if (campus == null || repository is! RoomEditable) return;
+    final editable = repository as RoomEditable;
+    final previous = _room;
+    final updated = await showEditRoomSheet(
+      context,
+      campus: campus,
+      room: previous,
+      editable: editable,
+      clock: widget.clock,
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _room = updated);
+    final spotChanged = updated.spotId != previous.spotId;
+    if (spotChanged) {
+      try {
+        await _arrivalStore?.clear(updated.code);
+      } catch (_) {
+        // 集合点变更后到场记录清理失败不阻塞编辑。
+      }
+      if (!mounted) return;
+      setState(() {
+        _arrivalAt = null;
+        _arrivalMessage = null;
+      });
+    }
+    if (spotChanged &&
+        _arrivalStore == null &&
+        !widget.remote &&
+        _spotCoordinate != null) {
+      _arrivalStore =
+          widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
+      unawaited(_loadArrival());
     }
   }
 
@@ -351,7 +412,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   Future<void> _confirmLeave() async {
     if (_leaving) return;
-    final cloud = widget.room.isCloud;
+    final cloud = _room.isCloud;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
@@ -377,9 +438,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
     setState(() => _leaving = true);
     try {
-      await widget.repository!.leave(widget.room.id);
+      await widget.repository!.leave(_room.id);
       try {
-        await _arrivalStore?.clear(widget.room.code);
+        await _arrivalStore?.clear(_room.code);
       } catch (_) {
         // 房间已删除，到场记录清理失败不阻塞退出。
       }
@@ -401,7 +462,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final room = widget.room;
+    final room = _room;
     final now = (widget.clock ?? DateTime.now)();
     final expired = room.isExpiredAt(now);
 
@@ -546,7 +607,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       onPressed: () => Navigator.of(context).push(
                         CupertinoPageRoute<void>(
                           builder: (_) => RoomQrPage(
-                            room: widget.room,
+                            room: _room,
                             campusName: widget.campusName,
                           ),
                         ),
@@ -597,6 +658,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                         style: AppText.caption.copyWith(
                           color: _copyFailed ? c.textPrimary : c.textSecondary,
                         ),
+                      ),
+                    ],
+                    if (_canEdit) ...[
+                      const SizedBox(height: AppSpacing.s1),
+                      SecondaryButton(
+                        key: const ValueKey('edit-room-button'),
+                        label: '编辑房间信息',
+                        onPressed: _editRoom,
                       ),
                     ],
                   ],

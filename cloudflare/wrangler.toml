@@ -12,8 +12,9 @@ database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 # 可选：生产环境自定义域名 / 路由，例如
 # routes = [{ pattern = "rooms.example.com", custom_domain = true }]
 
-# 可选：调整匿名限流默认值（不写则用 Worker 内置默认：创建 20/小时、查房 30/分钟、删除 30/分钟）
+# 可选：调整匿名限流默认值（不写则用 Worker 内置默认：创建 20/小时、查房 30/分钟、编辑 30/分钟、删除 30/分钟）
 # [vars]
 # RATE_LIMIT_CREATE_MAX = "20"
 # RATE_LIMIT_LOOKUP_MAX = "30"
+# RATE_LIMIT_UPDATE_MAX = "30"
 # RATE_LIMIT_DELETE_MAX = "30"

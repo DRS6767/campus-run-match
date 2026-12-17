@@ -13,7 +13,7 @@ class RoomLookupException implements Exception {
   String toString() => 'RoomLookupException($kind, $message)';
 }
 
-/// 轻云写操作（创建 / 退出）被服务端匿名限流（HTTP 429）。
+/// 轻云写操作（创建 / 编辑 / 退出）被服务端匿名限流（HTTP 429）。
 class RoomRateLimitedException implements Exception {
   const RoomRateLimitedException([this.message]);
 
@@ -21,6 +21,19 @@ class RoomRateLimitedException implements Exception {
 
   @override
   String toString() => 'RoomRateLimitedException($message)';
+}
+
+/// 编辑房间失败原因。
+enum RoomUpdateError { notFound, expired, forbidden, network, invalidResponse }
+
+class RoomUpdateException implements Exception {
+  const RoomUpdateException(this.kind, [this.message]);
+
+  final RoomUpdateError kind;
+  final String? message;
+
+  @override
+  String toString() => 'RoomUpdateException($kind, $message)';
 }
 
 /// 房间仓库接口：本机与轻云共用。
@@ -53,7 +66,21 @@ abstract interface class CloudRoomAware {
   bool get cloudEnabled;
 }
 
-/// 这条房间是否由本机拥有（本机创建 / 轻云房主）；加入别人的房间返回 false。
+/// 房间是否由本机拥有（本机创建 / 轻云房主）；加入别人的房间返回 false。
 abstract interface class RoomOwnershipAware {
   Future<bool> isOwnedLocally(String roomId);
+}
+
+/// 支持房主编辑房间公开信息（本机房间与轻云房主房间）。
+abstract interface class RoomEditable {
+  Future<RunRoom> update({
+    required String roomId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  });
 }

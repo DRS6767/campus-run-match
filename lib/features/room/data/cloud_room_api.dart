@@ -42,6 +42,27 @@ class CloudRoomApi {
     'content-type': 'application/json; charset=utf-8',
   };
 
+  static Map<String, dynamic> _roomPayload({
+    required String campusId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  }) => <String, dynamic>{
+    'campus_id': campusId,
+    'spot_id': spotId,
+    'spot_name': spotName,
+    'start_at': startAt.toUtc().toIso8601String(),
+    'max_members': maxMembers,
+    'distance_km': ?distanceKm,
+    if (paceText != null && paceText.trim().isNotEmpty)
+      'pace_text': paceText.trim(),
+    if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+  };
+
   Future<CloudRoomCreateResult> create({
     required String campusId,
     required String spotId,
@@ -52,17 +73,16 @@ class CloudRoomApi {
     String? paceText,
     String? note,
   }) async {
-    final payload = <String, dynamic>{
-      'campus_id': campusId,
-      'spot_id': spotId,
-      'spot_name': spotName,
-      'start_at': startAt.toUtc().toIso8601String(),
-      'max_members': maxMembers,
-      'distance_km': ?distanceKm,
-      if (paceText != null && paceText.trim().isNotEmpty)
-        'pace_text': paceText.trim(),
-      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-    };
+    final payload = _roomPayload(
+      campusId: campusId,
+      spotId: spotId,
+      spotName: spotName,
+      startAt: startAt,
+      maxMembers: maxMembers,
+      distanceKm: distanceKm,
+      paceText: paceText,
+      note: note,
+    );
 
     final CloudRoomResponse response;
     try {
@@ -143,6 +163,79 @@ class CloudRoomApi {
       return _parseRoom(rawRoom);
     } on FormatException {
       throw const RoomLookupException(RoomLookupError.invalidResponse);
+    }
+  }
+
+  Future<RunRoom> update({
+    required String code,
+    required String ownerToken,
+    required String campusId,
+    required String spotId,
+    required String spotName,
+    required DateTime startAt,
+    required int maxMembers,
+    double? distanceKm,
+    String? paceText,
+    String? note,
+  }) async {
+    final payload = _roomPayload(
+      campusId: campusId,
+      spotId: spotId,
+      spotName: spotName,
+      startAt: startAt,
+      maxMembers: maxMembers,
+      distanceKm: distanceKm,
+      paceText: paceText,
+      note: note,
+    );
+    final CloudRoomResponse response;
+    try {
+      response = await _transport
+          .send(
+            method: 'PUT',
+            uri: _roomsUri('/${Uri.encodeComponent(code)}'),
+            headers: <String, String>{
+              ..._jsonHeaders,
+              'authorization': 'Bearer $ownerToken',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(AppConfig.cloudRoomTimeout);
+    } catch (_) {
+      throw const RoomUpdateException(RoomUpdateError.network);
+    }
+
+    if (response.statusCode == 429) {
+      throw const RoomRateLimitedException();
+    }
+    if (response.statusCode == 404) {
+      throw const RoomUpdateException(RoomUpdateError.notFound);
+    }
+    if (response.statusCode == 410) {
+      throw const RoomUpdateException(RoomUpdateError.expired);
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw const RoomUpdateException(RoomUpdateError.forbidden);
+    }
+    if (response.statusCode != 200) {
+      throw RoomUpdateException(
+        RoomUpdateError.invalidResponse,
+        'server_${response.statusCode}',
+      );
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('响应不是对象');
+      }
+      final rawRoom = decoded['room'];
+      if (rawRoom is! Map<String, dynamic>) {
+        throw const FormatException('响应缺少 room');
+      }
+      return _parseRoom(rawRoom);
+    } on FormatException catch (error) {
+      throw RoomUpdateException(RoomUpdateError.invalidResponse, error.message);
     }
   }
 
