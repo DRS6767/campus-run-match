@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M50 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M51 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -744,3 +744,19 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M50 APK。
+
+---
+
+## M51：应用图标、自适应图标与启动窗口配色
+
+### 1. 自定义应用图标
+- 替换 Flutter 默认图标：蓝紫青渐变圆角底 + 半透明液态玻璃定位图钉 + 奔跑小人 + 弧形跑道，与 App 的液态玻璃壁纸和约跑主题一致。
+- 生成 mdpi / hdpi / xhdpi / xxhdpi / xxxhdpi 五套 `ic_launcher.png`。
+- 新增 Android 8+ 自适应图标：`mipmap-anydpi-v26/ic_launcher.xml` + 渐变背景 `drawable/ic_launcher_background.xml` + 透明前景五套 `ic_launcher_foreground.png`（主体位于 66dp 安全区内）。
+
+### 2. 启动窗口
+- 新增 `values/colors.xml` 与 `values-night/colors.xml` 的 `launch_background`（浅色 `#E9F1FF` / 深色 `#070B1A`），启动背景与 App 壁纸基调一致，减少白屏闪烁。
+- Android 12+ 增加 `values-v31` / `values-night-v31` 的 `windowSplashScreenBackground` 配置。
+
+### 3. 验证
+- Android 资源编译通过；`dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M51 APK。
