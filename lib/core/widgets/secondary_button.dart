@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_tokens.dart';
 import 'glass.dart';
@@ -40,7 +41,12 @@ class SecondaryButton extends StatelessWidget {
         child: CupertinoButton(
           padding: padding,
           borderRadius: BorderRadius.circular(radius),
-          onPressed: onPressed,
+          onPressed: destructive && enabled
+              ? () {
+                  HapticFeedback.mediumImpact();
+                  onPressed!();
+                }
+              : onPressed,
           child: Text(
             label,
             style: AppText.body.copyWith(

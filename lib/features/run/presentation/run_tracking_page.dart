@@ -57,12 +57,28 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
   int? _paceGoalS;
   bool _allowPop = false;
 
+  /// 只在「状态 / 保存中」变化时重建整页；每秒计时与定位更新只重建对应的小块。
+  late RunTrackingStatus _lastStatus;
+  late bool _lastSaving;
+
   @override
   void initState() {
     super.initState();
+    _lastStatus = _tracking.status;
+    _lastSaving = _tracking.isSaving;
+    _tracking.addListener(_onTrackingChanged);
     _tracking.start(_service);
     _loadGoal();
     _loadPaceGoal();
+  }
+
+  void _onTrackingChanged() {
+    final status = _tracking.status;
+    final saving = _tracking.isSaving;
+    if (status == _lastStatus && saving == _lastSaving) return;
+    _lastStatus = status;
+    _lastSaving = saving;
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadGoal() async {
@@ -163,6 +179,7 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
 
   @override
   void dispose() {
+    _tracking.removeListener(_onTrackingChanged);
     _tracking.dispose();
     super.dispose();
   }
@@ -229,30 +246,25 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final status = _tracking.status;
     return LiquidGlassPage(
       child: SafeArea(
-        child: ListenableBuilder(
-          listenable: _tracking,
-          builder: (context, _) {
-            final status = _tracking.status;
-            return PopScope(
-              canPop: !_tracking.isActive || _allowPop,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) _confirmDiscard();
-              },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(context, status),
-                  Expanded(
-                    child: status == RunTrackingStatus.failed
-                        ? _failureView(context)
-                        : _trackingView(context, status),
-                  ),
-                ],
-              ),
-            );
+        child: PopScope(
+          canPop: !_tracking.isActive || _allowPop,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _confirmDiscard();
           },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context, status),
+              Expanded(
+                child: status == RunTrackingStatus.failed
+                    ? _failureView(context)
+                    : _trackingView(context, status),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -389,13 +401,7 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
     final c = AppColors.of(context);
     final isStarting = status == RunTrackingStatus.starting;
     final isPaused = status == RunTrackingStatus.paused;
-    final paceText = formatRunPace(
-      _tracking.avgPaceSPerKm,
-      distanceM: _tracking.distanceM,
-    );
     final hasAnyGoal = _goalKm != null || _paceGoalS != null;
-    final splitComparisons = compareSplits(_tracking.splits);
-    final latestSplit = splitComparisons.isEmpty ? null : splitComparisons.last;
 
     // 内容区可滚动、底部按钮固定：小屏加目标 / 配速提示时也不会把操作按钮顶出屏幕。
     return Padding(
@@ -419,25 +425,34 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                       horizontal: AppSpacing.s2,
                       vertical: AppSpacing.s3,
                     ),
-                    child: Row(
-                      children: [
-                        _StatColumn(
-                          valueKey: const ValueKey('run-distance'),
-                          value:
-                              '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
-                          label: '距离',
-                        ),
-                        _StatColumn(
-                          valueKey: const ValueKey('run-duration'),
-                          value: formatRunDuration(_tracking.durationS),
-                          label: '时长',
-                        ),
-                        _StatColumn(
-                          valueKey: const ValueKey('run-pace'),
-                          value: paceText,
-                          label: '配速',
-                        ),
-                      ],
+                    child: ListenableBuilder(
+                      listenable: _tracking,
+                      builder: (context, _) {
+                        final paceText = formatRunPace(
+                          _tracking.avgPaceSPerKm,
+                          distanceM: _tracking.distanceM,
+                        );
+                        return Row(
+                          children: [
+                            _StatColumn(
+                              valueKey: const ValueKey('run-distance'),
+                              value:
+                                  '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
+                              label: '距离',
+                            ),
+                            _StatColumn(
+                              valueKey: const ValueKey('run-duration'),
+                              value: formatRunDuration(_tracking.durationS),
+                              label: '时长',
+                            ),
+                            _StatColumn(
+                              valueKey: const ValueKey('run-pace'),
+                              value: paceText,
+                              label: '配速',
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   if (!hasAnyGoal)
@@ -446,44 +461,53 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                     const SizedBox(height: AppSpacing.s2),
                     GlassCard(
                       padding: const EdgeInsets.all(AppSpacing.s2),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_goalKm != null)
-                            _GoalProgressBlock(
-                              goal: runGoalProgress(
-                                goalKm: _goalKm!,
-                                distanceM: _tracking.distanceM,
-                                durationS: _tracking.durationS,
-                                avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                      child: ListenableBuilder(
+                        listenable: _tracking,
+                        builder: (context, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_goalKm != null)
+                              _GoalProgressBlock(
+                                goal: runGoalProgress(
+                                  goalKm: _goalKm!,
+                                  distanceM: _tracking.distanceM,
+                                  durationS: _tracking.durationS,
+                                  avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                                ),
                               ),
-                            ),
-                          if (_goalKm != null && _paceGoalS != null)
-                            const SizedBox(height: AppSpacing.s1),
-                          if (_paceGoalS != null)
-                            _PaceGuidanceLine(
-                              guidance: runPaceGuidance(
-                                targetSPerKm: _paceGoalS!,
-                                avgPaceSPerKm: _tracking.avgPaceSPerKm,
-                                distanceM: _tracking.distanceM,
+                            if (_goalKm != null && _paceGoalS != null)
+                              const SizedBox(height: AppSpacing.s1),
+                            if (_paceGoalS != null)
+                              _PaceGuidanceLine(
+                                guidance: runPaceGuidance(
+                                  targetSPerKm: _paceGoalS!,
+                                  avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                                  distanceM: _tracking.distanceM,
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.s2),
                   ],
-                  _RunTrackMap(
-                    points: _tracking.points,
-                    initialCenter: widget.initialCenter,
-                    tileProvider: widget.tileProvider,
+                  ListenableBuilder(
+                    listenable: _tracking,
+                    builder: (context, _) => _RunTrackMap(
+                      points: _tracking.points,
+                      initialCenter: widget.initialCenter,
+                      tileProvider: widget.tileProvider,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.s2),
                   SizedBox(
                     height: AppSpacing.s3,
                     child: Center(
-                      child: isStarting
-                          ? Row(
+                      child: ListenableBuilder(
+                        listenable: _tracking,
+                        builder: (context, _) {
+                          if (isStarting) {
+                            return Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const CupertinoActivityIndicator(),
@@ -495,27 +519,38 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                                   ),
                                 ),
                               ],
-                            )
-                          : isPaused
-                          ? Text(
+                            );
+                          }
+                          if (isPaused) {
+                            return Text(
                               '已暂停，点「继续」接着记录',
                               style: AppText.caption.copyWith(
                                 color: c.textSecondary,
                               ),
-                            )
-                          : latestSplit != null
-                          ? Text(
-                              '第 ${latestSplit.split.index} 公里 · '
-                              '${formatRunPace(latestSplit.split.durationS.toDouble())}'
-                              '${latestSplit.shortDeltaLabel == null ? '' : ' · ${latestSplit.shortDeltaLabel}'}',
-                              key: const ValueKey('run-latest-split'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.caption.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
+                            );
+                          }
+                          final splitComparisons = compareSplits(
+                            _tracking.splits,
+                          );
+                          final latestSplit = splitComparisons.isEmpty
+                              ? null
+                              : splitComparisons.last;
+                          if (latestSplit == null) {
+                            return const SizedBox.shrink();
+                          }
+                          return Text(
+                            '第 ${latestSplit.split.index} 公里 · '
+                            '${formatRunPace(latestSplit.split.durationS.toDouble())}'
+                            '${latestSplit.shortDeltaLabel == null ? '' : ' · ${latestSplit.shortDeltaLabel}'}',
+                            key: const ValueKey('run-latest-split'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s1),

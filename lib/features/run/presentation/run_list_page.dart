@@ -6,6 +6,7 @@ import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
@@ -246,16 +247,7 @@ class _RunListPageState extends State<RunListPage> {
                     child: Column(
                       children: [
                         for (var i = 0; i < group.sessions.length; i++) ...[
-                          if (i > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: AppSpacing.page,
-                              ),
-                              child: SizedBox(
-                                height: 0.5,
-                                child: ColoredBox(color: c.separator),
-                              ),
-                            ),
+                          if (i > 0) const IosInsetSeparator(),
                           _RunRow(
                             session: group.sessions[i],
                             confirmDismiss: () =>
@@ -347,6 +339,8 @@ class _RunRow extends StatelessWidget {
           ),
           child: Row(
             children: [
+              const IosIconTile(CupertinoIcons.location_fill),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,8 +377,8 @@ class _RunRow extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.s1),
               Icon(
-                CupertinoIcons.chevron_right,
-                size: 20,
+                CupertinoIcons.chevron_forward,
+                size: 18,
                 color: c.textTertiary,
               ),
             ],

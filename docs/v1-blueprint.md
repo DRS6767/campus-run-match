@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M59 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M60 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -912,3 +912,21 @@ dev_dependencies:
 
 ### 4. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M59 APK。
+
+---
+
+## M60：跑步页按需重建、记录列表行与破坏性按钮触感
+
+### 1. 跑步进行页按需重建
+- 移除整页级 `ListenableBuilder`：页面只在「状态 / 保存中」变化时重建（`_onTrackingChanged` 严格比较 status 与 isSaving）。
+- 每秒计时与定位更新仅重建对应小块：三列大数字玻璃卡、目标进度玻璃卡、轨迹地图包装、最新分段/暂停提示各自独立监听 `RunTrackingController`；页头、返回/目标按钮、暂停/结束按钮与底部说明不再每秒重建。
+- 轨迹地图仍复用整棵玻璃地图缓存，数字刷新时不重建 `GlassContainer` 与 `FlutterMap`。
+
+### 2. 记录列表行统一
+- 月度分组的跑步记录行增加 28×28 图标底、行间改用缩进 56 的分隔线、右侧 chevron 改为 18pt `chevron_forward`，与房间/设置/关于等 iOS 列表行保持一致；保留 `run-row-<id>`、`run-detail-open-<id>` 与左滑删除。
+
+### 3. 触感反馈
+- `SecondaryButton` 在 `destructive: true` 且可点击时增加 `HapticFeedback.mediumImpact()`，退出房间/匹配池、删除记录等危险操作有更明确的触感区分；普通次要按钮保持无额外震动。
+
+### 4. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M60 APK。
