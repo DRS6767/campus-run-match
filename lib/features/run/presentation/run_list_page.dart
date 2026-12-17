@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -150,7 +151,8 @@ class _RunListPageState extends State<RunListPage> {
     final confirmed = await showGlassConfirm(
       context,
       title: '删除这条记录？',
-      message: '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+      message:
+          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
       confirmLabel: '删除',
       destructive: true,
     );
@@ -235,21 +237,38 @@ class _RunListPageState extends State<RunListPage> {
                     ],
                   ),
                 ),
-                for (final session in group.sessions) ...[
-                  _RunRow(
-                    session: session,
-                    confirmDismiss: () => _confirmDelete(context, session),
-                    onDismissed: () => _controller.delete(session.id),
-                    onTap: () => _openRunDetail(session),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.page,
                   ),
-                  Container(
-                    height: 0.5,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.page,
+                  child: GlassCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < group.sessions.length; i++) ...[
+                          if (i > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: AppSpacing.page,
+                              ),
+                              child: SizedBox(
+                                height: 0.5,
+                                child: ColoredBox(color: c.separator),
+                              ),
+                            ),
+                          _RunRow(
+                            session: group.sessions[i],
+                            confirmDismiss: () =>
+                                _confirmDelete(context, group.sessions[i]),
+                            onDismissed: () =>
+                                _controller.delete(group.sessions[i].id),
+                            onTap: () => _openRunDetail(group.sessions[i]),
+                          ),
+                        ],
+                      ],
                     ),
-                    color: c.separator,
                   ),
-                ],
+                ),
               ],
               Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -287,15 +306,30 @@ class _RunRow extends StatelessWidget {
     return Dismissible(
       key: ValueKey('run-row-${session.id}'),
       direction: DismissDirection.endToStart,
-      background: Container(
-        color: c.bgSecondary,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s3),
-        child: Text(
-          '删除',
-          style: AppText.body.copyWith(
-            color: c.textPrimary,
-            fontWeight: FontWeight.w600,
+      background: DecoratedBox(
+        decoration: BoxDecoration(color: c.danger),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  CupertinoIcons.trash_fill,
+                  size: 18,
+                  color: Color(0xFFFFFFFF),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '删除',
+                  style: AppText.body.copyWith(
+                    color: const Color(0xFFFFFFFF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

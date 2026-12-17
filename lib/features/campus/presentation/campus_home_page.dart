@@ -6,7 +6,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/primary_button.dart';
-import '../../../core/widgets/secondary_button.dart';
+import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../../room/data/default_room_repository.dart';
 import '../../room/data/lan_room_finder.dart';
@@ -29,9 +29,10 @@ import 'location_page.dart';
 
 /// 校区主页（已确认校区后的约跑 tab）。
 ///
-/// 头部「‹ 切换校区 + 校区名」→ 校区地图（中心圈 + 集合点 marker + 署名）
-/// → 集合点列表 → 「创建房间 / 输入房间码加入 / 附近房间 / 扫码加入」
-/// → 当前房间 → 「开始跑步」。
+/// 与记录 / 设置一致的 iOS 大标题「约跑」+ 右上角切换校区胶囊
+/// → 当前校区分组行 → 校区地图（中心圈 + 集合点 marker + 署名）
+/// → 集合点分组列表 → 组队操作分组列表（快速匹配 / 创建房间 / 输入房间码 /
+/// 附近房间 / 扫码加入）→ 当前房间 → 「开始跑步」。
 class CampusHomePage extends StatefulWidget {
   const CampusHomePage({
     super.key,
@@ -206,10 +207,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
             '房间码 ${existing.code} · ${existing.spotName} · '
             '${existing.joinedCount} / ${existing.maxMembers} 人\n'
             '回到当前匹配池；或仍然重新匹配（将删除当前匹配记录，不再保留在匹配池与房间列表里）。',
-        options: {
-          '回到当前匹配池': 'reopen',
-          '仍然重新匹配': 'rematch',
-        },
+        options: {'回到当前匹配池': 'reopen', '仍然重新匹配': 'rematch'},
       );
       if (!context.mounted) return;
       if (choice == 'reopen') {
@@ -261,7 +259,9 @@ class _CampusHomePageState extends State<CampusHomePage> {
           pendingApproval: result.pending,
           hostSummary: result.hostSummary,
           matchNotice: notice,
-          spotCoordinate: member || result.pending ? null : _spotCoordinateFor(room),
+          spotCoordinate: member || result.pending
+              ? null
+              : _spotCoordinateFor(room),
           locationService: widget.locationService,
         ),
       ),
@@ -331,60 +331,47 @@ class _CampusHomePageState extends State<CampusHomePage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final campus = widget.campus;
-    return SafeArea(
-      bottom: false,
+    return TabPageScaffold(
+      title: '约跑',
+      trailing: GlassPill(
+        padding: EdgeInsets.zero,
+        child: SizedBox(
+          height: AppSpacing.minTouch,
+          child: CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(0, AppSpacing.minTouch),
+            onPressed: () => _openSwitcher(context),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '切换校区',
+                  style: AppText.caption.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(CupertinoIcons.chevron_forward, size: 14, color: c.accent),
+              ],
+            ),
+          ),
+        ),
+      ),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.page,
-          AppSpacing.s1,
+          AppSpacing.s2,
           AppSpacing.page,
           132,
         ),
         children: [
-          Row(
-            children: [
-              GlassPill(
-                padding: EdgeInsets.zero,
-                child: SizedBox(
-                  height: AppSpacing.minTouch,
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s2,
-                    ),
-                    minimumSize: const Size(0, AppSpacing.minTouch),
-                    onPressed: () => _openSwitcher(context),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          CupertinoIcons.chevron_back,
-                          size: 18,
-                          color: c.accent,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '切换校区',
-                          style: AppText.caption.copyWith(
-                            color: c.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Expanded(
-                child: Text(
-                  campus.displayName,
-                  style: AppText.title.copyWith(
-                    color: c.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: _CampusRow(
+              campus: campus,
+              onTap: () => _openSwitcher(context),
+            ),
           ),
           const SizedBox(height: AppSpacing.s2),
           GlassCard(
@@ -393,109 +380,83 @@ class _CampusHomePageState extends State<CampusHomePage> {
             child: CampusMap(campus: campus, tileProvider: widget.tileProvider),
           ),
           const SizedBox(height: AppSpacing.s3),
-          GlassCard(
-            padding: const EdgeInsets.all(AppSpacing.s2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      CupertinoIcons.location_fill,
-                      size: 16,
-                      color: c.accent,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '集合点',
-                      style: AppText.body.copyWith(
-                        color: c.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.s1),
-                if (campus.spots.isEmpty)
-                  Text(
-                    '这个校区还没有集合点。',
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  )
-                else
-                  for (final spot in campus.spots)
-                    ConstrainedBox(
-                      key: ValueKey('spot-row-${spot.id}'),
-                      constraints: const BoxConstraints(
-                        minHeight: AppSpacing.minTouch,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '· ${spot.name}',
-                          style: AppText.body.copyWith(color: c.textPrimary),
-                        ),
-                      ),
-                    ),
-              ],
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.s1,
+              bottom: AppSpacing.s1,
+            ),
+            child: Text(
+              '集合点',
+              style: AppText.caption.copyWith(
+                color: c.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
+          if (campus.spots.isEmpty)
+            GlassCard(
+              padding: const EdgeInsets.all(AppSpacing.s2),
+              child: Text(
+                '这个校区还没有集合点。',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            )
+          else
+            GlassCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (var i = 0; i < campus.spots.length; i++) ...[
+                    if (i > 0) const _InsetSeparator(),
+                    _SpotRow(
+                      key: ValueKey('spot-row-${campus.spots[i].id}'),
+                      name: campus.spots[i].name,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           const SizedBox(height: AppSpacing.s3),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _HomeActionRow(
+                  key: const ValueKey('quick-match-button'),
+                  icon: CupertinoIcons.bolt_fill,
+                  label: '快速匹配',
+                  onTap: () => _quickMatch(context),
+                ),
+                const _InsetSeparator(),
+                _HomeActionRow(
                   key: const ValueKey('create-room-button'),
+                  icon: CupertinoIcons.house_fill,
                   label: '我要当房主',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s1,
-                  ),
-                  onPressed: () => _createRoom(context),
+                  onTap: () => _createRoom(context),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Expanded(
-                child: SecondaryButton(
+                const _InsetSeparator(),
+                _HomeActionRow(
                   key: const ValueKey('join-room-button'),
+                  icon: CupertinoIcons.number,
                   label: '输入房间码加入',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s1,
-                  ),
-                  onPressed: () => _joinRoom(context),
+                  onTap: () => _joinRoom(context),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
+                const _InsetSeparator(),
+                _HomeActionRow(
                   key: const ValueKey('nearby-rooms-button'),
+                  icon: CupertinoIcons.wifi,
                   label: '附近房间',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s1,
-                  ),
-                  onPressed: () => _openNearbyRooms(context),
+                  onTap: () => _openNearbyRooms(context),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Expanded(
-                child: SecondaryButton(
+                const _InsetSeparator(),
+                _HomeActionRow(
                   key: const ValueKey('scan-room-qr-button'),
+                  icon: CupertinoIcons.qrcode_viewfinder,
                   label: '扫码加入',
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s1,
-                  ),
-                  onPressed: () => _scanRoomQr(context),
+                  onTap: () => _scanRoomQr(context),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          SecondaryButton(
-            key: const ValueKey('quick-match-button'),
-            label: '快速匹配',
-            onPressed: () => _quickMatch(context),
+              ],
+            ),
           ),
           ActiveRoomsSection(
             campus: campus,
@@ -507,6 +468,170 @@ class _CampusHomePageState extends State<CampusHomePage> {
           const SizedBox(height: AppSpacing.s2),
           PrimaryButton(label: '开始跑步', onPressed: () => _startRun(context)),
         ],
+      ),
+    );
+  }
+}
+
+/// 28×28 强调色图标底（分组列表 leading），对齐耄耋阅读的设置 / 列表行。
+class _AccentIconTile extends StatelessWidget {
+  const _AccentIconTile(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Icon(icon, size: 17, color: c.accent),
+    );
+  }
+}
+
+/// 分组列表内的缩进行分隔线（与文字起始位置对齐）。
+class _InsetSeparator extends StatelessWidget {
+  const _InsetSeparator();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 56),
+      child: SizedBox(height: 0.5, child: ColoredBox(color: c.separator)),
+    );
+  }
+}
+
+/// 当前校区行：点按同样进入切换校区。
+class _CampusRow extends StatelessWidget {
+  const _CampusRow({required this.campus, required this.onTap});
+
+  final Campus campus;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                const _AccentIconTile(CupertinoIcons.location_fill),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    campus.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body.copyWith(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 集合点分组行。
+class _SpotRow extends StatelessWidget {
+  const _SpotRow({super.key, required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        child: Row(
+          children: [
+            const _AccentIconTile(CupertinoIcons.location),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '· $name',
+                style: AppText.body.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 约跑操作行：图标底 + 文案 + 右箭头，保留各按钮原有 key。
+class _HomeActionRow extends StatelessWidget {
+  const _HomeActionRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+            child: Row(
+              children: [
+                _AccentIconTile(icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppText.body.copyWith(color: c.textPrimary),
+                  ),
+                ),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

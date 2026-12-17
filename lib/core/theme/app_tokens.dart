@@ -17,14 +17,14 @@ abstract final class AppText {
   static const TextStyle display = TextStyle(
     fontSize: AppTextSize.display,
     height: 34 / AppTextSize.display,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w800,
     letterSpacing: -0.6,
   );
 
   static const TextStyle title = TextStyle(
     fontSize: AppTextSize.title,
     height: 26 / AppTextSize.title,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w700,
     letterSpacing: -0.2,
   );
 
@@ -71,6 +71,8 @@ class AppColors {
     this.glassSheen = const Color(0x38FFFFFF),
     this.glassRimLight = const Color(0xE6FFFFFF),
     this.glassRimShade = const Color(0x1F0A0A0B),
+    this.accentSoft = const Color(0xFFD6EAFF),
+    this.danger = const Color(0xFFFF3B30),
   });
 
   /// 页面背景。
@@ -133,6 +135,12 @@ class AppColors {
   /// 玻璃边缘折射暗带（透镜背光侧边缘）。
   final Color glassRimShade;
 
+  /// 强调色浅底：分组列表图标底、选中态底色（耄耋阅读 accentSoft）。
+  final Color accentSoft;
+
+  /// 破坏性操作 / 左滑删除（iOS systemRed）。
+  final Color danger;
+
   static const AppColors light = AppColors(
     bg: Color(0xFFF2F2F7),
     bgSecondary: Color(0xFFFFFFFF),
@@ -157,6 +165,8 @@ class AppColors {
     glassSheen: Color(0x38FFFFFF),
     glassRimLight: Color(0xE6FFFFFF),
     glassRimShade: Color(0x1F0A0A0B),
+    accentSoft: Color(0xFFD6EAFF),
+    danger: Color(0xFFFF3B30),
   );
 
   static const AppColors dark = AppColors(
@@ -183,6 +193,8 @@ class AppColors {
     glassSheen: Color(0x26FFFFFF),
     glassRimLight: Color(0x99FFFFFF),
     glassRimShade: Color(0x59000000),
+    accentSoft: Color(0x330091FF),
+    danger: Color(0xFFFF453A),
   );
 
   static AppColors of(BuildContext context) =>

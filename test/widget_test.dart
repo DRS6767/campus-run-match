@@ -29,12 +29,15 @@ CampusSelectionController _controller() {
   return CampusSelectionController(repository: _FakeCampusRepository(dataset));
 }
 
-
-final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+final String _seededProfile = ProfileStore.encode(
+  const UserProfile(username: '测试跑友'),
+);
 
 void main() {
   testWidgets('三个 tab 可以切换，各自显示空状态', (tester) async {
-    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
+    SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
+    });
     final controller = _controller();
     addTearDown(controller.dispose);
     await tester.pumpWidget(CampusRunApp(campusController: controller));
@@ -76,6 +79,14 @@ void main() {
     final sizes = AppText.all.map((s) => s.fontSize).toSet();
     expect(sizes, {28.0, 20.0, 17.0, 13.0});
     expect(AppText.all, hasLength(4));
+  });
+
+  test('iOS 27 标题字重与语义色对齐耄耋阅读', () {
+    expect(AppText.display.fontWeight, FontWeight.w800);
+    expect(AppText.title.fontWeight, FontWeight.w700);
+    expect(AppColors.light.accentSoft, const Color(0xFFD6EAFF));
+    expect(AppColors.light.danger, const Color(0xFFFF3B30));
+    expect(AppColors.dark.danger, const Color(0xFFFF453A));
   });
 
   test('间距 token 都是 8 的倍数（触控 44 除外）', () {

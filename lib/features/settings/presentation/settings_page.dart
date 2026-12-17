@@ -73,11 +73,12 @@ class SettingsPage extends StatelessWidget {
             child: Column(
               children: [
                 _SettingsRow(
+                  icon: CupertinoIcons.location_fill,
                   label: '已确认校区',
                   detail: campus?.displayName ?? '未设置',
                   trailing: Icon(
                     CupertinoIcons.chevron_forward,
-                    size: 20,
+                    size: 18,
                     color: c.textTertiary,
                   ),
                   onTap: () => _openCampusActions(context, campus),
@@ -85,13 +86,14 @@ class SettingsPage extends StatelessWidget {
                 _Separator(color: c.separator),
                 _SettingsRow(
                   key: const ValueKey('campus-data-row'),
+                  icon: CupertinoIcons.arrow_2_circlepath,
                   label: '校区数据',
                   detail: _campusDataDetail(controller),
                   trailing: controller.isRefreshing
                       ? const CupertinoActivityIndicator()
                       : Icon(
                           CupertinoIcons.chevron_forward,
-                          size: 20,
+                          size: 18,
                           color: c.textTertiary,
                         ),
                   onTap: controller.isRefreshing
@@ -104,11 +106,12 @@ class SettingsPage extends StatelessWidget {
                   _Separator(color: c.separator),
                   _SettingsRow(
                     key: const ValueKey('appearance-row'),
+                    icon: CupertinoIcons.circle_lefthalf_fill,
                     label: '外观',
                     detail: appearance.mode.label,
                     trailing: Icon(
                       CupertinoIcons.chevron_forward,
-                      size: 20,
+                      size: 18,
                       color: c.textTertiary,
                     ),
                     onTap: () => _openAppearanceActions(context),
@@ -123,15 +126,19 @@ class SettingsPage extends StatelessWidget {
             child: Column(
               children: [
                 _SettingsRow(
+                  icon: CupertinoIcons.trash_fill,
+                  tintColor: c.danger,
+                  labelColor: c.danger,
                   label: '清除本地数据',
                   onTap: () => _confirmClearLocalData(context),
                 ),
                 _Separator(color: c.separator),
                 _SettingsRow(
+                  icon: CupertinoIcons.info_circle_fill,
                   label: '关于',
                   trailing: Icon(
                     CupertinoIcons.chevron_forward,
-                    size: 20,
+                    size: 18,
                     color: c.textTertiary,
                   ),
                   onTap: () => Navigator.of(context).push(
@@ -284,11 +291,12 @@ class _ProfileRowState extends State<_ProfileRow> {
         }
         return _SettingsRow(
           key: const ValueKey('profile-row'),
+          icon: CupertinoIcons.person_fill,
           label: '我的资料',
           detail: detail,
           trailing: Icon(
             CupertinoIcons.chevron_forward,
-            size: 20,
+            size: 18,
             color: c.textTertiary,
           ),
           onTap: () async {
@@ -313,6 +321,9 @@ class _SettingsRow extends StatelessWidget {
     this.detail,
     this.trailing,
     this.onTap,
+    this.icon,
+    this.tintColor,
+    this.labelColor,
   });
 
   final String label;
@@ -320,19 +331,47 @@ class _SettingsRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// 左侧 28×28 图标底（对齐耄耋阅读设置项）。
+  final IconData? icon;
+
+  /// 图标底色；null 时用强调色浅底 + 强调色图标。
+  final Color? tintColor;
+
+  /// 行标题颜色；用于破坏性操作的红色文字。
+  final Color? labelColor;
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final tint = tintColor ?? c.accent;
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+      constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.page,
-          vertical: AppSpacing.s1,
+          horizontal: AppSpacing.s2,
+          vertical: 4,
         ),
         child: Row(
           children: [
-            Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
+            if (icon != null) ...[
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: tintColor == null
+                      ? c.accentSoft
+                      : tint.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(icon, size: 17, color: tint),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Text(
+              label,
+              style: AppText.body.copyWith(color: labelColor ?? c.textPrimary),
+            ),
             if (detail != null) ...[
               const SizedBox(width: AppSpacing.s1),
               Expanded(
@@ -374,7 +413,7 @@ class _Separator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      padding: const EdgeInsets.only(left: 56),
       child: SizedBox(height: 0.5, child: ColoredBox(color: color)),
     );
   }

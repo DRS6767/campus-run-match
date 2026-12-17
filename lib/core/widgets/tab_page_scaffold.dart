@@ -39,11 +39,7 @@ class TabPageScaffold extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: AppText.display.copyWith(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
+                    style: AppText.display.copyWith(color: c.textPrimary),
                   ),
                 ),
                 if (trailing != null) ...[

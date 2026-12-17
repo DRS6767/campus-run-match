@@ -78,7 +78,8 @@ class _FakeTileProvider extends TileProvider {
       MemoryImage(TileProvider.transparentImage);
 }
 
-class _MatchRepo implements RoomRepository, RoomMatchmaker, RoomMembershipAware {
+class _MatchRepo
+    implements RoomRepository, RoomMatchmaker, RoomMembershipAware {
   _MatchRepo({this.result});
 
   RoomMatchResult? result;
@@ -177,6 +178,8 @@ Future<void> _openQuickMatch(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final button = find.byKey(const ValueKey('quick-match-button'));
   expect(button, findsOneWidget);
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
   await tester.tap(button);
   await tester.pumpAndSettle();
 }
