@@ -208,6 +208,9 @@ void main() {
 
     expect(find.byKey(const ValueKey('run-finish-button')), findsNothing);
     expect(find.text('还没有跑步记录'), findsNothing);
+    // 统计区新增目标 / 个人纪录后，记录行在首屏下方，先滚到记录列表。
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
     expect(find.text('0.10 km'), findsWidgets);
     expect(find.text('00:30'), findsWidgets);
     expect(_rowsWithKeyPrefix('run-row-'), findsOneWidget);

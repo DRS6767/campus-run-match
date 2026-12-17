@@ -3,15 +3,28 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 import '../domain/run_stats.dart';
 
-/// 记录 tab 顶部统计：本周 / 本月汇总 + 近 7 天距离柱状图。
+/// 记录 tab 顶部统计：本周 / 本月汇总 + 本周目标 + 近 7 天柱状图 + 个人纪录。
 class RunStatsSection extends StatelessWidget {
-  const RunStatsSection({super.key, required this.sessions, required this.now});
+  const RunStatsSection({
+    super.key,
+    required this.sessions,
+    required this.now,
+    this.weeklyGoalKm,
+    this.onEditGoal,
+  });
 
   final List<RunSession> sessions;
   final DateTime now;
+
+  /// 本机设置的每周跑量目标（公里）；null 表示未设置。
+  final double? weeklyGoalKm;
+
+  /// 点「设目标 / 改目标」；为 null 时不显示目标入口。
+  final VoidCallback? onEditGoal;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +33,10 @@ class RunStatsSection extends StatelessWidget {
     final month = monthStats(sessions, now: now);
     final total = totalStats(sessions);
     final days = lastSevenDays(sessions, now: now);
+    final records = personalRecords(sessions);
+    final goalProgress = weeklyGoalKm == null
+        ? null
+        : WeeklyGoalProgress(goalKm: weeklyGoalKm!, week: week);
     var maxDistanceM = 0.0;
     for (final day in days) {
       maxDistanceM = math.max(maxDistanceM, day.distanceM);
@@ -57,6 +74,10 @@ class RunStatsSection extends StatelessWidget {
               ),
             ],
           ),
+          if (weeklyGoalKm != null || onEditGoal != null) ...[
+            const SizedBox(height: AppSpacing.s2),
+            _WeeklyGoalBlock(progress: goalProgress, onEditGoal: onEditGoal),
+          ],
           const SizedBox(height: AppSpacing.s3),
           Text(
             '近 7 天',
@@ -64,7 +85,9 @@ class RunStatsSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.s1),
           _SevenDayBars(days: days, maxDistanceM: maxDistanceM),
-          const SizedBox(height: AppSpacing.s2),
+          const SizedBox(height: AppSpacing.s3),
+          _PersonalRecordsBlock(records: records),
+          const SizedBox(height: AppSpacing.s3),
           Container(
             padding: const EdgeInsets.only(top: AppSpacing.s2),
             decoration: BoxDecoration(
@@ -95,6 +118,217 @@ class RunStatsSection extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WeeklyGoalBlock extends StatelessWidget {
+  const _WeeklyGoalBlock({required this.progress, this.onEditGoal});
+
+  final WeeklyGoalProgress? progress;
+  final VoidCallback? onEditGoal;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final current = progress;
+    final hasGoal = current != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              '本周目标',
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const Spacer(),
+            if (onEditGoal != null)
+              SizedBox(
+                height: AppSpacing.minTouch,
+                child: CupertinoButton(
+                  key: const ValueKey('weekly-goal-edit'),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, AppSpacing.minTouch),
+                  onPressed: onEditGoal,
+                  child: Text(
+                    hasGoal ? '改目标' : '设目标',
+                    style: AppText.body.copyWith(color: c.accent),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (current != null) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '已跑 ${current.distanceKm.toStringAsFixed(2)} / ${current.goalLabel}',
+                  key: const ValueKey('weekly-goal-progress'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Text(
+                '${current.percent}%',
+                key: const ValueKey('weekly-goal-percent'),
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          LayoutBuilder(
+            builder: (context, constraints) => Container(
+              height: AppSpacing.s1,
+              decoration: BoxDecoration(
+                color: c.bgSecondary,
+                borderRadius: BorderRadius.circular(AppRadius.s),
+              ),
+              alignment: Alignment.centerLeft,
+              child: Container(
+                key: const ValueKey('weekly-goal-bar'),
+                width: constraints.maxWidth * current.fraction,
+                height: AppSpacing.s1,
+                decoration: BoxDecoration(
+                  color: c.accent,
+                  borderRadius: BorderRadius.circular(AppRadius.s),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          Text(
+            current.reached
+                ? '本周目标已达成'
+                : '还差 ${current.remainingKm.toStringAsFixed(2)} km',
+            key: const ValueKey('weekly-goal-status'),
+            style: AppText.caption.copyWith(color: c.textSecondary),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PersonalRecordsBlock extends StatelessWidget {
+  const _PersonalRecordsBlock({required this.records});
+
+  final PersonalRecords records;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final longest = records.longestRun;
+    final fastestPace = records.fastestPaceRun;
+    final fastestSplit = records.fastestSplit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '个人纪录',
+          style: AppText.caption.copyWith(
+            color: c.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s1),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _RecordCell(
+                label: '最远距离',
+                valueKey: const ValueKey('run-pr-longest'),
+                value: longest?.formattedDistance ?? '—',
+                note: longest == null ? '' : _shortDate(longest.startedAt),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s2),
+            Expanded(
+              child: _RecordCell(
+                label: '最快均速',
+                valueKey: const ValueKey('run-pr-pace'),
+                value: fastestPace?.formattedPace ?? '—',
+                note: fastestPace == null
+                    ? '跑满 1 km 后生成'
+                    : '${_shortDate(fastestPace.startedAt)} · '
+                          '${fastestPace.distanceKm.toStringAsFixed(2)} km',
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s2),
+            Expanded(
+              child: _RecordCell(
+                label: '最快 1 公里',
+                valueKey: const ValueKey('run-pr-split'),
+                value: fastestSplit == null
+                    ? '—'
+                    : formatRunPace(fastestSplit.split.durationS.toDouble()),
+                note: fastestSplit == null
+                    ? '跑满 1 km 后生成'
+                    : '${_shortDate(fastestSplit.session.startedAt)} · '
+                          '第 ${fastestSplit.split.index} 公里',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RecordCell extends StatelessWidget {
+  const _RecordCell({
+    required this.label,
+    required this.valueKey,
+    required this.value,
+    required this.note,
+  });
+
+  final String label;
+  final Key valueKey;
+  final String value;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            key: valueKey,
+            maxLines: 1,
+            style: AppText.body.copyWith(
+              color: c.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          note,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        ),
+      ],
+    );
+  }
+}
+
+String _shortDate(DateTime time) {
+  final local = time.toLocal();
+  return '${local.month}月${local.day}日';
 }
 
 class _PeriodBlock extends StatelessWidget {

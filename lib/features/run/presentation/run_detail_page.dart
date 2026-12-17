@@ -9,6 +9,7 @@ import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../data/run_gpx_exporter.dart';
 import '../data/run_summary_sharer.dart';
+import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 import '../domain/run_summary.dart';
 
@@ -172,6 +173,7 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final c = AppColors.of(context);
     final session = widget.session;
     final hasTrack = session.points.isNotEmpty;
+    final splitAnalysis = analyzeSplits(session.splits);
 
     return CupertinoPageScaffold(
       backgroundColor: c.bg,
@@ -266,6 +268,48 @@ class _RunDetailPageState extends State<RunDetailPage> {
                     ],
                   ),
                 ),
+              if (splitAnalysis.hasTrend) ...[
+                const SizedBox(height: AppSpacing.s1),
+                Container(
+                  key: const ValueKey('run-split-insight'),
+                  padding: const EdgeInsets.all(AppSpacing.s2),
+                  decoration: BoxDecoration(
+                    color: c.bgSecondary,
+                    borderRadius: BorderRadius.circular(AppRadius.l),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _splitTrendLabel(splitAnalysis.trend),
+                        key: const ValueKey('run-split-trend'),
+                        style: AppText.body.copyWith(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        '前半程均速 ${formatRunPace(splitAnalysis.firstHalfAvgS!)} · '
+                        '后半程均速 ${formatRunPace(splitAnalysis.secondHalfAvgS!)}',
+                        key: const ValueKey('run-split-half-paces'),
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                      if (splitAnalysis.fastestSplit != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '最快第 ${splitAnalysis.fastestSplit!.index} 公里 · '
+                          '${formatRunPace(splitAnalysis.fastestSplit!.durationS.toDouble())}',
+                          key: const ValueKey('run-split-fastest'),
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               Text(
                 '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
                 style: AppText.caption.copyWith(color: c.textSecondary),
@@ -454,6 +498,13 @@ class _RunDetailMap extends StatelessWidget {
     );
   }
 }
+
+String _splitTrendLabel(SplitTrend trend) => switch (trend) {
+  SplitTrend.negative => '后半程更快',
+  SplitTrend.positive => '后半程更慢',
+  SplitTrend.even => '前后半程基本持平',
+  SplitTrend.insufficient => '',
+};
 
 /// 详情日期：本地时区「2026年12月17日 08:30」。
 String _formatDetailDate(DateTime time) {

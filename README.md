@@ -54,8 +54,17 @@
 - **M30 完成**：轻云房间匿名限流（补齐蓝图 R7）。Worker 对创建（默认 20 次 / IP / 小时）、查房（默认 30 次 / IP / 分钟）、房主删除（默认 30 次 / IP / 分钟）按固定时间窗计数，超限返回 `429` + `Retry-After` + `{error:"rate_limited", retry_after_seconds}`；计数 key 是「动作 + 时间窗 + IP」的 SHA-256 哈希，不存原始 IP，窗口结束自动清理过期计数；D1 新增 `rate_limits` 表，阈值可用 `RATE_LIMIT_CREATE_MAX` / `RATE_LIMIT_LOOKUP_MAX` / `RATE_LIMIT_DELETE_MAX` 覆盖。客户端把 429 映射成「操作太频繁，请稍后再试」：查房、创建房间、房主退出都有对应提示且不崩溃，退出被限流时保留房间可重试。升级已有 D1 需重新执行一次 `schema.sql`。
 - **M31 完成**：房间信息编辑（本机 + 轻云房主）。房间详情页底部新增「编辑房间信息」：预填原集合点 / 出发时间 / 距离 / 配速 / 人数 / 备注，可修改并保存；房间码、校区、创建时间、24 小时有效期与房主令牌不变，过期房间与只读远程房间不显示入口；本机房间写本机，轻云房主房间通过 Worker 新增的 `PUT /v1/rooms/:code`（Bearer 房主令牌）更新云端并同步本机缓存；集合点变化后会清掉该房间本机的到场确认记录。失败提示「操作太频繁，请稍后再试」/「房间已失效，无法保存」/「保存失败，请重试」并留在弹层可重试；不新增依赖、权限与个人信息上传。升级线上 Worker 只需重新 `npx wrangler deploy`（无新表）。
 - **M32 完成**：自动匹配池（像游戏匹配一样，不再手动输房间码）。校区主页新增「快速匹配」：选集合点 / 出发时间窗（30 / 60 / 120 分钟内）/ 距离范围（不限、3–5 km、5–8 km、8 km 以上）/ 配速范围（不限、5'00"–6'30"、6'30"–8'00"、8'00" 以上）/ 人数上限（2–20），点「开始匹配」自动进入房间详情。Worker 新增 `POST /v1/match`：同校区、时间窗重叠、距离与配速范围重叠（null 为不限）且未满员的最早池房间自动安排进入并原子占用名额；没有合适的池则由当前用户创建新池房间。第一个匹配的人成为房主（返回 `owner_token`），后面匹配的人成为成员（返回 `member_token`），不需要输入房间码；成员详情只读、不显示编辑 / 分享 / 二维码，退出只释放名额不删房间（`DELETE /v1/rooms/:code/members`，Bearer 成员令牌）。D1 新增 `match_pools`（时间窗、距离 / 配速范围、`joined_count`）与 `match_members`（只存成员令牌 SHA-256 哈希，不存原始令牌 / 设备 ID / 账号）；匹配与成员退出各有独立匿名限流桶（默认 30 次 / IP / 分钟，`RATE_LIMIT_MATCH_MAX` / `RATE_LIMIT_LEAVE_MAX` 可覆盖）；房主删除池房间会清理池与成员记录，房主编辑池房间会按原窗口长度同步平移时间窗。未配置轻云地址时点「快速匹配」只弹说明对话框，本地房间行为不变。升级已有 D1 需重新执行一次 `schema.sql` 再部署 Worker。
+- **M33 完成**：跑步洞察（借鉴 GitHub 成熟开源跑步项目 RunnerUp / OpenTracks 的思路，纯本地、不上传）。记录页统计区新增「本周目标」：可选 5 / 10 / 20 / 30 / 50 km 或不设目标，本机记住 `weekly_goal_km_v1`，显示已跑 / 目标、完成百分比、进度条与「还差 X km / 已达成」，保存失败留在页面提示；新增「个人纪录」：最远距离、跑满 1 km 的最快平均配速、最快 1 公里分段（不足 1 km 或没有完整分段显示「—」不编造）。跑步详情页≥2 个有效公里分段时新增配速趋势卡：后半程更快 / 更慢 / 基本持平（前后半程相差 2% 内算持平，奇数分段中间一公里不参与比较）、前后半程均速与最快公里。不新增依赖、权限与联网。
 - 设计蓝图：[docs/v1-blueprint.md](docs/v1-blueprint.md)
-- 下一步：M32 自动匹配池已完成（Cloudflare Workers + D1 + Flutter 客户端）。后续可选：部署轻云 Worker 并配置 `CLOUD_ROOM_API_BASE` 后打包含云地址的 APK，做两台真机跨网络联调自动匹配池、Cloudflare 控制台再加一层 WAF 限流、两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets。
+- 下一步：M32 自动匹配池与 M33 跑步洞察已完成。后续可选：部署轻云 Worker 并配置 `CLOUD_ROOM_API_BASE` 后打包含云地址的 APK，做两台真机跨网络联调自动匹配池、Cloudflare 控制台再加一层 WAF 限流、两台真机验证 BLE 互通、真机核验 4 个校区的 OSM 集合点、配置 Android 签名 Secrets。
+
+## 参考的成熟开源项目
+
+只借鉴功能思路与交互，不复制代码（许可证与架构不同）：
+
+- [googleforgames/open-match](https://github.com/googleforgames/open-match)：游戏匹配框架的票据、筛选条件、容量与过期思路 → 用于本项目「快速匹配」池房间与范围过滤。
+- [jonasoreland/runnerup](https://github.com/jonasoreland/runnerup)：开源跑步记录 App 的配速反馈、分段统计与训练目标思路 → 用于公里分段趋势、个人纪录与本周目标。
+- [OpenTracksApp/OpenTracks](https://github.com/OpenTracksApp/OpenTracks)：隐私优先的运动记录 App → 用于坚持本机记录、不收集身份、GPX 导出与清晰的统计呈现。
 
 ## 运行与构建
 

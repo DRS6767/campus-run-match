@@ -216,6 +216,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('左滑记录可删除，点击查看详情'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('run-detail-open-r-detail')));
     await tester.pumpAndSettle();

@@ -8,6 +8,7 @@ import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
 import '../data/run_gpx_exporter.dart';
+import '../data/weekly_goal_store.dart';
 import '../domain/run_month_groups.dart';
 import '../domain/run_session.dart';
 import 'pace_calculator_page.dart';
@@ -25,6 +26,7 @@ class RunListPage extends StatefulWidget {
     this.tileProvider,
     this.clock,
     this.gpxExporter,
+    this.weeklyGoalStore,
   });
 
   /// 测试 / 共享注入；正常由 HomeShell 传入同一个 controller。
@@ -38,6 +40,9 @@ class RunListPage extends StatefulWidget {
   /// 测试注入假导出；正常为 null（系统分享）。
   final GpxExporter? gpxExporter;
 
+  /// 测试注入目标存储；正常为 null（本机 SharedPreferences）。
+  final WeeklyGoalStore? weeklyGoalStore;
+
   @override
   State<RunListPage> createState() => _RunListPageState();
 }
@@ -46,11 +51,78 @@ class _RunListPageState extends State<RunListPage> {
   late final RunListController _controller =
       widget.controller ?? RunListController();
   late final bool _ownsController = widget.controller == null;
+  late final WeeklyGoalStore _goalStore =
+      widget.weeklyGoalStore ?? WeeklyGoalStore();
+  double? _weeklyGoalKm;
 
   @override
   void initState() {
     super.initState();
     _controller.load();
+    _loadWeeklyGoal();
+  }
+
+  Future<void> _loadWeeklyGoal() async {
+    final goal = await _goalStore.load();
+    if (!mounted) return;
+    setState(() => _weeklyGoalKm = goal);
+  }
+
+  Future<void> _editWeeklyGoal() async {
+    final c = AppColors.of(context);
+    final current = _weeklyGoalKm;
+    // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
+    final selected = await showCupertinoModalPopup<double>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: const Text('每周跑量目标'),
+        message: const Text('只保存在本机，完成后可在记录页看到进度。'),
+        actions: [
+          for (final km in weeklyGoalPresetsKm)
+            CupertinoActionSheetAction(
+              key: ValueKey('weekly-goal-${km.toInt()}'),
+              onPressed: () => Navigator.of(sheetContext).pop(km),
+              child: Text(
+                current == km ? '${km.toInt()} km（当前）' : '${km.toInt()} km',
+              ),
+            ),
+          if (current != null)
+            CupertinoActionSheetAction(
+              key: const ValueKey('weekly-goal-clear'),
+              onPressed: () => Navigator.of(sheetContext).pop(0.0),
+              child: const Text('不设目标'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: const Text('取消'),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final goal = selected <= 0 ? null : selected;
+    final saved = await _goalStore.save(goal);
+    if (!mounted) return;
+    if (!saved) {
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('保存失败'),
+          content: const Text('没有保存本周目标，请再试一次。'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    setState(() => _weeklyGoalKm = goal);
   }
 
   @override
@@ -148,6 +220,8 @@ class _RunListPageState extends State<RunListPage> {
               RunStatsSection(
                 sessions: sessions,
                 now: (widget.clock ?? DateTime.now)(),
+                weeklyGoalKm: _weeklyGoalKm,
+                onEditGoal: _editWeeklyGoal,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
