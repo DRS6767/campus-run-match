@@ -83,6 +83,7 @@ class _RunListPageState extends State<RunListPage> {
           session: session,
           tileProvider: widget.tileProvider,
           exporter: widget.gpxExporter ?? const ShareGpxExporter(),
+          onDelete: () => _controller.delete(session.id),
         ),
       ),
     );

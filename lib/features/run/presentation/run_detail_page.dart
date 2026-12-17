@@ -20,6 +20,7 @@ class RunDetailPage extends StatefulWidget {
     this.tileProvider,
     this.exporter = const ShareGpxExporter(),
     this.summarySharer,
+    this.onDelete,
   });
 
   final RunSession session;
@@ -32,6 +33,9 @@ class RunDetailPage extends StatefulWidget {
   /// 测试注入假摘要分享器；正常为 null（系统分享面板）。
   final RunSummarySharer? summarySharer;
 
+  /// 删除当前记录；返回 true 表示已删除并关闭详情页。为 null 时不显示删除入口。
+  final Future<bool> Function()? onDelete;
+
   @override
   State<RunDetailPage> createState() => _RunDetailPageState();
 }
@@ -43,6 +47,62 @@ class _RunDetailPageState extends State<RunDetailPage> {
   bool _sharingSummary = false;
   bool _summaryShared = false;
   bool _summaryFailed = false;
+  bool _deleting = false;
+
+  Future<void> _confirmDelete() async {
+    final onDelete = widget.onDelete;
+    if (_deleting || onDelete == null) return;
+    final session = widget.session;
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('删除这条记录？'),
+        content: Text(
+          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          CupertinoDialogAction(
+            key: const ValueKey('confirm-delete-run-detail'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    bool removed;
+    try {
+      removed = await onDelete();
+    } catch (_) {
+      removed = false;
+    }
+    if (!mounted) return;
+    if (removed) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() => _deleting = false);
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('删除失败'),
+        content: const Text('没有删除这条记录，请再试一次。'),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _shareSummary() async {
     if (_sharingSummary) return;
@@ -257,6 +317,20 @@ class _RunDetailPageState extends State<RunDetailPage> {
                 color: _summaryFailed ? c.textPrimary : c.textSecondary,
               ),
             ),
+            if (widget.onDelete != null) ...[
+              const SizedBox(height: AppSpacing.s3),
+              SecondaryButton(
+                key: const ValueKey('delete-run-button'),
+                label: _deleting ? '删除中…' : '删除记录',
+                onPressed: _deleting ? null : _confirmDelete,
+              ),
+              const SizedBox(height: AppSpacing.s1),
+              Text(
+                '删除后本机记录文件一并移除，不可恢复。',
+                textAlign: TextAlign.center,
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            ],
           ],
         ),
       ),

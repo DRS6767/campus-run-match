@@ -42,15 +42,18 @@ class RunListController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> delete(String id) async {
+  /// 删除一条记录；失败时回滚列表并返回 false。
+  Future<bool> delete(String id) async {
     final previous = _sessions;
     _sessions = List.unmodifiable(_sessions.where((s) => s.id != id));
     notifyListeners();
     try {
       await repository.delete(id);
+      return true;
     } catch (_) {
       _sessions = previous;
       notifyListeners();
+      return false;
     }
   }
 
