@@ -694,6 +694,14 @@ async function updateRoom(request, code, env, now) {
   if (validated.error) return errorJson(validated.error, 400);
 
   const room = validated.room;
+  const pool = await env.DB.prepare(
+    'SELECT * FROM match_pools WHERE room_code = ?',
+  )
+    .bind(code)
+    .first();
+  if (pool && room.max_members < (pool.joined_count ?? 1)) {
+    return errorJson('max_members_below_joined', 400);
+  }
   const result = await env.DB.prepare(
     `UPDATE rooms SET
       campus_id = ?, spot_id = ?, spot_name = ?, start_at = ?,
@@ -715,11 +723,6 @@ async function updateRoom(request, code, env, now) {
     .run();
   if ((result?.meta?.changes ?? 0) === 0) return errorJson('room_not_found', 404);
 
-  const pool = await env.DB.prepare(
-    'SELECT * FROM match_pools WHERE room_code = ?',
-  )
-    .bind(code)
-    .first();
   let nextPool = pool;
   if (pool) {
     const duration =

@@ -154,6 +154,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       widget.repository is RoomRefreshable &&
       !_room.isExpiredAt((widget.clock ?? DateTime.now)());
 
+  String _joinedLabel(RunRoom room) =>
+      '${room.joinedCount} / ${room.maxMembers} 人'
+      '${room.isPool && room.joinedCount >= room.maxMembers ? ' · 已满员' : ''}';
+
   Future<void> _refreshPool() async {
     if (_refreshBusy || !_canRefresh) return;
     final refresher = widget.repository as RoomRefreshable;
@@ -172,8 +176,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         _refreshBusy = false;
         _room = fresh;
         _refreshMessage = unchanged
-            ? '已是最新：${fresh.joinedCount} / ${fresh.maxMembers} 人'
-            : '已刷新：当前 ${fresh.joinedCount} / ${fresh.maxMembers} 人';
+            ? '已是最新：${_joinedLabel(fresh)}'
+            : '已刷新：当前 ${_joinedLabel(fresh)}';
       });
     } on RoomRefreshException catch (error) {
       if (!mounted) return;
@@ -460,11 +464,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
-  Future<void> _showLeaveFailure(String message) async {
+  Future<void> _showLeaveFailure(
+    String message, {
+    String title = '退出失败',
+  }) async {
     await showCupertinoDialog<void>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('退出失败'),
+        title: Text(title),
         content: Text(message),
         actions: [
           CupertinoDialogAction(
@@ -481,12 +488,15 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (_leaving) return;
     final cloud = _room.isCloud;
     final member = widget.joinedMember;
+    final poolOwner = !member && cloud && _room.isPool;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
         title: Text(
           member
               ? '退出匹配？'
+              : poolOwner
+              ? '解散匹配池？'
               : cloud
               ? '退出这个轻云房间？'
               : '退出这个房间？',
@@ -494,6 +504,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         content: Text(
           member
               ? '退出后会把你的名额放回匹配池，其他人可以继续加入；房间仍会保留。'
+              : poolOwner
+              ? '解散后会从云端删除这个匹配池，已经匹配进来的成员也会被移出。'
               : cloud
               ? '退出后将从云端删除这个房间，其他设备无法再用房间码加入。'
               : '退出后本机将删除这条房间记录，房间码随之失效。',
@@ -507,7 +519,13 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           CupertinoDialogAction(
             key: const ValueKey('confirm-leave-room'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(member ? '退出匹配' : '退出'),
+            child: Text(
+              member
+                  ? '退出匹配'
+                  : poolOwner
+                  ? '解散'
+                  : '退出',
+            ),
           ),
         ],
       ),
@@ -534,9 +552,12 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       await _showLeaveFailure(
         widget.joinedMember
             ? '没有退出匹配，请检查网络后再试一次。'
+            : poolOwner
+            ? '没有解散匹配池，请检查网络后再试一次。'
             : cloud
             ? '没有删除云端房间，请检查网络后再试一次。'
             : '没有删除本机记录，请再试一次。',
+        title: poolOwner ? '解散失败' : '退出失败',
       );
     }
   }
@@ -629,7 +650,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(
                     label: '人数',
-                    value: '${room.joinedCount} / ${room.maxMembers} 人',
+                    value: _joinedLabel(room),
                     valueKey: const ValueKey('room-joined-count'),
                   ),
                   if (_canRefresh) ...[
@@ -862,7 +883,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     )
                   : SecondaryButton(
                       key: const ValueKey('leave-room-button'),
-                      label: _leaving ? '退出中…' : '退出房间',
+                      label: _leaving
+                          ? (_room.isPool ? '处理中…' : '退出中…')
+                          : (_room.isPool ? '解散匹配池' : '退出房间'),
                       onPressed: _leaving ? null : _confirmLeave,
                     ),
             ),

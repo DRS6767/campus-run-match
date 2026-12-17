@@ -107,6 +107,15 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
 
   bool get _isEdit => widget.editingRoom != null;
 
+  /// 编辑匹配池时人数上限不能低于已匹配人数；其他情况最低 2 人。
+  int get _minMembers {
+    final editing = widget.editingRoom;
+    if (editing != null && editing.isPool) {
+      return editing.joinedCount.clamp(2, 20).toInt();
+    }
+    return 2;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -121,7 +130,7 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
         }
       }
       _selectedSpot = spot;
-      _maxMembers = editing.maxMembers.clamp(2, 20).toInt();
+      _maxMembers = editing.maxMembers.clamp(_minMembers, 20).toInt();
       final distance = editing.distanceKm;
       if (distance != null) {
         _distanceController.text = _formatDraftDistance(distance);
@@ -276,6 +285,10 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
     }
     if (!_startAt.isAfter(_now())) {
       setState(() => _error = '出发时间请选现在之后');
+      return;
+    }
+    if (_maxMembers < _minMembers) {
+      setState(() => _error = '人数上限不能少于已匹配人数');
       return;
     }
 
@@ -481,7 +494,7 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                         _RoundIconButton(
                           key: const ValueKey('room-max-minus'),
                           icon: CupertinoIcons.minus_circle,
-                          onTap: _submitting || _maxMembers <= 2
+                          onTap: _submitting || _maxMembers <= _minMembers
                               ? null
                               : () => setState(() => _maxMembers--),
                         ),
@@ -504,6 +517,14 @@ class _RoomFormSheetState extends State<_RoomFormSheet> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.s2),
+                    if (_isEdit && _minMembers > 2) ...[
+                      Text(
+                        '已匹配 $_minMembers 人，人数上限不能低于 $_minMembers 人',
+                        key: const ValueKey('room-max-min-hint'),
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                      const SizedBox(height: AppSpacing.s2),
+                    ],
                     _FieldLabel('备注（可选）'),
                     _SheetTextField(
                       key: const ValueKey('room-note-input'),

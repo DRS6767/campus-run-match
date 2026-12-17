@@ -1010,6 +1010,10 @@ test('房主编辑池房间：同步时间范围并保留池范围与人数', as
     await postMatch(db, matchPayload(), new Date('2026-12-17T10:05:00.000Z'))
   ).json();
   assert.equal(joined.room.joined_count, 2);
+  const third = await (
+    await postMatch(db, matchPayload(), new Date('2026-12-17T10:06:00.000Z'))
+  ).json();
+  assert.equal(third.room.joined_count, 3);
   const { code } = first.room;
   const res = await handleRequest(
     new Request(`https://rooms.test/v1/rooms/${code}`, {
@@ -1033,11 +1037,30 @@ test('房主编辑池房间：同步时间范围并保留池范围与人数', as
   const body = await res.json();
   assert.equal(body.room.start_at, '2026-12-17T13:00:00.000Z');
   assert.equal(body.room.match_until, '2026-12-17T14:00:00.000Z');
-  assert.equal(body.room.joined_count, 2);
+  assert.equal(body.room.joined_count, 3);
   assert.equal(body.room.match_pace_min_s, 300);
   assert.equal(body.room.max_members, 6);
   assert.equal(db.matchPools.get(code).match_from, '2026-12-17T13:00:00.000Z');
   assert.equal(db.matchPools.get(code).match_to, '2026-12-17T14:00:00.000Z');
+
+  const tooSmall = await handleRequest(
+    new Request(`https://rooms.test/v1/rooms/${code}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${first.owner_token}`,
+      },
+      body: JSON.stringify(roomPayload({ max_members: 2 })),
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(tooSmall.status, 400);
+  assert.deepEqual(await tooSmall.json(), {
+    error: 'max_members_below_joined',
+  });
+  assert.equal(db.rows.find((row) => row.code === code).max_members, 6);
+  assert.equal(db.matchPools.get(code).joined_count, 3);
 });
 
 test('查房与删除分别限流且互不影响，429 带 Retry-After', async () => {

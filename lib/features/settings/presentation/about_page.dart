@@ -13,10 +13,7 @@ class AboutPage extends StatelessWidget {
       navigationBar: CupertinoNavigationBar(
         backgroundColor: c.bg,
         border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
-        middle: Text(
-          '关于',
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
+        middle: Text('关于', style: AppText.title.copyWith(color: c.textPrimary)),
       ),
       child: SafeArea(
         child: ListView(
@@ -28,7 +25,7 @@ class AboutPage extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s1),
             Text(
-              '定位给出附近校区候选，由你确认或修正后进入对应校区匹配池，再通过房间码约跑。',
+              '定位给出附近校区候选，由你确认或修正后进入对应校区匹配池；可以快速匹配自动进房，也可以用房间码约跑。',
               style: AppText.body.copyWith(color: c.textPrimary),
             ),
             const SizedBox(height: AppSpacing.s3),
@@ -48,7 +45,7 @@ class AboutPage extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s1),
             Text(
-              '版本 0.1.0',
+              '版本 1.0.0',
               style: AppText.caption.copyWith(color: c.textTertiary),
             ),
           ],
