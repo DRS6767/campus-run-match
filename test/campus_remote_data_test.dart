@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,7 +8,9 @@ import 'package:campus_run_match/features/campus/data/campus_data_cache.dart';
 import 'package:campus_run_match/features/campus/data/campus_data_updater.dart';
 import 'package:campus_run_match/features/campus/data/campus_remote_fetcher.dart';
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
+import 'package:campus_run_match/features/campus/data/campus_selection_store.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
+import 'package:campus_run_match/features/campus/domain/campus_selection.dart';
 import 'package:campus_run_match/features/settings/presentation/settings_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +23,33 @@ class _FakeCampusRepository extends CampusRepository {
 
   @override
   Future<CampusDataset> loadBundled() async => dataset;
+}
+
+class _GatedCampusRepository extends CampusRepository {
+  _GatedCampusRepository(this.onLoad);
+
+  final Future<CampusDataset> Function() onLoad;
+
+  @override
+  Future<CampusDataset> loadBundled() => onLoad();
+}
+
+class _GatedCampusSelectionStore extends CampusSelectionStore {
+  _GatedCampusSelectionStore(this.onRead);
+
+  final Future<CampusSelection?> Function() onRead;
+
+  @override
+  Future<CampusSelection?> read() => onRead();
+}
+
+class _GatedCampusDataCache extends CampusDataCache {
+  _GatedCampusDataCache(this.onRead);
+
+  final Future<CachedCampusData?> Function() onRead;
+
+  @override
+  Future<CachedCampusData?> read() => onRead();
 }
 
 class _FakeRemoteFetcher implements CampusRemoteFetcher {
@@ -223,6 +253,52 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(CampusDataCache.bodyKey), isNull);
     expect(prefs.getString(CampusDataCache.etagKey), isNull);
+  });
+
+  test('启动并行读取本地选择、内置校区与远程缓存', () async {
+    final selectionGate = Completer<CampusSelection?>();
+    final bundledGate = Completer<CampusDataset>();
+    final cacheGate = Completer<CachedCampusData?>();
+    var selectionStarted = false;
+    var bundledStarted = false;
+    var cacheStarted = false;
+    final controller = CampusSelectionController(
+      store: _GatedCampusSelectionStore(() {
+        selectionStarted = true;
+        return selectionGate.future;
+      }),
+      repository: _GatedCampusRepository(() {
+        bundledStarted = true;
+        return bundledGate.future;
+      }),
+      updater: CampusDataUpdater(
+        fetcher: _FakeRemoteFetcher(
+          (etag, call) async => const CampusFetchNotModified(),
+        ),
+        cache: _GatedCampusDataCache(() {
+          cacheStarted = true;
+          return cacheGate.future;
+        }),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    final loading = controller.ensureLoaded();
+    await Future<void>.delayed(Duration.zero);
+    expect(selectionStarted, isTrue);
+    expect(bundledStarted, isTrue);
+    expect(cacheStarted, isTrue);
+
+    cacheGate.complete(null);
+    bundledGate.complete(_bundledDataset);
+    selectionGate.complete(null);
+    await loading;
+    await _waitForRefresh(controller);
+
+    expect(controller.isLoaded, isTrue);
+    expect(controller.selectedCampus, isNull);
+    expect(controller.campuses, hasLength(_bundledDataset.campuses.length));
+    expect(controller.dataOrigin, CampusDataOrigin.bundled);
   });
 
   testWidgets('设置页显示校区数据版本，手动检查可更新 / 失败提示', (tester) async {

@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M67 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M68 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1023,3 +1023,15 @@ dev_dependencies:
 ### 2. 验证
 - 新增 `widget_test.dart`「隐藏 tab 暂停动画并隔离重绘」用例：验证初始仅首页 Ticker 开启、切到记录后首页暂停/记录开启、重复点击当前页签状态不变。
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **292 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M67 APK。
+
+---
+
+## M68：启动并行加载与内置校区数据复用
+
+### 1. 启动耗时
+- `CampusRepository.loadBundled` 在进程内缓存解码后的 `CampusDataset`：内置 `campuses.json` 只读取、解析一次，控制器重建或「清除本地数据」重新读取时直接复用；解析失败会清空缓存以便下次重试。
+- `CampusSelectionController._load` 把本地校区选择、内置校区数据、远程缓存三路读取改为同时发起，再按需等待结果，缩短冷启动到首页的等待时间。
+
+### 2. 验证
+- 新增 `campus_data_test`「内置资产解码结果在进程内复用」、`campus_remote_data_test`「启动并行读取本地选择、内置校区与远程缓存」两个用例。
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **294 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M68 APK。

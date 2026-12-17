@@ -62,21 +62,13 @@ class CampusSelectionController extends ChangeNotifier {
   Future<void> ensureLoaded() => _loading ??= _load();
 
   Future<void> _load() async {
-    CampusSelection? selection;
-    try {
-      selection = await store.read();
-    } catch (_) {
-      selection = null;
-    }
-
-    CampusDataset? bundled;
-    try {
-      bundled = await repository.loadBundled();
-    } catch (_) {
-      bundled = null;
-    }
-
-    final cached = await updater?.readCache();
+    // 本地选择、内置校区数据、远程缓存互不依赖，三路同时发起以缩短启动等待。
+    final selectionFuture = _readSelection();
+    final bundledFuture = _readBundled();
+    final cachedFuture = updater?.readCache();
+    final selection = await selectionFuture;
+    final bundled = await bundledFuture;
+    final cached = cachedFuture == null ? null : await cachedFuture;
     final useCached =
         cached != null &&
         (bundled == null ||
@@ -98,6 +90,22 @@ class CampusSelectionController extends ChangeNotifier {
 
     // 启动时后台静默检查更新；失败不影响当前数据。
     if (updater != null) unawaited(refreshCampusData());
+  }
+
+  Future<CampusSelection?> _readSelection() async {
+    try {
+      return await store.read();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<CampusDataset?> _readBundled() async {
+    try {
+      return await repository.loadBundled();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 手动 / 启动时检查远程校区数据更新（并发调用共用同一次请求）。
