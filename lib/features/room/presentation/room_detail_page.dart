@@ -1084,7 +1084,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           Expanded(
             child: GlassSurface(
               level: GlassLevel.subtle,
-              borderRadius: AppRadius.s,
+              borderRadius: 18,
               padding: EdgeInsets.zero,
               child: CupertinoTextField(
                 key: const ValueKey('chat-input'),
@@ -1721,7 +1721,12 @@ class _ChatBubble extends StatelessWidget {
           color: message.mine
               ? c.accent
               : c.bgSecondary.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(AppRadius.s),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(message.mine ? 18 : 6),
+            bottomRight: Radius.circular(message.mine ? 6 : 18),
+          ),
           border: Border.all(
             color: message.mine ? c.glassAccentBorder : c.separator,
             width: 1,
