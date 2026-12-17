@@ -715,3 +715,18 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M48 APK。
+
+---
+
+## M49：房间详情与资料编辑玻璃收尾
+
+### 1. 房间详情页
+- 待审批面板、申请人卡片改用 `GlassCard`，审批列表卡片之间保留间距；审批状态与按钮 key 不变。
+- 聊天消息区改用固定高度 `GlassCard`，聊天输入框改用 `GlassSurface` 承载 `CupertinoTextField`，继续复用原有 key（`room-chat-messages` / `chat-input`）。
+- 聊天气泡保留纯色高对比底：自己为强调色、对方为浅分组底 + 分隔线，避免在玻璃卡片上继续叠加折射玻璃导致文字发虚。
+
+### 2. 资料编辑页
+- 个人资料输入框从旧半透明 `Container` 样式迁移到 `GlassSurface`，表单在浅色 / 深色壁纸下保持可读。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M49 APK。

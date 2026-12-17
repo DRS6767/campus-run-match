@@ -384,21 +384,21 @@ class _Field extends StatelessWidget {
       children: [
         Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
         const SizedBox(height: 2),
-        CupertinoTextField(
-          key: inputKey,
-          controller: controller,
-          placeholder: placeholder,
-          maxLength: maxLength,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s2,
-            vertical: 10,
-          ),
-          style: AppText.body.copyWith(color: c.textPrimary),
-          placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
-          decoration: BoxDecoration(
-            color: c.glassFillSubtle,
-            borderRadius: BorderRadius.circular(AppRadius.s),
-            border: Border.all(color: c.glassBorder, width: 1),
+        GlassSurface(
+          level: GlassLevel.subtle,
+          borderRadius: AppRadius.s,
+          padding: EdgeInsets.zero,
+          child: CupertinoTextField(
+            key: inputKey,
+            controller: controller,
+            placeholder: placeholder,
+            maxLength: maxLength,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s2,
+              vertical: 10,
+            ),
+            style: AppText.body.copyWith(color: c.textPrimary),
+            placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
           ),
         ),
       ],

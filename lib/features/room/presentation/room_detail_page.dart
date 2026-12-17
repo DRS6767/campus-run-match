@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/secondary_button.dart';
@@ -834,14 +835,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Widget _buildPendingPanel(AppColors c) {
-    return Container(
+    return GlassCard(
       key: const ValueKey('pending-approval-panel'),
       padding: const EdgeInsets.all(AppSpacing.s2),
-      decoration: BoxDecoration(
-        color: c.glassFillSubtle,
-        borderRadius: BorderRadius.circular(AppRadius.l),
-        border: Border.all(color: c.glassBorder, width: 1),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -917,21 +913,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       ),
       const SizedBox(height: AppSpacing.s1),
       for (final applicant in applicants)
-        Container(
-          key: ValueKey('applicant-${applicant.token}'),
-          margin: const EdgeInsets.only(bottom: AppSpacing.s1),
-          padding: const EdgeInsets.all(AppSpacing.s2),
-          decoration: BoxDecoration(
-            color: c.glassFillSubtle,
-            borderRadius: BorderRadius.circular(AppRadius.s),
-            border: Border.all(
-              color: applicant.status == 'pending'
-                  ? c.glassAccentBorder
-                  : c.glassBorder,
-              width: 1,
-            ),
-          ),
-          child: Column(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.s1),
+          child: GlassCard(
+            key: ValueKey('applicant-${applicant.token}'),
+            borderRadius: AppRadius.s,
+            shadow: false,
+            padding: const EdgeInsets.all(AppSpacing.s2),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
@@ -977,6 +966,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   style: AppText.caption.copyWith(color: c.textSecondary),
                 ),
             ],
+          ),
           ),
         ),
     ];
@@ -1038,21 +1028,17 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         style: AppText.caption.copyWith(color: c.textSecondary),
       ),
       const SizedBox(height: AppSpacing.s1),
-      Container(
+      SizedBox(
         key: const ValueKey('room-chat-messages'),
         height: 200,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s1,
-          AppSpacing.s1,
-          AppSpacing.s1,
-          0,
-        ),
-        decoration: BoxDecoration(
-          color: c.glassFillSubtle,
-          borderRadius: BorderRadius.circular(AppRadius.l),
-          border: Border.all(color: c.glassBorder, width: 1),
-        ),
-        child: _chatMessages.isEmpty
+        child: GlassCard(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.s1,
+            AppSpacing.s1,
+            AppSpacing.s1,
+            0,
+          ),
+          child: _chatMessages.isEmpty
             ? Center(
                 child: Text(
                   '还没有消息，发一条打个招呼吧。',
@@ -1072,7 +1058,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   );
                 },
               ),
-      ),
+          ),
+        ),
       if (_chatHint != null) ...[
         const SizedBox(height: AppSpacing.s1),
         Text(
@@ -1086,29 +1073,29 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: CupertinoTextField(
-              key: const ValueKey('chat-input'),
-              controller: _chatInput,
-              enabled: channel != null && !_chatSending,
-              placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
-              textInputAction: TextInputAction.send,
-              minLines: 1,
-              maxLines: 3,
-              onSubmitted: (_) {
-                if (channel != null && !_chatSending) {
-                  unawaited(_sendChat());
-                }
-              },
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s2,
-                vertical: 10,
-              ),
-              style: AppText.body.copyWith(color: c.textPrimary),
-              placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
-              decoration: BoxDecoration(
-                color: c.glassFillSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.s),
-                border: Border.all(color: c.glassBorder, width: 1),
+            child: GlassSurface(
+              level: GlassLevel.subtle,
+              borderRadius: AppRadius.s,
+              padding: EdgeInsets.zero,
+              child: CupertinoTextField(
+                key: const ValueKey('chat-input'),
+                controller: _chatInput,
+                enabled: channel != null && !_chatSending,
+                placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
+                textInputAction: TextInputAction.send,
+                minLines: 1,
+                maxLines: 3,
+                onSubmitted: (_) {
+                  if (channel != null && !_chatSending) {
+                    unawaited(_sendChat());
+                  }
+                },
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s2,
+                  vertical: 10,
+                ),
+                style: AppText.body.copyWith(color: c.textPrimary),
+                placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
               ),
             ),
           ),
@@ -1527,10 +1514,10 @@ class _ChatBubble extends StatelessWidget {
         ),
         constraints: const BoxConstraints(maxWidth: 280),
         decoration: BoxDecoration(
-          color: message.mine ? c.accent : c.glassFillSubtle,
+          color: message.mine ? c.accent : c.bgSecondary.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(AppRadius.s),
           border: Border.all(
-            color: message.mine ? c.glassAccentBorder : c.glassBorder,
+            color: message.mine ? c.glassAccentBorder : c.separator,
             width: 1,
           ),
         ),
