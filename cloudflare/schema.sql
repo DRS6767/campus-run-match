@@ -27,3 +27,33 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_rate_limits_expires_at ON rate_limits (expires_at);
+
+-- 自动匹配池：每个池房间一条范围记录（同校区 + 时间窗 / 距离 / 配速范围重叠 + 未满员即可自动进入）。
+-- 只存范围与当前人数，不存设备 ID / 账号；joined_count 至少为 1（房主），随成员退出递减。
+CREATE TABLE IF NOT EXISTS match_pools (
+  room_code TEXT PRIMARY KEY,
+  match_from TEXT NOT NULL,
+  match_to TEXT NOT NULL,
+  distance_min_km REAL,
+  distance_max_km REAL,
+  pace_min_s INTEGER,
+  pace_max_s INTEGER,
+  joined_count INTEGER NOT NULL DEFAULT 1 CHECK (joined_count >= 1),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_pools_created_at ON match_pools (created_at);
+CREATE INDEX IF NOT EXISTS idx_match_pools_expires_at ON match_pools (expires_at);
+
+-- 匹配成员令牌哈希：只存 SHA-256(随机 member_token)，用于退出时释放名额；
+-- 不关联设备 / 账号 / 位置，房间过期后自动清理。
+CREATE TABLE IF NOT EXISTS match_members (
+  token_hash TEXT PRIMARY KEY,
+  room_code TEXT NOT NULL,
+  joined_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_members_room_code ON match_members (room_code);
+CREATE INDEX IF NOT EXISTS idx_match_members_expires_at ON match_members (expires_at);

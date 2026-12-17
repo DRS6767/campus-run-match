@@ -41,6 +41,12 @@ class RunRoom {
     this.paceText,
     this.note,
     this.isCloud = false,
+    this.joinedCount = 1,
+    this.matchUntil,
+    this.matchDistanceMinKm,
+    this.matchDistanceMaxKm,
+    this.matchPaceMinS,
+    this.matchPaceMaxS,
   });
 
   static const int schemaVersion = 1;
@@ -64,6 +70,21 @@ class RunRoom {
   /// 是否来自轻云房间（Cloudflare Workers + D1）。
   final bool isCloud;
 
+  /// 当前已匹配人数（含房主 / 创建者）；普通房间固定为 1。
+  final int joinedCount;
+
+  /// 自动匹配池房间的出发时间范围上限；普通房间为 null。
+  final DateTime? matchUntil;
+  final double? matchDistanceMinKm;
+  final double? matchDistanceMaxKm;
+
+  /// 配速范围（秒 / 公里，数值越小越快）；null 表示不限。
+  final int? matchPaceMinS;
+  final int? matchPaceMaxS;
+
+  /// 是否自动匹配池房间。
+  bool get isPool => matchUntil != null;
+
   /// 到期时刻起即过期：now >= expiresAt。
   bool isExpiredAt(DateTime now) => !now.toUtc().isBefore(expiresAt.toUtc());
 
@@ -83,6 +104,12 @@ class RunRoom {
     createdAt: createdAt,
     expiresAt: expiresAt,
     isCloud: true,
+    joinedCount: joinedCount,
+    matchUntil: matchUntil,
+    matchDistanceMinKm: matchDistanceMinKm,
+    matchDistanceMaxKm: matchDistanceMaxKm,
+    matchPaceMinS: matchPaceMinS,
+    matchPaceMaxS: matchPaceMaxS,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -101,6 +128,13 @@ class RunRoom {
     'created_at': createdAt.toUtc().toIso8601String(),
     'expires_at': expiresAt.toUtc().toIso8601String(),
     if (isCloud) 'is_cloud': true,
+    if (joinedCount != 1) 'joined_count': joinedCount,
+    if (matchUntil != null)
+      'match_until': matchUntil!.toUtc().toIso8601String(),
+    if (matchDistanceMinKm != null) 'match_distance_min_km': matchDistanceMinKm,
+    if (matchDistanceMaxKm != null) 'match_distance_max_km': matchDistanceMaxKm,
+    if (matchPaceMinS != null) 'match_pace_min_s': matchPaceMinS,
+    if (matchPaceMaxS != null) 'match_pace_max_s': matchPaceMaxS,
   };
 
   factory RunRoom.fromJson(Map<String, dynamic> json) {
@@ -165,13 +199,70 @@ class RunRoom {
       throw const FormatException('expires_at 必须晚于 created_at');
     }
 
+    final startAt = requiredTime('start_at');
+    final joinedRaw = json['joined_count'];
+    int joinedCount = 1;
+    if (joinedRaw != null) {
+      if (joinedRaw is! int || joinedRaw < 1) {
+        throw const FormatException('joined_count 必须是正整数');
+      }
+      joinedCount = joinedRaw;
+    }
+    DateTime? matchUntil;
+    final matchUntilRaw = json['match_until'];
+    if (matchUntilRaw != null) {
+      if (matchUntilRaw is! String) {
+        throw const FormatException('match_until 不是合法时间');
+      }
+      try {
+        matchUntil = DateTime.parse(matchUntilRaw);
+      } on FormatException {
+        throw const FormatException('match_until 不是合法时间');
+      }
+      if (!matchUntil.isAfter(startAt)) {
+        throw const FormatException('match_until 必须晚于 start_at');
+      }
+    }
+    double? optionalDistanceRange(String key) {
+      final raw = json[key];
+      if (raw == null) return null;
+      if (raw is! num || !raw.isFinite || raw <= 0 || raw > 200) {
+        throw FormatException('$key 非法');
+      }
+      return raw.toDouble();
+    }
+
+    final matchDistanceMinKm = optionalDistanceRange('match_distance_min_km');
+    final matchDistanceMaxKm = optionalDistanceRange('match_distance_max_km');
+    if (matchDistanceMinKm != null &&
+        matchDistanceMaxKm != null &&
+        matchDistanceMinKm > matchDistanceMaxKm) {
+      throw const FormatException('match_distance_min_km 不能大于最大值');
+    }
+    int? optionalPaceRange(String key) {
+      final raw = json[key];
+      if (raw == null) return null;
+      if (raw is! int || raw < 60 || raw > 3600) {
+        throw FormatException('$key 非法');
+      }
+      return raw;
+    }
+
+    final matchPaceMinS = optionalPaceRange('match_pace_min_s');
+    final matchPaceMaxS = optionalPaceRange('match_pace_max_s');
+    if (matchPaceMinS != null &&
+        matchPaceMaxS != null &&
+        matchPaceMinS > matchPaceMaxS) {
+      throw const FormatException('match_pace_min_s 不能大于最大值');
+    }
+
     return RunRoom(
       id: id,
       code: code,
       campusId: requiredString('campus_id'),
       spotId: requiredString('spot_id'),
       spotName: requiredString('spot_name'),
-      startAt: requiredTime('start_at'),
+      startAt: startAt,
       distanceKm: distanceKm,
       paceText: optionalString('pace_text'),
       maxMembers: maxMembers,
@@ -180,6 +271,12 @@ class RunRoom {
       createdAt: createdAt,
       expiresAt: expiresAt,
       isCloud: json['is_cloud'] == true,
+      joinedCount: joinedCount,
+      matchUntil: matchUntil,
+      matchDistanceMinKm: matchDistanceMinKm,
+      matchDistanceMaxKm: matchDistanceMaxKm,
+      matchPaceMinS: matchPaceMinS,
+      matchPaceMaxS: matchPaceMaxS,
     );
   }
 }

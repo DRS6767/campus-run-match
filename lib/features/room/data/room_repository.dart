@@ -1,3 +1,4 @@
+import '../domain/room_match.dart';
 import '../domain/run_room.dart';
 
 /// 查房失败原因（本地仓库不会抛这个，只有轻云查房等场景会用到）。
@@ -83,4 +84,27 @@ abstract interface class RoomEditable {
     String? paceText,
     String? note,
   });
+}
+
+/// 自动匹配失败原因。
+enum RoomMatchError { disabled, invalidRequest, network, invalidResponse }
+
+class RoomMatchException implements Exception {
+  const RoomMatchException(this.kind, [this.message]);
+
+  final RoomMatchError kind;
+  final String? message;
+
+  @override
+  String toString() => 'RoomMatchException($kind, $message)';
+}
+
+/// 自动匹配池：第一个匹配的人建房，后面范围兼容的人自动进同一间。
+abstract interface class RoomMatchmaker {
+  Future<RoomMatchResult> match(RoomMatchRequest request);
+}
+
+/// 当前设备是否通过自动匹配加入了某个房间（持成员令牌）。
+abstract interface class RoomMembershipAware {
+  Future<bool> isJoinedMember(String roomId);
 }

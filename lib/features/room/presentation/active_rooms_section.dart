@@ -86,6 +86,16 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
         break;
       }
     }
+    var joinedMember = false;
+    if (widget.repository is RoomMembershipAware) {
+      try {
+        joinedMember = await (widget.repository as RoomMembershipAware)
+            .isJoinedMember(room.id);
+      } catch (_) {
+        joinedMember = false;
+      }
+    }
+    if (!mounted) return;
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => RoomDetailPage(
@@ -94,6 +104,9 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
           campus: widget.campus,
           repository: widget.repository,
           clock: widget.clock,
+          remote: joinedMember,
+          cloudRemote: joinedMember,
+          joinedMember: joinedMember,
           spotCoordinate: spotCoordinate,
           locationService: widget.locationService,
         ),
@@ -138,7 +151,9 @@ class _ActiveRoomsSectionState extends State<ActiveRoomsSection> {
                           ),
                           const SizedBox(height: AppSpacing.s1),
                           Text(
-                            '${room.spotName} · ${formatRoomDateTime(room.startAt)}',
+                            '${room.isPool ? '匹配池 · ' : ''}${room.spotName} · '
+                            '${formatRoomStartLabel(room)}'
+                            '${room.isPool ? ' · ${room.joinedCount}/${room.maxMembers} 人' : ''}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppText.caption.copyWith(

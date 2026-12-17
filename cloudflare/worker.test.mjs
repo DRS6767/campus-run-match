@@ -15,6 +15,22 @@ class FakeStatement {
     return this;
   }
 
+  async all() {
+    if (
+      this.sql.startsWith(
+        'SELECT * FROM match_pools WHERE expires_at > ? AND match_to > ? ORDER BY created_at ASC',
+      )
+    ) {
+      const [nowIso, matchTo] = this.args;
+      const results = [...this.db.matchPools.values()]
+        .filter((p) => p.expires_at > nowIso && p.match_to > matchTo)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((p) => ({ ...p }));
+      return { results };
+    }
+    throw new Error(`unexpected all: ${this.sql}`);
+  }
+
   async first() {
     if (this.sql.startsWith('SELECT id FROM rooms WHERE code = ?')) {
       const row = this.db.rows.find((r) => r.code === this.args[0]);
@@ -28,10 +44,147 @@ class FakeStatement {
       const row = this.db.rateLimits.get(this.args[0]);
       return row ? { count: row.count } : null;
     }
+    if (this.sql.startsWith('SELECT * FROM match_pools WHERE room_code = ?')) {
+      const row = this.db.matchPools.get(this.args[0]);
+      return row ? { ...row } : null;
+    }
+    if (this.sql.startsWith('SELECT * FROM match_members WHERE token_hash = ?')) {
+      const row = this.db.matchMembers.get(this.args[0]);
+      return row ? { ...row } : null;
+    }
     throw new Error(`unexpected first: ${this.sql}`);
   }
 
   async run() {
+    if (this.sql.startsWith('DELETE FROM match_members WHERE expires_at <= ?')) {
+      let changes = 0;
+      for (const [key, row] of this.db.matchMembers) {
+        if (row.expires_at <= this.args[0]) {
+          this.db.matchMembers.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+    if (this.sql.startsWith('DELETE FROM match_pools WHERE expires_at <= ?')) {
+      let changes = 0;
+      for (const [key, row] of this.db.matchPools) {
+        if (row.expires_at <= this.args[0]) {
+          this.db.matchPools.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+    if (this.sql.startsWith('DELETE FROM match_members WHERE room_code = ?')) {
+      let changes = 0;
+      for (const [key, row] of this.db.matchMembers) {
+        if (row.room_code === this.args[0]) {
+          this.db.matchMembers.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+    if (this.sql.startsWith('DELETE FROM match_pools WHERE room_code = ?')) {
+      const existed = this.db.matchPools.delete(this.args[0]);
+      return { meta: { changes: existed ? 1 : 0 } };
+    }
+    if (this.sql.startsWith('DELETE FROM match_members WHERE token_hash = ?')) {
+      const existed = this.db.matchMembers.delete(this.args[0]);
+      return { meta: { changes: existed ? 1 : 0 } };
+    }
+    if (this.sql === 'DELETE FROM rooms WHERE code = ?') {
+      const before = this.db.rows.length;
+      this.db.rows = this.db.rows.filter((r) => r.code !== this.args[0]);
+      return { meta: { changes: before - this.db.rows.length } };
+    }
+    if (this.sql.startsWith('INSERT INTO match_pools')) {
+      const [
+        room_code,
+        match_from,
+        match_to,
+        distance_min_km,
+        distance_max_km,
+        pace_min_s,
+        pace_max_s,
+        joined_count,
+        created_at,
+        expires_at,
+      ] = this.args;
+      if (this.db.matchPools.has(room_code)) {
+        throw new Error('UNIQUE constraint failed: match_pools.room_code');
+      }
+      this.db.matchPools.set(room_code, {
+        room_code,
+        match_from,
+        match_to,
+        distance_min_km,
+        distance_max_km,
+        pace_min_s,
+        pace_max_s,
+        joined_count,
+        created_at,
+        expires_at,
+      });
+      return { meta: { changes: 1 } };
+    }
+    if (
+      this.sql.startsWith(
+        'UPDATE match_pools SET joined_count = joined_count + 1 WHERE room_code = ? AND joined_count < (SELECT max_members FROM rooms WHERE code = ?)',
+      )
+    ) {
+      const [roomCode, maxCode] = this.args;
+      const pool = this.db.matchPools.get(roomCode);
+      const room = this.db.rows.find((r) => r.code === maxCode);
+      if (!pool || !room || pool.joined_count >= room.max_members) {
+        return { meta: { changes: 0 } };
+      }
+      pool.joined_count += 1;
+      return { meta: { changes: 1 } };
+    }
+    if (
+      this.sql.startsWith(
+        'UPDATE match_pools SET joined_count = joined_count - 1 WHERE room_code = ? AND joined_count > 1',
+      )
+    ) {
+      const pool = this.db.matchPools.get(this.args[0]);
+      if (!pool || pool.joined_count <= 1) return { meta: { changes: 0 } };
+      pool.joined_count -= 1;
+      return { meta: { changes: 1 } };
+    }
+    if (this.sql.startsWith('UPDATE match_pools SET joined_count = ? WHERE room_code = ?')) {
+      const [joined_count, room_code] = this.args;
+      const pool = this.db.matchPools.get(room_code);
+      if (!pool) return { meta: { changes: 0 } };
+      pool.joined_count = joined_count;
+      return { meta: { changes: 1 } };
+    }
+    if (
+      this.sql.startsWith(
+        'UPDATE match_pools SET match_from = ?, match_to = ? WHERE room_code = ?',
+      )
+    ) {
+      const [match_from, match_to, room_code] = this.args;
+      const pool = this.db.matchPools.get(room_code);
+      if (!pool) return { meta: { changes: 0 } };
+      pool.match_from = match_from;
+      pool.match_to = match_to;
+      return { meta: { changes: 1 } };
+    }
+    if (this.sql.startsWith('INSERT INTO match_members')) {
+      const [token_hash, room_code, joined_at, expires_at] = this.args;
+      if (this.db.matchMembers.has(token_hash)) {
+        throw new Error('UNIQUE constraint failed: match_members.token_hash');
+      }
+      this.db.matchMembers.set(token_hash, {
+        token_hash,
+        room_code,
+        joined_at,
+        expires_at,
+      });
+      return { meta: { changes: 1 } };
+    }
     if (this.sql.startsWith('DELETE FROM rate_limits WHERE expires_at <= ?')) {
       let changes = 0;
       for (const [key, row] of this.db.rateLimits) {
@@ -137,6 +290,8 @@ class FakeD1 {
   constructor() {
     this.rows = [];
     this.rateLimits = new Map();
+    this.matchPools = new Map();
+    this.matchMembers = new Map();
   }
 
   prepare(sql) {
@@ -168,6 +323,33 @@ async function createRoom(db, payload = roomPayload(), now = BASE_NOW) {
       body: JSON.stringify(payload),
     }),
     { DB: db },
+    now,
+  );
+}
+
+function matchPayload(overrides = {}) {
+  return {
+    campus_id: 'gzdx-dxc',
+    spot_id: 'gzdx-track',
+    spot_name: '田径场',
+    time_window_minutes: 60,
+    max_members: 4,
+    distance_min_km: 3,
+    distance_max_km: 5,
+    pace_min_s: 300,
+    pace_max_s: 390,
+    ...overrides,
+  };
+}
+
+async function postMatch(db, payload = matchPayload(), now = BASE_NOW, env = {}) {
+  return handleRequest(
+    new Request('https://rooms.test/v1/match', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+    { DB: db, ...env },
     now,
   );
 }
@@ -533,6 +715,329 @@ test('编辑房间单独限流：超过配额 429 带 Retry-After，查房 / 创
     BASE_NOW,
   );
   assert.equal(remove.status, 204);
+});
+
+test('自动匹配池：第一个创建池房间，第二个人同范围匹配直接进同一间，人数递增', async () => {
+  const db = new FakeD1();
+  const firstRes = await postMatch(db);
+  assert.equal(firstRes.status, 201);
+  const first = await firstRes.json();
+  assert.equal(first.matched, false);
+  assert.equal(first.role, 'owner');
+  assert.match(first.room.code, /^\d{6}$/);
+  assert.equal(first.room.start_at, '2026-12-17T10:00:00.000Z');
+  assert.equal(first.room.match_until, '2026-12-17T11:00:00.000Z');
+  assert.equal(first.room.joined_count, 1);
+  assert.equal(first.room.match_distance_min_km, 3);
+  assert.equal(first.room.match_distance_max_km, 5);
+  assert.equal(first.room.match_pace_min_s, 300);
+  assert.equal(first.room.match_pace_max_s, 390);
+  assert.equal(first.room.expires_at, '2026-12-18T10:00:00.000Z');
+  assert.equal(typeof first.owner_token, 'string');
+  assert.equal('owner_token' in first.room, false);
+  assert.equal('owner_token_hash' in first.room, false);
+  assert.equal('host_device_id' in first.room, false);
+  assert.equal(db.matchPools.size, 1);
+
+  const joinedRes = await postMatch(
+    db,
+    matchPayload({ time_window_minutes: 30 }),
+    new Date('2026-12-17T10:10:00.000Z'),
+  );
+  assert.equal(joinedRes.status, 200);
+  const joined = await joinedRes.json();
+  assert.equal(joined.matched, true);
+  assert.equal(joined.role, 'member');
+  assert.equal(joined.room.code, first.room.code);
+  assert.equal(joined.room.joined_count, 2);
+  assert.equal(joined.room.match_until, '2026-12-17T11:00:00.000Z');
+  assert.equal(typeof joined.member_token, 'string');
+  assert.notEqual(joined.member_token, first.owner_token);
+  assert.equal('owner_token' in joined, false);
+  assert.equal(db.matchMembers.size, 1);
+  const memberRow = [...db.matchMembers.values()][0];
+  assert.equal(memberRow.room_code, first.room.code);
+  assert.notEqual(memberRow.token_hash, joined.member_token);
+  assert.equal(memberRow.token_hash.length, 64);
+
+  const fetched = await handleRequest(
+    new Request(`https://rooms.test/v1/rooms/${first.room.code}`),
+    { DB: db },
+    new Date('2026-12-17T10:11:00.000Z'),
+  );
+  assert.equal(fetched.status, 200);
+  const fetchedBody = await fetched.json();
+  assert.equal(fetchedBody.room.joined_count, 2);
+  assert.equal(fetchedBody.room.match_until, '2026-12-17T11:00:00.000Z');
+  assert.equal('member_token' in fetchedBody.room, false);
+});
+
+test('匹配范围：校区 / 距离 / 配速 / 时间窗不重合或满员时不进房，自动去重；不限范围可进', async () => {
+  // 距离不重合 → 各自建池；重叠则进最早那间。
+  {
+    const db = new FakeD1();
+    const first = await (await postMatch(db)).json();
+    const far = await (
+      await postMatch(db, matchPayload({ distance_min_km: 6, distance_max_km: 8 }))
+    ).json();
+    assert.equal(far.matched, false);
+    assert.notEqual(far.room.code, first.room.code);
+    const overlap = await (
+      await postMatch(
+        db,
+        matchPayload({ distance_min_km: 4, distance_max_km: 6, time_window_minutes: 60 }),
+        new Date('2026-12-17T10:05:00.000Z'),
+      )
+    ).json();
+    assert.equal(overlap.matched, true);
+    assert.equal(overlap.room.code, first.room.code);
+    assert.equal(overlap.room.joined_count, 2);
+  }
+
+  // 配速不重合 → 新建；不限距离 / 配速的人能进任意池。
+  {
+    const db = new FakeD1();
+    const first = await (await postMatch(db)).json();
+    const slow = await (
+      await postMatch(db, matchPayload({ pace_min_s: 400, pace_max_s: 480 }))
+    ).json();
+    assert.equal(slow.matched, false);
+    assert.notEqual(slow.room.code, first.room.code);
+    const any = await (
+      await postMatch(
+        db,
+        matchPayload({
+          distance_min_km: null,
+          distance_max_km: null,
+          pace_min_s: null,
+          pace_max_s: null,
+        }),
+        new Date('2026-12-17T10:01:00.000Z'),
+      )
+    ).json();
+    assert.equal(any.matched, true);
+    assert.equal(any.room.code, first.room.code);
+  }
+
+  // 不同校区不匹配。
+  {
+    const db = new FakeD1();
+    const first = await (await postMatch(db)).json();
+    const otherCampus = await (
+      await postMatch(db, matchPayload({ campus_id: 'gzdx-lc' }))
+    ).json();
+    assert.equal(otherCampus.matched, false);
+    assert.notEqual(otherCampus.room.code, first.room.code);
+  }
+
+  // 时间窗：10:00 建 30 分钟池，10:29 可进，10:31 已过池范围 → 新建。
+  {
+    const db = new FakeD1();
+    const first = await (
+      await postMatch(db, matchPayload({ time_window_minutes: 30 }))
+    ).json();
+    const nearEnd = await (
+      await postMatch(
+        db,
+        matchPayload({ time_window_minutes: 30 }),
+        new Date('2026-12-17T10:29:00.000Z'),
+      )
+    ).json();
+    assert.equal(nearEnd.matched, true);
+    assert.equal(nearEnd.room.code, first.room.code);
+    const afterEnd = await (
+      await postMatch(
+        db,
+        matchPayload({ time_window_minutes: 30 }),
+        new Date('2026-12-17T10:31:00.000Z'),
+      )
+    ).json();
+    assert.equal(afterEnd.matched, false);
+    assert.notEqual(afterEnd.room.code, first.room.code);
+  }
+
+  // 满员：max 2 的房间进满后，第三个人自动新建。
+  {
+    const db = new FakeD1();
+    const first = await (
+      await postMatch(db, matchPayload({ max_members: 2 }))
+    ).json();
+    const second = await (
+      await postMatch(
+        db,
+        matchPayload({ max_members: 2 }),
+        new Date('2026-12-17T10:01:00.000Z'),
+      )
+    ).json();
+    assert.equal(second.matched, true);
+    assert.equal(second.room.joined_count, 2);
+    const third = await (
+      await postMatch(
+        db,
+        matchPayload({ max_members: 2 }),
+        new Date('2026-12-17T10:02:00.000Z'),
+      )
+    ).json();
+    assert.equal(third.matched, false);
+    assert.notEqual(third.room.code, first.room.code);
+  }
+});
+
+test('匹配成员退出：只释放名额不删房间；房主删除房间会清理池与成员令牌哈希', async () => {
+  const db = new FakeD1();
+  const first = await (await postMatch(db, matchPayload({ max_members: 2 }))).json();
+  const { code } = first.room;
+  const joined = await (
+    await postMatch(
+      db,
+      matchPayload({ max_members: 2 }),
+      new Date('2026-12-17T10:05:00.000Z'),
+    )
+  ).json();
+  const url = `https://rooms.test/v1/rooms/${code}/members`;
+
+  const noToken = await handleRequest(
+    new Request(url, { method: 'DELETE' }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(noToken.status, 401);
+  const wrong = await handleRequest(
+    new Request(url, {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer wrong-token' },
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(wrong.status, 404);
+
+  const ok = await handleRequest(
+    new Request(url, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${joined.member_token}` },
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(ok.status, 204);
+  assert.equal(db.matchPools.get(code).joined_count, 1);
+  assert.equal(db.matchMembers.size, 0);
+
+  const again = await handleRequest(
+    new Request(url, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${joined.member_token}` },
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(again.status, 404);
+
+  const fetched = await handleRequest(
+    new Request(`https://rooms.test/v1/rooms/${code}`),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal((await fetched.json()).room.joined_count, 1);
+
+  const rejoined = await (
+    await postMatch(
+      db,
+      matchPayload({ max_members: 2 }),
+      new Date('2026-12-17T10:06:00.000Z'),
+    )
+  ).json();
+  assert.equal(rejoined.matched, true);
+  assert.equal(rejoined.room.code, code);
+  assert.equal(rejoined.room.joined_count, 2);
+
+  const ownerDelete = await handleRequest(
+    new Request(`https://rooms.test/v1/rooms/${code}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${first.owner_token}` },
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(ownerDelete.status, 204);
+  assert.equal(db.rows.length, 0);
+  assert.equal(db.matchPools.size, 0);
+  assert.equal(db.matchMembers.size, 0);
+});
+
+test('匹配请求校验与独立限流：非法范围 400，超过配额 429 带 Retry-After，不新建池', async () => {
+  const db = new FakeD1();
+  for (const payload of [
+    {},
+    matchPayload({ campus_id: ' ' }),
+    matchPayload({ time_window_minutes: 10 }),
+    matchPayload({ time_window_minutes: 241 }),
+    matchPayload({ time_window_minutes: 60.5 }),
+    matchPayload({ max_members: 1 }),
+    matchPayload({ distance_min_km: 0 }),
+    matchPayload({ distance_min_km: 6, distance_max_km: 5 }),
+    matchPayload({ pace_min_s: 100 }),
+    matchPayload({ pace_min_s: 500, pace_max_s: 400 }),
+    matchPayload({ pace_min_s: 300.5 }),
+    matchPayload({ note: 'x'.repeat(121) }),
+  ]) {
+    const res = await postMatch(db, payload);
+    assert.equal(res.status, 400, JSON.stringify(payload));
+  }
+  assert.equal(db.matchPools.size, 0);
+
+  const limitDb = new FakeD1();
+  const env = { RATE_LIMIT_MATCH_MAX: 1 };
+  assert.equal(
+    (await postMatch(limitDb, matchPayload(), BASE_NOW, env)).status,
+    201,
+  );
+  const limited = await postMatch(limitDb, matchPayload(), BASE_NOW, env);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '60');
+  assert.deepEqual(await limited.json(), {
+    error: 'rate_limited',
+    retry_after_seconds: 60,
+  });
+  assert.equal(limitDb.matchPools.size, 1);
+});
+
+test('房主编辑池房间：同步时间范围并保留池范围与人数', async () => {
+  const db = new FakeD1();
+  const first = await (await postMatch(db)).json();
+  const joined = await (
+    await postMatch(db, matchPayload(), new Date('2026-12-17T10:05:00.000Z'))
+  ).json();
+  assert.equal(joined.room.joined_count, 2);
+  const { code } = first.room;
+  const res = await handleRequest(
+    new Request(`https://rooms.test/v1/rooms/${code}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${first.owner_token}`,
+      },
+      body: JSON.stringify(
+        roomPayload({
+          start_at: '2026-12-17T13:00:00.000Z',
+          max_members: 6,
+          note: '改到下午',
+        }),
+      ),
+    }),
+    { DB: db },
+    BASE_NOW,
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.room.start_at, '2026-12-17T13:00:00.000Z');
+  assert.equal(body.room.match_until, '2026-12-17T14:00:00.000Z');
+  assert.equal(body.room.joined_count, 2);
+  assert.equal(body.room.match_pace_min_s, 300);
+  assert.equal(body.room.max_members, 6);
+  assert.equal(db.matchPools.get(code).match_from, '2026-12-17T13:00:00.000Z');
+  assert.equal(db.matchPools.get(code).match_to, '2026-12-17T14:00:00.000Z');
 });
 
 test('查房与删除分别限流且互不影响，429 带 Retry-After', async () => {

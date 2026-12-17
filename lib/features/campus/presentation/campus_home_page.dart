@@ -14,6 +14,7 @@ import '../../room/presentation/active_rooms_section.dart';
 import '../../room/presentation/create_room_sheet.dart';
 import '../../room/presentation/join_room_page.dart';
 import '../../room/presentation/nearby_rooms_page.dart';
+import '../../room/presentation/quick_match_sheet.dart';
 import '../../room/presentation/room_detail_page.dart';
 import '../../room/presentation/scan_room_qr_page.dart';
 import '../../run/application/run_list_controller.dart';
@@ -125,6 +126,63 @@ class _CampusHomePageState extends State<CampusHomePage> {
           campuses: widget.controller.campuses,
           locationService: widget.locationService,
           clock: widget.clock,
+        ),
+      ),
+    );
+    _reloadRooms();
+  }
+
+  Future<void> _quickMatch(BuildContext context) async {
+    final repository = _roomRepository;
+    final cloudReady =
+        repository is RoomMatchmaker &&
+        (repository is! CloudRoomAware ||
+            (repository as CloudRoomAware).cloudEnabled);
+    if (!cloudReady) {
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('快速匹配暂未开启'),
+          content: const Text(
+            '快速匹配需要轻云房间服务（Cloudflare Workers + D1）。当前安装包没有配置轻云地址，仍可使用本机创建房间、附近房间和扫码加入。',
+          ),
+          actions: [
+            CupertinoDialogAction(
+              key: const ValueKey('quick-match-unavailable-ok'),
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final result = await showQuickMatchSheet(
+      context,
+      campus: widget.campus,
+      matchmaker: repository as RoomMatchmaker,
+    );
+    if (result == null || !context.mounted) return;
+    final member = !result.isOwner;
+    final room = result.room;
+    final notice = member
+        ? '已自动加入匹配池，当前 ${room.joinedCount} / ${room.maxMembers} 人。'
+        : '已创建匹配池：其他人选择兼容范围点「快速匹配」会自动进入这间房。';
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomDetailPage(
+          room: room,
+          campusName: widget.campus.displayName,
+          campus: widget.campus,
+          repository: repository,
+          clock: widget.clock,
+          remote: member,
+          cloudRemote: member,
+          joinedMember: member,
+          matchNotice: notice,
+          spotCoordinate: member ? null : _spotCoordinateFor(room),
+          locationService: widget.locationService,
         ),
       ),
     );
@@ -304,6 +362,12 @@ class _CampusHomePageState extends State<CampusHomePage> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.s1),
+            SecondaryButton(
+              key: const ValueKey('quick-match-button'),
+              label: '快速匹配',
+              onPressed: () => _quickMatch(context),
             ),
             ActiveRoomsSection(
               campus: campus,

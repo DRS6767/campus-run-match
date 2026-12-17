@@ -46,6 +46,8 @@ class RoomDetailPage extends StatefulWidget {
     this.campus,
     this.remote = false,
     this.cloudRemote = false,
+    this.joinedMember = false,
+    this.matchNotice,
     this.announcerFactory,
     this.bleAnnouncerFactory,
     this.spotCoordinate,
@@ -54,7 +56,8 @@ class RoomDetailPage extends StatefulWidget {
     this.inviteSharer,
     this.codeCopier,
   }) : assert(remote || repository != null, '本地房间需要 repository'),
-       assert(!cloudRemote || remote, 'cloudRemote 需要同时 remote');
+       assert(!cloudRemote || remote, 'cloudRemote 需要同时 remote'),
+       assert(!joinedMember || repository != null, '匹配成员需要 repository');
 
   final RunRoom room;
   final String campusName;
@@ -69,6 +72,12 @@ class RoomDetailPage extends StatefulWidget {
 
   /// true 表示从轻云（Cloudflare Workers + D1）查到的跨网络房间。
   final bool cloudRemote;
+
+  /// true 表示本机是通过自动匹配加入这间池房间的成员（只读，退出只释放名额）。
+  final bool joinedMember;
+
+  /// 刚匹配成功时的提示文案（如「已加入自习室的匹配池」）。
+  final String? matchNotice;
 
   /// 测试注入假局域网共享器；正常为 null（UDP 广播回应发现请求）。
   final LanAnnouncerFactory? announcerFactory;
@@ -129,6 +138,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   bool get _canEdit =>
       !widget.remote &&
+      !widget.joinedMember &&
       widget.campus != null &&
       widget.repository is RoomEditable &&
       !_room.isExpiredAt((widget.clock ?? DateTime.now)());
@@ -413,12 +423,23 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   Future<void> _confirmLeave() async {
     if (_leaving) return;
     final cloud = _room.isCloud;
+    final member = widget.joinedMember;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: Text(cloud ? '退出这个轻云房间？' : '退出这个房间？'),
+        title: Text(
+          member
+              ? '退出匹配？'
+              : cloud
+              ? '退出这个轻云房间？'
+              : '退出这个房间？',
+        ),
         content: Text(
-          cloud ? '退出后将从云端删除这个房间，其他设备无法再用房间码加入。' : '退出后本机将删除这条房间记录，房间码随之失效。',
+          member
+              ? '退出后会把你的名额放回匹配池，其他人可以继续加入；房间仍会保留。'
+              : cloud
+              ? '退出后将从云端删除这个房间，其他设备无法再用房间码加入。'
+              : '退出后本机将删除这条房间记录，房间码随之失效。',
         ),
         actions: [
           CupertinoDialogAction(
@@ -429,7 +450,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           CupertinoDialogAction(
             key: const ValueKey('confirm-leave-room'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('退出'),
+            child: Text(member ? '退出匹配' : '退出'),
           ),
         ],
       ),
@@ -454,7 +475,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       if (!mounted) return;
       setState(() => _leaving = false);
       await _showLeaveFailure(
-        cloud ? '没有删除云端房间，请检查网络后再试一次。' : '没有删除本机记录，请再试一次。',
+        widget.joinedMember
+            ? '没有退出匹配，请检查网络后再试一次。'
+            : cloud
+            ? '没有删除云端房间，请检查网络后再试一次。'
+            : '没有删除本机记录，请再试一次。',
       );
     }
   }
@@ -507,19 +532,48 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       ),
                     ],
                   ),
+                  if (widget.matchNotice != null) ...[
+                    const SizedBox(height: AppSpacing.s2),
+                    Text(
+                      widget.matchNotice!,
+                      key: const ValueKey('match-notice'),
+                      textAlign: TextAlign.center,
+                      style: AppText.body.copyWith(color: c.textPrimary),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.s3),
                   _InfoRow(label: '校区', value: widget.campusName),
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(label: '集合点', value: room.spotName),
                   const SizedBox(height: AppSpacing.s2),
+                  _InfoRow(label: '出发时间', value: formatRoomStartLabel(room)),
+                  const SizedBox(height: AppSpacing.s2),
+                  if (room.isPool) ...[
+                    _InfoRow(
+                      label: '距离范围',
+                      value: formatRoomDistanceRange(
+                        room.matchDistanceMinKm,
+                        room.matchDistanceMaxKm,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s2),
+                    _InfoRow(
+                      label: '配速范围',
+                      value: formatRoomPaceRange(
+                        room.matchPaceMinS,
+                        room.matchPaceMaxS,
+                      ),
+                    ),
+                  ] else
+                    _InfoRow(
+                      label: '距离 · 配速',
+                      value: roomDistancePaceText(room),
+                    ),
+                  const SizedBox(height: AppSpacing.s2),
                   _InfoRow(
-                    label: '出发时间',
-                    value: formatRoomDateTime(room.startAt),
+                    label: '人数',
+                    value: '${room.joinedCount} / ${room.maxMembers} 人',
                   ),
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(label: '距离 · 配速', value: roomDistancePaceText(room)),
-                  const SizedBox(height: AppSpacing.s2),
-                  _InfoRow(label: '人数', value: '1 / ${room.maxMembers} 人'),
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(label: '备注', value: room.note ?? '无'),
                   const SizedBox(height: AppSpacing.s3),
@@ -565,9 +619,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     ),
                     const SizedBox(height: AppSpacing.s3),
                   ],
-                  if (!widget.remote) ...[
+                  if (!widget.remote && !widget.joinedMember) ...[
                     Text(
-                      room.isCloud
+                      room.isPool
+                          ? '匹配池房间保存在云端；其他人在同一校区选择兼容范围点「快速匹配」会自动进入这间房，退出房间会从云端删除。'
+                          : room.isCloud
                           ? '轻云房间保存在云端；其他设备输入房间码即可跨网络加入，退出房间会从云端删除。'
                           : '房间只保存在本机；开启下方共享后，同一 Wi-Fi 或蓝牙附近的「附近房间」可以发现。',
                       key: const ValueKey('room-storage-note'),
@@ -679,7 +735,29 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                 AppSpacing.page,
                 AppSpacing.s2,
               ),
-              child: widget.remote
+              child: widget.joinedMember
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _room.isPool && _room.matchUntil != null
+                              ? '已匹配进房：出发时间窗 ${formatRoomStartLabel(_room)}；退出只释放名额，不会删除房间。'
+                              : '已匹配进房：退出只释放名额，不会删除房间。',
+                          key: const ValueKey('match-member-note'),
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                        SecondaryButton(
+                          key: const ValueKey('leave-room-button'),
+                          label: _leaving ? '退出中…' : '退出匹配',
+                          onPressed: _leaving ? null : _confirmLeave,
+                        ),
+                      ],
+                    )
+                  : widget.remote
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

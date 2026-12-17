@@ -220,18 +220,24 @@ campus_run_match/
 | hostDeviceId | string | 是 | 本地随机 UUID（不是账号）；轻云房间固定 `cloud`，不上传设备 ID |
 | createdAt / expiresAt | ISO-8601 | 是 | 默认 24 h 过期 |
 | isCloud | bool | 否 | 是否来自轻云房间（仅本机缓存 / 客户端，默认 false） |
+| joinedCount | int | 否 | 当前已匹配人数（含创建者），普通房间为 1 |
+| matchUntil | ISO-8601? | 否 | 自动匹配池出发时间窗上限；非空表示这是池房间 |
+| matchDistanceMinKm / matchDistanceMaxKm | double? | 否 | 匹配池距离范围（null 不限） |
+| matchPaceMinS / matchPaceMaxS | int? | 否 | 匹配池配速范围（秒 / 公里，null 不限） |
 
 轻云房间（`cloudflare/schema.sql` D1 表 `rooms`）只存：`id, code(6 位 UNIQUE), campus_id, spot_id, spot_name, start_at, distance_km?, pace_text?, max_members(2–20), note?, owner_token_hash(SHA-256), created_at, expires_at`。**不存** `host_device_id`、设备 ID、账号、位置或成员身份。API：`POST /v1/rooms` 返回 `{room, owner_token}`；`GET /v1/rooms/:code` 返回 `{room}`（404 不存在 / 410 已过期）；`PUT /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>` 编辑公开字段并返回 `{room}`（401 缺令牌 / 403 令牌不对 / 404 不存在 / 410 已过期 / 400 字段非法；不改 id、房间码、创建时间、过期时间与令牌，不延长 24h）；`DELETE /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>`（204 / 404 视为已删，401 / 403 拒绝）；`GET /health`。四个房间接口（创建 / 查房 / 编辑 / 删除）超限统一返回 429 `{error:"rate_limited", retry_after_seconds}` + `Retry-After`；M30 新增 `rate_limits(key PRIMARY KEY, count, expires_at)`，`key = SHA-256("rate:v1:动作:窗口起点:IP")`，**不存原始 IP**，窗口结束自动清理。
+
+M32 自动匹配池：`POST /v1/match` 接收 `campus_id, spot_id, spot_name, time_window_minutes(15–240), max_members(2–20), distance_min_km/max_km?, pace_min_s/max_s?(120–1800 秒/公里), note?`；找同校区、未过期、未满员、时间窗 `[now, now+time_window]` 与池 `[match_from, match_to]` 有交集、距离与配速范围重叠（null 不限）且创建最早的池房间并原子占用名额，返回 200 `{matched:true, role:"member", room, member_token}`；否则创建新池房间（`start_at = match_from = 匹配时刻`，`match_to = 匹配时刻 + time_window`），返回 201 `{matched:false, role:"owner", room, owner_token}`。`DELETE /v1/rooms/:code/members` 带 `Authorization: Bearer <member_token>` 只释放名额不删房间（204；404 视为已退出）。D1 新增 `match_pools(room_code PK, match_from, match_to, distance_min_km, distance_max_km, pace_min_s, pace_max_s, joined_count DEFAULT 1 CHECK>=1, created_at, expires_at)` 与 `match_members(token_hash PK, room_code, joined_at, expires_at)`，成员只存 `SHA-256(member_token)`，**不存原始令牌 / 设备 ID / 账号**；匹配与成员退出各有独立限流桶（默认 30 次 / IP / 分钟，`RATE_LIMIT_MATCH_MAX` / `RATE_LIMIT_LEAVE_MAX` 可覆盖）；查房返回 `joined_count` 与池字段；房主删除房间会清理池与成员记录，房主编辑池房间按原窗口长度平移 `match_from/match_to`。
 
 `RunSession`（仅本地）：`id, startedAt, endedAt, distanceM, durationS, avgPaceSPerKm, points[{lat, lon, accuracyM, tMs}]`。
 
 ### 4.5 本地存储
 
-- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`cloud_rooms_v1` = 本机房主创建的轻云房间副本 + 房主令牌（仅配置轻云后使用；被别人通过房间码加入的云房间不落盘）。
+- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`cloud_rooms_v1` = 本机房主创建的轻云房间副本 + 房主令牌（仅配置轻云后使用；被别人通过房间码加入的云房间不落盘）；`cloud_memberships_v1` = 自动匹配加入的池房间快照 + 成员令牌（M32，仅本机保存，服务端只存令牌哈希）。
 - 跑步记录：`<app documents>/runs/<runId>.json`，一条一个文件（无需 sqflite，可整目录删，方便导出），文件内带 `schemaVersion`。
 - 键名统一带 `_v1` 后缀，方便以后升级。
 - **不存**：账号、IMEI、广告 ID、通讯录、学号 / 姓名 / 手机号。
-- **清除本地数据**：设置页 → 删全部 prefs 键（含 `cloud_rooms_v1` 房主令牌）+ 删 runs 目录（二次确认）；云端轻云房间最迟 24 h 自动清理，退出房间会立即请求云端删除。
+- **清除本地数据**：设置页 → 删全部 prefs 键（含 `cloud_rooms_v1` 房主令牌、`cloud_memberships_v1` 成员令牌）+ 删 runs 目录（二次确认）；云端轻云房间最迟 24 h 自动清理，退出房间会立即请求云端删除。
 
 ### 4.6 数据更新方式
 
@@ -246,7 +252,7 @@ campus_run_match/
 - v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现。M17 的「到场确认」采用本地定位校验（集合点 150 米内）并只在本机记录，不依赖 BLE，也不做服务端核验。
 - v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
-- v1.1 轻云（M29 + M30 + M31）：Cloudflare Workers + D1（`cloudflare/`）。`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE=...` 注入，为空时保持纯本机不联网；启用后创建写云端、查房顺序为本机 → 本机云房主缓存 → 云端、房主退出带令牌删云端；别人的云房间只读。请求不传设备 ID / 账号 / 定位；24h 过期由服务端强制；M30 内置匿名限流（动作 + 固定时间窗 + IP 的哈希计数，不落原始 IP），触发 429 时客户端提示「操作太频繁，请稍后再试」，退出被限流时保留房间可重试；M31 房主可编辑本机 / 轻云房间的公开信息（不换房间码、不延长有效期；轻云走 `PUT` 带房主令牌并同步本机缓存，集合点变更清本机到场记录）。
+- v1.1 轻云（M29 + M30 + M31 + M32）：Cloudflare Workers + D1（`cloudflare/`）。`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE=...` 注入，为空时保持纯本机不联网；启用后创建写云端、查房顺序为本机 → 本机云房主缓存 → 匹配成员缓存 → 云端、房主退出带令牌删云端、匹配成员退出只释放名额；别人的云房间只读。请求不传设备 ID / 账号 / 定位；24h 过期由服务端强制；M30 内置匿名限流（动作 + 固定时间窗 + IP 的哈希计数，不落原始 IP），触发 429 时客户端提示「操作太频繁，请稍后再试」，退出被限流时保留房间可重试；M31 房主可编辑本机 / 轻云房间的公开信息（不换房间码、不延长有效期；轻云走 `PUT` 带房主令牌并同步本机缓存，集合点变更清本机到场记录）；M32 自动匹配池：校区主页「快速匹配」选集合点 / 时间窗 / 距离 / 配速 / 人数上限，第一个匹配者建房、后续兼容范围者自动进同一间，无需房间码；匹配成员只读、退出释放名额，未配置轻云时只弹说明对话框。
 
 ---
 
@@ -303,8 +309,9 @@ campus_run_match/
 | M29 | 轻云房间（Cloudflare Workers + D1） | M7 | 是（可注入假传输 / 假时钟 / 内存 D1） | Worker 提供创建 / 查房 / 房主删除接口与 24h 过期、字段校验、令牌哈希；D1 schema + wrangler 配置 + Node 单测；客户端配置 `CLOUD_ROOM_API_BASE` 后创建写云端、输入码先本机再缓存再云端、别人云房间只读、房主退出删云端并清缓存、失败有提示可重试；不配置时纯本地行为不变；不上传设备 ID / 账号 / 位置；`dart analyze` 0 issue、Flutter 与 Worker 测试全过 |
 | M30 | 轻云房间匿名限流（Workers + D1） | M29 | 是（内存 D1 + 假传输） | Worker 对创建 / 查房 / 删除按动作 + 固定时间窗 + IP 哈希限流，超限 429 + `Retry-After` + `retry_after_seconds`，换 IP 或新窗口恢复，过期计数自动清理，不存原始 IP；阈值可由环境变量覆盖；客户端查房 / 创建 / 退出把 429 提示为「操作太频繁，请稍后再试」，退出被限流保留房间；`dart analyze` 0 issue、Flutter 与 Worker 测试全过 |
 | M31 | 房间信息编辑（本机 + 轻云房主） | M7, M29, M30 | 是（可注入假传输 / 内存 D1 / 假仓库） | 房间详情页「编辑房间信息」预填原字段并可保存；过期 / 只读远程房间不显示入口；本机房间改本机，轻云房主走 `PUT /v1/rooms/:code`（Bearer 令牌，401 / 403 / 404 / 410 / 400 / 429 区分）并刷新本机缓存；房间码、校区、创建时间、24h 有效期与令牌不变；集合点变化清本机到场记录；错误有提示且留在弹层；不新增依赖、权限与个人身份上传；`dart analyze` 0 issue、Flutter 222 条与 Worker 9 条测试全过 |
+| M32 | 自动匹配池（Cloudflare Workers + D1 + Flutter） | M7, M29, M30, M31 | 是（内存 D1 / 假传输 / 假仓库） | 校区主页「快速匹配」选集合点 / 时间窗 / 距离 / 配速 / 人数上限后直接进房间详情，无需房间码；同校区范围重叠且未满员的最早池房间自动加入，否则当前用户创建新池；第一个匹配者持房主令牌、后续成员持成员令牌，成员只读且退出只释放名额；池与成员只存必要公开字段及令牌哈希，不存原始令牌 / 设备 ID / 账号；匹配与退出独立限流；未配置轻云时只弹说明；`dart analyze` 0 issue、Flutter 227 条与 Worker 14 条测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）、轻云房间（M29，Cloudflare Workers + D1）与匿名限流（M30）均已完成。后续增量 M31 补上房间信息编辑（本机 + 轻云房主）。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）、轻云房间（M29，Cloudflare Workers + D1）与匿名限流（M30）均已完成。后续增量 M31 补上房间信息编辑（本机 + 轻云房主），M32 补上自动匹配池（像游戏匹配一样自动进房）。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调（含自动匹配池）、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
 
 ---
 
@@ -467,7 +474,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）→ M30（轻云房间匿名限流）→ M31（房间信息编辑 · 本机 + 轻云房主）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）→ M30（轻云房间匿名限流）→ M31（房间信息编辑 · 本机 + 轻云房主）→ M32（自动匹配池 · Workers + D1 + Flutter）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -548,3 +555,5 @@ dev_dependencies:
 
 - M31 验收：本机房间详情页可点「编辑房间信息」，弹层预填原集合点 / 出发时间 / 距离 / 配速 / 人数 / 备注；修改并保存后详情与仓库同步，房间码、校区、创建时间、24 小时有效期与匿名设备 ID 不变，合法校验与创建一致（非法距离不请求仓库）；换集合点后清掉该房间本机的到场记录；只读远程房间与已过期房间不显示编辑入口；轻云房主编辑走 `PUT /v1/rooms/:code`（Bearer 房主令牌，只上传公开字段，不延长有效期、不换房间码与令牌，并刷新 `cloud_rooms_v1` 缓存）；Worker 对编辑校验 401 / 403 / 404 / 410 / 400 / 413 与 429（编辑单独限流默认 30 次 / IP / 分钟，`RATE_LIMIT_UPDATE_MAX` 可覆盖），不影响创建 / 查房 / 删除计数；客户端失败分别提示「操作太频繁，请稍后再试」/「房间已失效，无法保存」/「保存失败，请重试」并留在弹层；`dart analyze` 0 issue、Flutter 222 条测试全过（`cloud_room_api_test` 8 条、`cloud_room_repository_test` 6 条、新增 `room_edit_test` 3 条）、Worker 9 条测试全过。
 - M31 备注：`cloudflare/worker.mjs` 新增 `updateRoom` 与 `PUT` 路由、`update` 限流桶（默认 30 次 / 分钟），CORS 允许 `PUT`，D1 `rooms` 表结构不变；`room_repository.dart` 新增可选接口 `RoomEditable` 与 `RoomUpdateError` / `RoomUpdateException`（不修改 `RoomRepository` 既有方法，兼容旧 fake）；`LocalRoomRepository` 与 `HybridRoomRepository` 实现编辑，`CloudRoomApi.update` 用 `PUT` 并映射错误；`create_room_sheet.dart` 的 `_RoomFormSheet` 复用创建 / 编辑两种模式，`showEditRoomSheet` 供房间详情调用；`RoomDetailPage` 新增可选 `campus`，仅本机房主且未过期时显示 `edit-room-button`，编辑后刷新详情与集合点坐标；`CampusHomePage` / `ActiveRoomsSection` / `JoinRoomPage` 传入对应校区；不新增依赖、权限或数据表，旧 Worker 升级只需重新 `npx wrangler deploy`。
+- M32 验收：Worker `POST /v1/match` 第一个匹配者返回 201 `{matched:false, role:"owner", room, owner_token}` 并创建池房间，第二个同校区且时间窗 / 距离 / 配速范围重叠的人返回 200 `{matched:true, role:"member", room, member_token}` 直接进入同一间且 `joined_count` 递增；校区 / 范围不重合 / 满员 / 时间窗不重叠时不进房并自动去重，范围不限可进入；成员退出只释放名额不删房间，房主删除房间清理 `match_pools` 与 `match_members`；请求校验 400，匹配与成员退出独立限流 429 + `Retry-After`；房主编辑池房间同步平移时间窗并保留池范围与人数；Flutter 侧 RunRoom 解析池字段与时间窗 / 范围文案，CloudRoomApi 匹配与成员退出、CloudMembershipCache 本机缓存 `cloud_memberships_v1`、HybridRoomRepository 匹配 / 成员识别 / 退出均通过；校区主页「快速匹配」选范围点开始匹配后直接进房间详情，成员只读（不显示编辑 / 分享 / 二维码）、显示匹配提示 / `joinedCount / maxMembers 人` / 出发时间窗 / 距离与配速范围，退出文案为「退出匹配」并确认释放名额；未配置轻云时只弹说明对话框；`dart analyze` 0 issue、Flutter 227 条测试全过（新增 `quick_match_test` 5 条）、Worker 14 条测试全过。
+- M32 备注：`cloudflare/schema.sql` 新增 `match_pools` 与 `match_members` 表，升级已有 D1 需重跑一次 `schema.sql` 再 `npx wrangler deploy`；`cloudflare/worker.mjs` 新增 `validateMatchRequest` / `rangesOverlap` / `cleanupExpired` / `createPoolRoom` / `matchRoom` / `leaveMember`，`publicRoom` 返回 `joined_count` 与池字段，`match` / `leave` 独立限流桶（`RATE_LIMIT_MATCH_MAX` / `RATE_LIMIT_LEAVE_MAX`，默认 30 次 / IP / 分钟，先限流后校验）；客户端新增 `lib/features/room/domain/room_match.dart`、`CloudMembershipCache`、可选接口 `RoomMatchmaker` / `RoomMembershipAware`、`quick_match_sheet.dart`；`RoomDetailPage` 新增 `joinedMember` / `matchNotice` 与池范围 / 时间窗展示；`ActiveRoomsSection` 与 `JoinRoomPage` 识别成员房间；不新增依赖与权限，请求不传设备 ID / 账号 / 定位；未提供 Cloudflare 账号 / D1 database_id，实际部署与真机跨网络联调仍待做。

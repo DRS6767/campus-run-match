@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/config/app_config.dart';
+import '../domain/room_match.dart';
 import '../domain/run_room.dart';
 import 'cloud_room_transport.dart';
 import 'room_repository.dart';
@@ -260,6 +261,98 @@ class CloudRoomApi {
       throw const RoomRateLimitedException();
     }
     // 404 表示云端已经不存在（可能已到期清理），视为退出成功。
+    if (response.statusCode == 204 ||
+        response.statusCode == 200 ||
+        response.statusCode == 404) {
+      return;
+    }
+    throw CloudRoomException('server_${response.statusCode}');
+  }
+
+  /// 自动匹配池：同校区 / 时间窗重叠 / 距离与配速范围重叠 / 未满员的最早池
+  /// 会直接加入；没有合适的池则新建一间（返回房主令牌）。
+  Future<RoomMatchResult> match(RoomMatchRequest request) async {
+    final CloudRoomResponse response;
+    try {
+      response = await _transport
+          .send(
+            method: 'POST',
+            uri: Uri.parse('$_baseUrl/v1/match'),
+            headers: _jsonHeaders,
+            body: jsonEncode(request.toJson()),
+          )
+          .timeout(AppConfig.cloudRoomTimeout);
+    } catch (_) {
+      throw const RoomMatchException(RoomMatchError.network);
+    }
+
+    if (response.statusCode == 429) {
+      throw const RoomRateLimitedException();
+    }
+    if (response.statusCode == 400) {
+      throw const RoomMatchException(RoomMatchError.invalidRequest);
+    }
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw RoomMatchException(
+        RoomMatchError.invalidResponse,
+        'server_${response.statusCode}',
+      );
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('响应不是对象');
+      }
+      final rawRoom = decoded['room'];
+      final matched = decoded['matched'];
+      final role = decoded['role'];
+      if (rawRoom is! Map<String, dynamic> || matched is! bool) {
+        throw const FormatException('响应缺少 room 或 matched');
+      }
+      final isOwner = role == 'owner';
+      if (!isOwner && role != 'member') {
+        throw const FormatException('响应 role 非法');
+      }
+      final token = decoded[isOwner ? 'owner_token' : 'member_token'];
+      if (token is! String || token.trim().isEmpty) {
+        throw const FormatException('响应缺少令牌');
+      }
+      return RoomMatchResult(
+        room: _parseRoom(rawRoom),
+        matched: matched,
+        isOwner: isOwner,
+        token: token.trim(),
+      );
+    } on FormatException catch (error) {
+      throw RoomMatchException(
+        RoomMatchError.invalidResponse,
+        'invalid_response: ${error.message}',
+      );
+    }
+  }
+
+  /// 匹配成员退出：只释放名额，不删除房间；404 视为已退出。
+  Future<void> leaveMember({
+    required String code,
+    required String memberToken,
+  }) async {
+    final CloudRoomResponse response;
+    try {
+      response = await _transport
+          .send(
+            method: 'DELETE',
+            uri: _roomsUri('/${Uri.encodeComponent(code)}/members'),
+            headers: <String, String>{'authorization': 'Bearer $memberToken'},
+          )
+          .timeout(AppConfig.cloudRoomTimeout);
+    } catch (_) {
+      throw const CloudRoomException('network');
+    }
+
+    if (response.statusCode == 429) {
+      throw const RoomRateLimitedException();
+    }
     if (response.statusCode == 204 ||
         response.statusCode == 200 ||
         response.statusCode == 404) {

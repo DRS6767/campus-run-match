@@ -128,6 +128,15 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
         cloudRemote = true;
       }
     }
+    var joinedMember = false;
+    if (widget.repository is RoomMembershipAware) {
+      try {
+        joinedMember = await (widget.repository as RoomMembershipAware)
+            .isJoinedMember(room.id);
+      } catch (_) {
+        joinedMember = false;
+      }
+    }
     if (!mounted) return;
 
     setState(() => _submitting = false);
@@ -139,8 +148,9 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
           campus: _campusFor(room.campusId),
           repository: widget.repository,
           clock: widget.clock,
-          remote: cloudRemote,
-          cloudRemote: cloudRemote,
+          remote: cloudRemote || joinedMember,
+          cloudRemote: cloudRemote || joinedMember,
+          joinedMember: joinedMember,
           spotCoordinate: _spotCoordinateFor(room),
           locationService: widget.locationService,
         ),

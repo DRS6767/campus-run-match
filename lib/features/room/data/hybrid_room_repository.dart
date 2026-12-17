@@ -1,3 +1,4 @@
+import '../domain/room_match.dart';
 import '../domain/run_room.dart';
 import 'cloud_room_api.dart';
 import 'cloud_room_cache.dart';
@@ -14,14 +15,22 @@ class HybridRoomRepository
         RoomRepository,
         CloudRoomAware,
         RoomOwnershipAware,
-        RoomEditable {
-  HybridRoomRepository({required this.local, this.cloud, CloudRoomCache? cache})
-    : _cache = cache ?? CloudRoomCache();
+        RoomEditable,
+        RoomMatchmaker,
+        RoomMembershipAware {
+  HybridRoomRepository({
+    required this.local,
+    this.cloud,
+    CloudRoomCache? cache,
+    CloudMembershipCache? membershipCache,
+  }) : _cache = cache ?? CloudRoomCache(),
+       _memberships = membershipCache ?? CloudMembershipCache();
 
   final LocalRoomRepository local;
   final CloudRoomApi? cloud;
 
   final CloudRoomCache _cache;
+  final CloudMembershipCache _memberships;
 
   @override
   bool get cloudEnabled => cloud != null;
@@ -75,6 +84,9 @@ class HybridRoomRepository
     for (final entry in await _cache.readAll()) {
       if (entry.room.code == normalized) return entry.room;
     }
+    for (final entry in await _memberships.readAll()) {
+      if (entry.room.code == normalized) return entry.room;
+    }
 
     final cloudApi = cloud;
     if (cloudApi == null) return null;
@@ -86,11 +98,39 @@ class HybridRoomRepository
     final localRooms = await local.listAll();
     final seen = <String>{for (final room in localRooms) room.id};
     final cached = await _cache.readAll();
+    final memberships = await _memberships.readAll();
     return <RunRoom>[
       ...localRooms,
       for (final entry in cached)
         if (seen.add(entry.room.id)) entry.room,
+      for (final entry in memberships)
+        if (seen.add(entry.room.id)) entry.room,
     ];
+  }
+
+  @override
+  Future<bool> isJoinedMember(String roomId) async {
+    if (await _cache.findByRoomId(roomId) != null) return false;
+    return await _memberships.findByRoomId(roomId) != null;
+  }
+
+  @override
+  Future<RoomMatchResult> match(RoomMatchRequest request) async {
+    final cloudApi = cloud;
+    if (cloudApi == null) {
+      throw const RoomMatchException(RoomMatchError.disabled);
+    }
+    final result = await cloudApi.match(request);
+    if (result.isOwner) {
+      await _cache.save(
+        CloudCachedRoom(room: result.room, ownerToken: result.token),
+      );
+    } else {
+      await _memberships.save(
+        CloudMemberRoom(room: result.room, memberToken: result.token),
+      );
+    }
+    return result;
   }
 
   @override
@@ -160,6 +200,18 @@ class HybridRoomRepository
       await _cache.removeById(roomId);
       return;
     }
+    final membership = await _memberships.findByRoomId(roomId);
+    if (membership != null) {
+      final cloudApi = cloud;
+      if (cloudApi != null) {
+        await cloudApi.leaveMember(
+          code: membership.room.code,
+          memberToken: membership.memberToken,
+        );
+      }
+      await _memberships.removeById(roomId);
+      return;
+    }
     await local.leave(roomId);
   }
 
@@ -167,5 +219,6 @@ class HybridRoomRepository
   Future<void> clear() async {
     await local.clear();
     await _cache.clear();
+    await _memberships.clear();
   }
 }
