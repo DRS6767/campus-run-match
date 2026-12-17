@@ -9,8 +9,10 @@ import '../../location/data/location_service.dart';
 import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
 import '../data/room_arrival_store.dart';
+import '../data/room_invite_sharer.dart';
 import '../data/room_repository.dart';
 import '../domain/arrival_check.dart';
+import '../domain/room_invite.dart';
 import '../domain/run_room.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
@@ -44,6 +46,7 @@ class RoomDetailPage extends StatefulWidget {
     this.spotCoordinate,
     this.locationService,
     this.arrivalStore,
+    this.inviteSharer,
   }) : assert(remote || repository != null, '本地房间需要 repository');
 
   final RunRoom room;
@@ -69,6 +72,9 @@ class RoomDetailPage extends StatefulWidget {
   /// 测试注入假到场记录仓库；正常为 null（SharedPreferences）。
   final RoomArrivalStore? arrivalStore;
 
+  /// 测试注入假房间邀请分享器；正常为 null（系统分享面板）。
+  final RoomInviteSharer? inviteSharer;
+
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
@@ -84,6 +90,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   DateTime? _arrivalAt;
   bool _arrivalBusy = false;
   String? _arrivalMessage;
+  final GlobalKey _inviteButtonKey = GlobalKey();
+  bool _inviteBusy = false;
+  bool _inviteFailed = false;
+  bool _inviteHintVisible = false;
 
   bool get _showArrival =>
       !widget.remote && widget.spotCoordinate != null && _arrivalStore != null;
@@ -256,6 +266,39 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     });
   }
 
+  Future<void> _shareInvite() async {
+    if (_inviteBusy) return;
+    setState(() {
+      _inviteBusy = true;
+      _inviteFailed = false;
+      _inviteHintVisible = false;
+    });
+    try {
+      final text = buildRoomInviteText(
+        room: widget.room,
+        campusName: widget.campusName,
+      );
+      final box =
+          _inviteButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      final sharer = widget.inviteSharer ?? const ShareRoomInviteSharer();
+      await sharer.share(
+        text: text,
+        subject: '校园跑约伴房间 ${widget.room.code} · ${widget.campusName}',
+        sharePositionOrigin: origin,
+      );
+      if (!mounted) return;
+      setState(() => _inviteHintVisible = true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _inviteFailed = true);
+    } finally {
+      if (mounted) setState(() => _inviteBusy = false);
+    }
+  }
+
   Future<void> _confirmLeave() async {
     if (_leaving) return;
     final confirmed = await showCupertinoDialog<bool>(
@@ -422,6 +465,32 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                     const SizedBox(height: AppSpacing.s2),
+                    SizedBox(
+                      key: _inviteButtonKey,
+                      child: SecondaryButton(
+                        key: const ValueKey('share-room-text'),
+                        label: _inviteBusy ? '处理中…' : '分享房间信息',
+                        onPressed: _inviteBusy ? null : _shareInvite,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
+                    if (_inviteFailed || _inviteHintVisible) ...[
+                      Text(
+                        _inviteFailed ? '分享失败，请重试。' : '已生成房间邀请文字，可通过系统分享发送。',
+                        key: ValueKey(
+                          _inviteFailed
+                              ? 'room-invite-error'
+                              : 'room-invite-hint',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(
+                          color: _inviteFailed
+                              ? c.textPrimary
+                              : c.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                    ],
                     SecondaryButton(
                       key: const ValueKey('show-room-qr'),
                       label: '显示房间二维码',
