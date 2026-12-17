@@ -5,52 +5,66 @@ import 'package:flutter/cupertino.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../campus/domain/campus.dart';
+import '../data/quick_match_draft_store.dart';
 import '../data/room_repository.dart';
 import '../domain/room_match.dart';
 
-const List<int> _timeWindows = <int>[30, 60, 120];
+const List<int> _timeWindows = quickMatchTimeWindows;
 
-const List<({String label, double? min, double? max})> _distanceChoices = [
-  (label: '不限', min: null, max: null),
-  (label: '3–5 km', min: 3, max: 5),
-  (label: '5–8 km', min: 5, max: 8),
-  (label: '8 km 以上', min: 8, max: null),
+const List<String> _distanceLabels = <String>[
+  '不限',
+  '3–5 km',
+  '5–8 km',
+  '8 km 以上',
 ];
 
-const List<({String label, int? min, int? max})> _paceChoices = [
-  (label: '不限', min: null, max: null),
-  (label: '5\'00"–6\'30"', min: 300, max: 390),
-  (label: '6\'30"–8\'00"', min: 390, max: 480),
-  (label: '8\'00" 以上', min: 480, max: null),
+const List<String> _paceLabels = <String>[
+  '不限',
+  '5\'00"–6\'30"',
+  '6\'30"–8\'00"',
+  '8\'00" 以上',
 ];
 
 /// 快速匹配 sheet：选集合点 / 时间窗 / 距离 / 配速 / 人数上限 → 开始匹配。
 ///
 /// 第一个匹配的人创建池房间，后面条件兼容的人自动进同一间，不需要房间码。
+/// 上次选择的范围保存在本机，下次打开自动预填。
 Future<RoomMatchResult?> showQuickMatchSheet(
   BuildContext context, {
   required Campus campus,
   required RoomMatchmaker matchmaker,
+  QuickMatchDraftStore? draftStore,
 }) {
   final colors = AppColors.of(context);
   return showCupertinoModalPopup<RoomMatchResult>(
     context: context,
     barrierColor: colors.scrim,
-    builder: (_) => _QuickMatchSheet(campus: campus, matchmaker: matchmaker),
+    builder: (_) => _QuickMatchSheet(
+      campus: campus,
+      matchmaker: matchmaker,
+      draftStore: draftStore,
+    ),
   );
 }
 
 class _QuickMatchSheet extends StatefulWidget {
-  const _QuickMatchSheet({required this.campus, required this.matchmaker});
+  const _QuickMatchSheet({
+    required this.campus,
+    required this.matchmaker,
+    this.draftStore,
+  });
 
   final Campus campus;
   final RoomMatchmaker matchmaker;
+  final QuickMatchDraftStore? draftStore;
 
   @override
   State<_QuickMatchSheet> createState() => _QuickMatchSheetState();
 }
 
 class _QuickMatchSheetState extends State<_QuickMatchSheet> {
+  late final QuickMatchDraftStore _draftStore =
+      widget.draftStore ?? const SharedPreferencesQuickMatchDraftStore();
   MeetingSpot? _spot;
   int _timeWindow = 60;
   int _distanceIndex = 0;
@@ -58,12 +72,63 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
   int _maxMembers = 4;
   String? _error;
   bool _submitting = false;
+  bool _edited = false;
 
   @override
   void initState() {
     super.initState();
     final spots = widget.campus.spots;
     _spot = spots.isEmpty ? null : spots.first;
+    _loadDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    QuickMatchDraft? draft;
+    try {
+      draft = await _draftStore.read();
+    } catch (_) {
+      // 读取失败按默认值打开，不影响匹配。
+      return;
+    }
+    if (!mounted || _edited || draft == null) return;
+    final loaded = draft;
+    MeetingSpot? spot = _spot;
+    for (final candidate in widget.campus.spots) {
+      if (candidate.id == loaded.spotId) {
+        spot = candidate;
+        break;
+      }
+    }
+    setState(() {
+      _spot = spot;
+      _timeWindow = _timeWindows.contains(loaded.timeWindowMinutes)
+          ? loaded.timeWindowMinutes
+          : 60;
+      _distanceIndex = _indexOfDistance(
+        loaded.distanceMinKm,
+        loaded.distanceMaxKm,
+      );
+      _paceIndex = _indexOfPace(loaded.paceMinS, loaded.paceMaxS);
+      _maxMembers = loaded.maxMembers >= 2 && loaded.maxMembers <= 20
+          ? loaded.maxMembers
+          : 4;
+    });
+  }
+
+  static int _indexOfDistance(double? min, double? max) {
+    for (var i = 0; i < quickMatchDistanceRanges.length; i++) {
+      final range = quickMatchDistanceRanges[i];
+      if (range.min == min && range.max == max) return i;
+    }
+    return 0;
+  }
+
+  static int _indexOfPace(int? min, int? max) {
+    for (var i = 0; i < quickMatchPaceRanges.length; i++) {
+      final range = quickMatchPaceRanges[i];
+      if (range.min == min && range.max == max) return i;
+    }
+    return 0;
   }
 
   Future<void> _pickSpot() async {
@@ -88,7 +153,12 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
         ),
       ),
     );
-    if (picked != null && mounted) setState(() => _spot = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _edited = true;
+        _spot = picked;
+      });
+    }
   }
 
   Future<void> _pickTimeWindow() async {
@@ -104,7 +174,12 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
           ),
       ],
     );
-    if (picked != null && mounted) setState(() => _timeWindow = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _edited = true;
+        _timeWindow = picked;
+      });
+    }
   }
 
   Future<void> _pickDistance() async {
@@ -112,15 +187,16 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     final picked = await _pickOption<int>(
       title: '距离范围',
       options: [
-        for (var i = 0; i < _distanceChoices.length; i++)
-          (
-            key: 'quick-match-distance-$i',
-            label: _distanceChoices[i].label,
-            value: i,
-          ),
+        for (var i = 0; i < quickMatchDistanceRanges.length; i++)
+          (key: 'quick-match-distance-$i', label: _distanceLabels[i], value: i),
       ],
     );
-    if (picked != null && mounted) setState(() => _distanceIndex = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _edited = true;
+        _distanceIndex = picked;
+      });
+    }
   }
 
   Future<void> _pickPace() async {
@@ -128,11 +204,16 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     final picked = await _pickOption<int>(
       title: '配速范围',
       options: [
-        for (var i = 0; i < _paceChoices.length; i++)
-          (key: 'quick-match-pace-$i', label: _paceChoices[i].label, value: i),
+        for (var i = 0; i < quickMatchPaceRanges.length; i++)
+          (key: 'quick-match-pace-$i', label: _paceLabels[i], value: i),
       ],
     );
-    if (picked != null && mounted) setState(() => _paceIndex = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _edited = true;
+        _paceIndex = picked;
+      });
+    }
   }
 
   Future<T?> _pickOption<T>({
@@ -167,12 +248,28 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       setState(() => _error = '这个校区还没有集合点');
       return;
     }
-    final distance = _distanceChoices[_distanceIndex];
-    final pace = _paceChoices[_paceIndex];
+    final distance = quickMatchDistanceRanges[_distanceIndex];
+    final pace = quickMatchPaceRanges[_paceIndex];
     setState(() {
       _submitting = true;
       _error = null;
     });
+    try {
+      await _draftStore.save(
+        QuickMatchDraft(
+          spotId: spot.id,
+          timeWindowMinutes: _timeWindow,
+          maxMembers: _maxMembers,
+          distanceMinKm: distance.min,
+          distanceMaxKm: distance.max,
+          paceMinS: pace.min,
+          paceMaxS: pace.max,
+        ),
+      );
+    } catch (_) {
+      // 偏好保存失败不阻塞匹配。
+    }
+    if (!mounted) return;
     try {
       final result = await widget.matchmaker.match(
         RoomMatchRequest(
@@ -311,14 +408,14 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                     _FieldLabel('距离范围'),
                     _PickerRow(
                       key: const ValueKey('quick-match-distance-row'),
-                      value: _distanceChoices[_distanceIndex].label,
+                      value: _distanceLabels[_distanceIndex],
                       onTap: _pickDistance,
                     ),
                     const SizedBox(height: AppSpacing.s2),
                     _FieldLabel('配速范围'),
                     _PickerRow(
                       key: const ValueKey('quick-match-pace-row'),
-                      value: _paceChoices[_paceIndex].label,
+                      value: _paceLabels[_paceIndex],
                       onTap: _pickPace,
                     ),
                     const SizedBox(height: AppSpacing.s2),
@@ -330,7 +427,10 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                           icon: CupertinoIcons.minus_circle,
                           onTap: _submitting || _maxMembers <= 2
                               ? null
-                              : () => setState(() => _maxMembers--),
+                              : () => setState(() {
+                                  _edited = true;
+                                  _maxMembers--;
+                                }),
                         ),
                         SizedBox(
                           width: 72,
@@ -346,7 +446,10 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                           icon: CupertinoIcons.plus_circle,
                           onTap: _submitting || _maxMembers >= 20
                               ? null
-                              : () => setState(() => _maxMembers++),
+                              : () => setState(() {
+                                  _edited = true;
+                                  _maxMembers++;
+                                }),
                         ),
                       ],
                     ),

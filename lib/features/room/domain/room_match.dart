@@ -1,5 +1,26 @@
 import 'run_room.dart';
 
+/// 快速匹配可选的出发时间窗（分钟）。
+const List<int> quickMatchTimeWindows = <int>[30, 60, 120];
+
+/// 快速匹配可选的单次距离范围（km；null 表示不限）。
+const List<({double? min, double? max})> quickMatchDistanceRanges =
+    <({double? min, double? max})>[
+      (min: null, max: null),
+      (min: 3, max: 5),
+      (min: 5, max: 8),
+      (min: 8, max: null),
+    ];
+
+/// 快速匹配可选的配速范围（秒 / 公里；null 表示不限）。
+const List<({int? min, int? max})> quickMatchPaceRanges =
+    <({int? min, int? max})>[
+      (min: null, max: null),
+      (min: 300, max: 390),
+      (min: 390, max: 480),
+      (min: 480, max: null),
+    ];
+
 /// 自动匹配池的匹配条件（范围为空表示不限）。
 class RoomMatchRequest {
   const RoomMatchRequest({

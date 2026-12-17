@@ -7,6 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../domain/run_room.dart';
 import 'room_arrival_store.dart';
 import 'room_draft_store.dart';
+import 'quick_match_draft_store.dart';
 import 'room_repository.dart';
 
 /// 纯本地房间仓库：存 SharedPreferences `rooms_v1`，设备匿名 ID 存 `device_id_v1`。
@@ -179,6 +180,7 @@ class LocalRoomRepository implements RoomRepository, RoomEditable {
     await prefs.remove(deviceIdKey);
     await SharedPreferencesRoomArrivalStore.clearIn(prefs);
     await SharedPreferencesRoomDraftStore.clearIn(prefs);
+    await SharedPreferencesQuickMatchDraftStore.clearIn(prefs);
   }
 
   Future<String> _deviceId(SharedPreferences prefs) async {

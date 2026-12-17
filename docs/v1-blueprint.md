@@ -237,11 +237,13 @@ M35 目标配速提示（纯本地）：`run_goal.dart` 新增 `runPaceGoalPrese
 
 M36 分段配速差（纯本地）：`run_insights.dart` 新增 `SplitComparison`（单个分段相对上一有效分段的秒数差；负数更快、正数更慢；`deltaLabel` 详情页长文案「比上一公里快 / 慢 X 秒 / 与上一公里持平」，`shortDeltaLabel` 跑步页短文案「快 X 秒 / 慢 X 秒 / 与上公里持平」）与 `compareSplits(...)`（按分段序号排序，时长为 0 的异常分段不参与比较且不影响下一有效分段的基准）。跑步页最新分段提示追加短文案（首段不追加，保持 `第 N 公里 · 配速`）；记录详情页公里分段每段配速下方增加比较文案（keys `run-split-delta-N`，首段不显示）；不新增依赖、权限与上传。
 
+M37 快速匹配偏好记忆（纯本地）：`room_match.dart` 抽出 `quickMatchTimeWindows`（30 / 60 / 120 分钟）、`quickMatchDistanceRanges`（不限 / 3–5 / 5–8 / 8 km 以上）与 `quickMatchPaceRanges`（不限 / 5'00"–6'30" / 6'30"–8'00" / 8'00" 以上）预设，界面与存储共用同一份；新增 `quick_match_draft_store.dart` 的 `QuickMatchDraft` 与 `QuickMatchDraftStore`（SharedPreferences 键 `quick_match_draft_v1`），保存集合点、时间窗、距离范围、配速范围与人数上限，读取时非法字段回退默认、范围必须命中预设否则按不限处理。快速匹配 sheet 打开时预填上次偏好（集合点不在当前校区回退第一个），点「开始匹配」时保存本次选择（保存失败不阻塞匹配），「清除本地数据」一并清除该键；不新增依赖、权限与上传。
+
 `RunSession`（仅本地）：`id, startedAt, endedAt, distanceM, durationS, avgPaceSPerKm, points[{lat, lon, accuracyM, tMs}]`。
 
 ### 4.5 本地存储
 
-- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`cloud_rooms_v1` = 本机房主创建的轻云房间副本 + 房主令牌（仅配置轻云后使用；被别人通过房间码加入的云房间不落盘）；`cloud_memberships_v1` = 自动匹配加入的池房间快照 + 成员令牌（M32，仅本机保存，服务端只存令牌哈希）；`weekly_goal_km_v1` = 每周跑量目标（公里，M33，本机数字，不联网；未设置或非法值按未设置处理）；`run_goal_km_v1` = 单次跑步距离目标（公里，M34，本机数字，2 / 3 / 5 / 10 预设，不联网；未设置或非法值按未设置处理）；`run_pace_goal_s_v1` = 目标配速（秒 / 公里，M35，本机整数，5'00"–7'00" 预设，不联网；只接受 120–1200 的整数秒，否则按未设置处理）。
+- `shared_preferences`：小键值——`selected_campus_v1` = {campusId, confirmedAt, manual:true}；`device_id_v1` = 随机 uuid；`settings_v1`；`cloud_rooms_v1` = 本机房主创建的轻云房间副本 + 房主令牌（仅配置轻云后使用；被别人通过房间码加入的云房间不落盘）；`cloud_memberships_v1` = 自动匹配加入的池房间快照 + 成员令牌（M32，仅本机保存，服务端只存令牌哈希）；`weekly_goal_km_v1` = 每周跑量目标（公里，M33，本机数字，不联网；未设置或非法值按未设置处理）；`run_goal_km_v1` = 单次跑步距离目标（公里，M34，本机数字，2 / 3 / 5 / 10 预设，不联网；未设置或非法值按未设置处理）；`run_pace_goal_s_v1` = 目标配速（秒 / 公里，M35，本机整数，5'00"–7'00" 预设，不联网；只接受 120–1200 的整数秒，否则按未设置处理）；`quick_match_draft_v1` = 上次快速匹配偏好（集合点 / 时间窗 / 距离范围 / 配速范围 / 人数上限，M37，仅本机预填、不上传；非法字段回退默认，清除本地数据一并删除）。
 - 跑步记录：`<app documents>/runs/<runId>.json`，一条一个文件（无需 sqflite，可整目录删，方便导出），文件内带 `schemaVersion`。
 - 键名统一带 `_v1` 后缀，方便以后升级。
 - **不存**：账号、IMEI、广告 ID、通讯录、学号 / 姓名 / 手机号。
@@ -322,8 +324,9 @@ M36 分段配速差（纯本地）：`run_insights.dart` 新增 `SplitComparison
 | M34 | 跑步距离目标 + 预计剩余时间（借鉴 RunnerUp 目标反馈） | M2, M8, M20, M22 | 是（SharedPreferences mock + 假定位流） | 跑步页可选 2 / 3 / 5 / 10 km 目标或不设目标，本机记住 `run_goal_km_v1`；开跑后实时显示「已跑 X / 目标 km」、百分比、进度条、「还差 X km」及按当前平均配速估算的剩余时间，达成后显示「目标已达成」；跑步中可改可取消，保存失败弹提示；无配速或已达成不编造预计；不新增依赖 / 权限 / 上传；`dart analyze` 0 issue、Flutter 241 条测试全过 |
 | M35 | 目标配速提示（等待配速 / 稳定 / 快慢秒数，窄屏自适应） | M2, M8, M20, M22, M34 | 是（本机存储 + 假定位流 + 320×568 小屏） | 跑步页可选 5'00" / 5'30" / 6'00" / 6'30" / 7'00" 目标配速或不设，本机记住 `run_pace_goal_s_v1`；有平均配速后提示「配速稳定（±5 秒）/ 比目标快 X 秒/km / 比目标慢 X 秒/km」，无配速提示「等待配速」；可与距离目标同时使用，跑步中可改可取消；内容区可滚动、底部按钮固定、头部自适应缩放，320×568 不溢出；不新增依赖 / 权限 / 上传；`dart analyze` 0 issue、Flutter 244 条测试全过 |
 | M36 | 分段配速差反馈（详情页 + 跑步页最新分段，纯本地） | M20, M22, M33 | 是（领域单测 + 详情页 / 假定位流 widget） | 跑步页每完成一公里追加「快 X 秒 / 慢 X 秒 / 与上公里持平」，首段不追加；详情页公里分段配速下方显示「比上一公里快 / 慢 X 秒 / 与上一公里持平」，首个有效分段不显示；按序号排序，时长为 0 的异常分段不参与比较；不新增依赖 / 权限 / 上传；`dart analyze` 0 issue、Flutter 247 条测试全过 |
+| M37 | 快速匹配偏好记忆（预填上次范围，纯本地） | M32, M25 | 是（SharedPreferences mock + 假匹配器 widget） | 快速匹配 sheet 记住上次集合点 / 时间窗 / 距离范围 / 配速范围 / 人数上限（`quick_match_draft_v1`），再次打开自动预填，集合点不在当前校区回退第一个；点开始匹配时保存本次选择，偏好读写出错不阻塞匹配；非法值清洗回退默认；清除本地数据一并清除；不新增依赖 / 权限 / 上传；`dart analyze` 0 issue、Flutter 253 条测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）、轻云房间（M29，Cloudflare Workers + D1）与匿名限流（M30）均已完成。后续增量 M31 补上房间信息编辑（本机 + 轻云房主），M32 补上自动匹配池（像游戏匹配一样自动进房），M33 借鉴 RunnerUp / OpenTracks 补上跑步洞察（本周目标、个人纪录、分段趋势），M34 补上跑步距离目标与预计剩余时间，M35 补上目标配速提示（与距离目标可同时使用，跑步页内容可滚动、按钮固定、窄屏自适应），M36 补上分段配速差反馈（跑步页最新分段 + 详情页每段快慢）。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调（含自动匹配池）、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）、轻云房间（M29，Cloudflare Workers + D1）与匿名限流（M30）均已完成。后续增量 M31 补上房间信息编辑（本机 + 轻云房主），M32 补上自动匹配池（像游戏匹配一样自动进房），M33 借鉴 RunnerUp / OpenTracks 补上跑步洞察（本周目标、个人纪录、分段趋势），M34 补上跑步距离目标与预计剩余时间，M35 补上目标配速提示（与距离目标可同时使用，跑步页内容可滚动、按钮固定、窄屏自适应），M36 补上分段配速差反馈（跑步页最新分段 + 详情页每段快慢），M37 补上快速匹配偏好记忆（下次匹配自动预填上次范围）。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调（含自动匹配池）、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
 
 ---
 
@@ -486,7 +489,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）→ M30（轻云房间匿名限流）→ M31（房间信息编辑 · 本机 + 轻云房主）→ M32（自动匹配池 · Workers + D1 + Flutter）→ M33（跑步洞察 · 本周目标 / 个人纪录 / 分段趋势）→ M34（跑步距离目标 · 进度 / 预计剩余时间）→ M35（目标配速提示 · 快慢反馈 / 小屏适配）→ M36（分段配速差 · 最新分段 / 详情页每段快慢）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）→ M30（轻云房间匿名限流）→ M31（房间信息编辑 · 本机 + 轻云房主）→ M32（自动匹配池 · Workers + D1 + Flutter）→ M33（跑步洞察 · 本周目标 / 个人纪录 / 分段趋势）→ M34（跑步距离目标 · 进度 / 预计剩余时间）→ M35（目标配速提示 · 快慢反馈 / 小屏适配）→ M36（分段配速差 · 最新分段 / 详情页每段快慢）→ M37（快速匹配偏好记忆 · 预填上次范围）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -577,3 +580,5 @@ dev_dependencies:
 - M35 备注：延续 [RunnerUp](https://github.com/jonasoreland/runnerup) 的配速反馈思路（不复制代码）；`run_goal.dart` 扩展 `runPaceGoalPresetsS` / `PaceGuidance` / `runPaceGuidance`，`RunGoalStore` 增加 `loadPace` / `savePace`，`RunTrackingPage` 增加配速按钮、配速提示行（keys `run-pace-button`、`run-pace-guidance`、`run-pace-300/330/360/390/420`、`run-pace-clear`），并把内容区改为 `Expanded(SingleChildScrollView)` + 固定底部操作区、头部右侧 `FittedBox(scaleDown)`，避免窄屏横向 / 纵向溢出；配速提示只基于当前平均配速，不改变记录数据与成绩。
 - M36 验收：跑步页第 1 公里最新分段提示保持「第 1 公里 · 配速」不追加比较；完成第 2 公里（比上一公里慢 60 秒）显示「第 2 公里 · 6'00" · 慢 60 秒」；详情页第 1 段不显示比较，之后每段配速下方显示「比上一公里慢 60 秒 / 比上一公里快 10 秒 / 与上一公里持平」；乱序分段按序号排序，时长为 0 的异常分段不参与比较且下一有效段仍与上一个有效段比较；不新增依赖与权限；`dart analyze` 0 issue、Flutter 247 条测试全过（新增 `run_split_delta_test` 3 条）、Worker 14 条测试全过。
 - M36 备注：延续 [RunnerUp](https://github.com/jonasoreland/runnerup) 的分段统计反馈思路（不复制代码）；`run_insights.dart` 新增 `SplitComparison` / `compareSplits`，`RunTrackingPage` 最新分段提示追加 `shortDeltaLabel`（单行省略防溢出），`RunDetailPage` 分段行改为右侧配速 + 比较文案（keys `run-split-delta-N`）；原 `run-split-1/2` 与 `run-split-pace-1/2` 键保持不变；不改变记录数据、不新增存储键 / 数据表 / Worker 接口。
+- M37 验收：快速匹配 sheet 首次打开为默认值；选集合点 / 时间窗 / 距离 / 配速 / 人数并点「开始匹配」后写入 `quick_match_draft_v1`，再次打开自动回填上次选择；保存的集合点不在当前校区时回退第一个集合点；非法 JSON 按无草稿处理，非法字段回退默认、非预设范围按不限处理；偏好读 / 写抛错时仍能正常打开并开始匹配；`LocalRoomRepository.clear()` 与混合仓库清数据一并删掉该键；不新增依赖与权限；`dart analyze` 0 issue、Flutter 253 条测试全过（新增 `quick_match_draft_test` 6 条）、Worker 14 条测试全过。
+- M37 备注：`room_match.dart` 集中导出 `quickMatchTimeWindows` / `quickMatchDistanceRanges` / `quickMatchPaceRanges` 预设供界面和存储共用，避免选项与校验漂移；`quick_match_draft_store.dart` 定义 `QuickMatchDraft` 与 `SharedPreferencesQuickMatchDraftStore`（键 `quick_match_draft_v1`），沿用 `RoomDraftStore` 的宽松清洗风格；`showQuickMatchSheet` 增加可选 `draftStore` 便于测试注入，界面用 `_edited` 防止异步加载覆盖用户刚选的项；不改变 Worker 接口、不改变房间数据格式。
