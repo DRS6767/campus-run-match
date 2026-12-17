@@ -6,8 +6,11 @@ import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/osm_attribution.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/secondary_button.dart';
 import '../data/run_gpx_exporter.dart';
+import '../data/run_summary_sharer.dart';
 import '../domain/run_session.dart';
+import '../domain/run_summary.dart';
 
 /// 跑步记录详情：日期、三项汇总、轨迹地图与「导出 GPX」。
 class RunDetailPage extends StatefulWidget {
@@ -16,6 +19,7 @@ class RunDetailPage extends StatefulWidget {
     required this.session,
     this.tileProvider,
     this.exporter = const ShareGpxExporter(),
+    this.summarySharer,
   });
 
   final RunSession session;
@@ -25,13 +29,50 @@ class RunDetailPage extends StatefulWidget {
 
   final GpxExporter exporter;
 
+  /// 测试注入假摘要分享器；正常为 null（系统分享面板）。
+  final RunSummarySharer? summarySharer;
+
   @override
   State<RunDetailPage> createState() => _RunDetailPageState();
 }
 
 class _RunDetailPageState extends State<RunDetailPage> {
   final GlobalKey _exportButtonKey = GlobalKey();
+  final GlobalKey _summaryButtonKey = GlobalKey();
   bool _exporting = false;
+  bool _sharingSummary = false;
+  bool _summaryShared = false;
+  bool _summaryFailed = false;
+
+  Future<void> _shareSummary() async {
+    if (_sharingSummary) return;
+    setState(() {
+      _sharingSummary = true;
+      _summaryShared = false;
+      _summaryFailed = false;
+    });
+    try {
+      final box =
+          _summaryButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      final sharer = widget.summarySharer ?? const ShareRunSummarySharer();
+      final date = _formatDetailDate(widget.session.startedAt);
+      await sharer.share(
+        text: buildRunSummaryText(widget.session),
+        subject: '校园跑记录 · $date',
+        sharePositionOrigin: origin,
+      );
+      if (!mounted) return;
+      setState(() => _summaryShared = true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _summaryFailed = true);
+    } finally {
+      if (mounted) setState(() => _sharingSummary = false);
+    }
+  }
 
   Future<void> _export() async {
     if (_exporting || widget.session.points.isEmpty) return;
@@ -187,6 +228,34 @@ class _RunDetailPageState extends State<RunDetailPage> {
               key: const ValueKey('run-detail-export-hint'),
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s2),
+            SizedBox(
+              key: _summaryButtonKey,
+              child: SecondaryButton(
+                key: const ValueKey('share-run-summary'),
+                label: _sharingSummary ? '处理中…' : '分享文字摘要',
+                onPressed: _sharingSummary ? null : _shareSummary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s1),
+            Text(
+              _summaryFailed
+                  ? '分享失败，请重试。'
+                  : _summaryShared
+                  ? '已生成跑步摘要文字，可通过系统分享发送。'
+                  : '只分享文字摘要（日期 / 距离 / 时长 / 配速 / 分段），不含轨迹坐标。',
+              key: ValueKey(
+                _summaryFailed
+                    ? 'run-summary-error'
+                    : _summaryShared
+                    ? 'run-summary-hint'
+                    : 'run-summary-default',
+              ),
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(
+                color: _summaryFailed ? c.textPrimary : c.textSecondary,
+              ),
             ),
           ],
         ),
