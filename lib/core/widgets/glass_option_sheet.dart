@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/app_tokens.dart';
@@ -88,9 +89,7 @@ class _GlassOptionSheetBody<T> extends StatelessWidget {
                       Text(
                         message!,
                         textAlign: TextAlign.center,
-                        style: AppText.caption.copyWith(
-                          color: c.textSecondary,
-                        ),
+                        style: AppText.caption.copyWith(color: c.textSecondary),
                       ),
                     ],
                   ],
@@ -159,14 +158,15 @@ class _OptionRow<T> extends StatelessWidget {
       child: GestureDetector(
         key: option.optionKey,
         behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(context).pop(option.value),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          Navigator.of(context).pop(option.value);
+        },
         child: Container(
           constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
           decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: c.separator, width: 0.5),
-            ),
+            border: Border(bottom: BorderSide(color: c.separator, width: 0.5)),
           ),
           child: Row(
             children: [
@@ -182,11 +182,7 @@ class _OptionRow<T> extends StatelessWidget {
                 ),
               ),
               if (option.selected)
-                Icon(
-                  CupertinoIcons.check_mark,
-                  size: 18,
-                  color: c.accent,
-                ),
+                Icon(CupertinoIcons.check_mark, size: 18, color: c.accent),
             ],
           ),
         ),

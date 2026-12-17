@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M62 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M63 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -958,3 +958,17 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M62 APK。
+
+---
+
+## M63：首页校区行与地图合并玻璃卡片、选项弹层触感
+
+### 1. 首页玻璃卡片收敛
+- 当前校区行与校区地图由 2 张独立玻璃卡片合并为 1 张 `GlassCard`：校区行下方以缩进分隔线衔接地图，地图内边距 6；首页首屏玻璃着色器层数减少 1 层，校区行与地图整体感更强。
+- 保留 `campus-map`、`campus-map-tiles`、`campus-map-circle`、`campus-map-markers`、`map-spot-<id>`、`campus-map-attribution` 等地图 key 与校区行点击切换校区逻辑。
+
+### 2. 单选弹层触感
+- `GlassOptionSheet` 选项点击时增加 `HapticFeedback.selectionClick()`，选目标距离 / 配速 / 每周跑量 / 集合点时触感与底部 Dock 选中一致；保留所有 `optionKey` 与返回值逻辑。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M63 APK。

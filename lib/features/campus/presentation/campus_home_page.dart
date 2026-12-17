@@ -368,16 +368,19 @@ class _CampusHomePageState extends State<CampusHomePage> {
         children: [
           GlassCard(
             padding: EdgeInsets.zero,
-            child: _CampusRow(
-              campus: campus,
-              onTap: () => _openSwitcher(context),
+            child: Column(
+              children: [
+                _CampusRow(campus: campus, onTap: () => _openSwitcher(context)),
+                const _InsetSeparator(),
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: CampusMap(
+                    campus: campus,
+                    tileProvider: widget.tileProvider,
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.s2),
-          GlassCard(
-            padding: const EdgeInsets.all(6),
-            borderRadius: 24,
-            child: CampusMap(campus: campus, tileProvider: widget.tileProvider),
           ),
           const SizedBox(height: AppSpacing.s3),
           Padding(
