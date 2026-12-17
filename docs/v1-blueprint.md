@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M65 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M66 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -998,3 +998,15 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M65 APK。
+
+---
+
+## M66：房间「加入申请」合并为单张分组玻璃卡片
+
+### 1. 申请人列表重排
+- 房主端「加入申请」面板由「每位申请人各套一张 `GlassCard`」改为整组申请人共用一张 `GlassCard`（无内边距），多个申请人只渲染一层液态玻璃，降低折射着色器开销。
+- 每位申请人拆为 `_ApplicantBlock`：标题行前置 28×28 `IosIconTile(person_fill)` 图标底，资料文本左缩进 40 与标题对齐；申请人之间用 `IosFormSeparator` 缩进分隔线隔开。
+- 保留 `applicant-<token>`、`approve-applicant-<token>`、`reject-applicant-<token>`、`applicant-status-<token>` 全部 key 与「同意加入 / 拒绝 / 已拒绝 / 已过期」文案及审批逻辑。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M66 APK。

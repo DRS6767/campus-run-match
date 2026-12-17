@@ -6,6 +6,7 @@ import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -918,64 +919,22 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         style: AppText.caption.copyWith(color: c.textSecondary),
       ),
       const SizedBox(height: AppSpacing.s1),
-      for (final applicant in applicants)
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.s1),
-          child: GlassCard(
-            key: ValueKey('applicant-${applicant.token}'),
-            borderRadius: AppRadius.s,
-            shadow: false,
-            padding: const EdgeInsets.all(AppSpacing.s2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '申请人资料（仅展示授权字段）',
-                  style: AppText.caption.copyWith(color: c.textSecondary),
+      if (applicants.isNotEmpty)
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < applicants.length; i++) ...[
+                if (i > 0) const IosFormSeparator(),
+                _ApplicantBlock(
+                  key: ValueKey('applicant-${applicants[i].token}'),
+                  applicant: applicants[i],
+                  onApprove: () => _approveApplicant(applicants[i].token),
+                  onReject: () => _rejectApplicant(applicants[i].token),
                 ),
-                const SizedBox(height: AppSpacing.s1),
-                for (final row in UserProfile.summaryRows(applicant.profile))
-                  Text(
-                    '${row.label}：${row.value}',
-                    style: AppText.body.copyWith(color: c.textPrimary),
-                  ),
-                if (UserProfile.summaryRows(applicant.profile).isEmpty)
-                  Text(
-                    '申请人未展示资料',
-                    style: AppText.body.copyWith(color: c.textSecondary),
-                  ),
-                const SizedBox(height: AppSpacing.s1),
-                if (applicant.status == 'pending')
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PrimaryButton(
-                          key: ValueKey('approve-applicant-${applicant.token}'),
-                          label: '同意加入',
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.s1,
-                          ),
-                          onPressed: () => _approveApplicant(applicant.token),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s1),
-                      Expanded(
-                        child: SecondaryButton(
-                          key: ValueKey('reject-applicant-${applicant.token}'),
-                          label: '拒绝',
-                          onPressed: () => _rejectApplicant(applicant.token),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text(
-                    applicant.status == 'rejected' ? '已拒绝' : '已过期',
-                    key: ValueKey('applicant-status-${applicant.token}'),
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
               ],
-            ),
+            ],
           ),
         ),
     ];
@@ -1693,6 +1652,93 @@ class _InfoRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ApplicantBlock extends StatelessWidget {
+  const _ApplicantBlock({
+    super.key,
+    required this.applicant,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final RoomApplicant applicant;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final rows = UserProfile.summaryRows(applicant.profile);
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const IosIconTile(CupertinoIcons.person_fill),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '申请人资料（仅展示授权字段）',
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 40),
+              child: Text(
+                '申请人未展示资料',
+                style: AppText.body.copyWith(color: c.textSecondary),
+              ),
+            )
+          else
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.only(left: 40, bottom: 2),
+                child: Text(
+                  '${row.label}：${row.value}',
+                  style: AppText.body.copyWith(color: c.textPrimary),
+                ),
+              ),
+          const SizedBox(height: AppSpacing.s1),
+          if (applicant.status == 'pending')
+            Row(
+              children: [
+                Expanded(
+                  child: PrimaryButton(
+                    key: ValueKey('approve-applicant-${applicant.token}'),
+                    label: '同意加入',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s1,
+                    ),
+                    onPressed: onApprove,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s1),
+                Expanded(
+                  child: SecondaryButton(
+                    key: ValueKey('reject-applicant-${applicant.token}'),
+                    label: '拒绝',
+                    onPressed: onReject,
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              applicant.status == 'rejected' ? '已拒绝' : '已过期',
+              key: ValueKey('applicant-status-${applicant.token}'),
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+        ],
       ),
     );
   }
