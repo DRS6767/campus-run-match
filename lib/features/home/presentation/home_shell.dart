@@ -116,6 +116,7 @@ class _HomeShellState extends State<HomeShell> {
       bottomBar: AppGlassDock(
         selectedIndex: _tab,
         onSelected: (index) {
+          if (index == _tab) return;
           setState(() {
             _tab = index;
             _visitedTabs.add(index);
@@ -141,7 +142,17 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: IndexedStack(
         index: _tab,
-        children: [for (var i = 0; i < 3; i++) _tabPage(i)],
+        children: [
+          for (var i = 0; i < 3; i++)
+            TickerMode(
+              key: ValueKey('home-tab-ticker-$i'),
+              enabled: i == _tab,
+              child: RepaintBoundary(
+                key: ValueKey('home-tab-page-$i'),
+                child: _tabPage(i),
+              ),
+            ),
+        ],
       ),
     );
   }

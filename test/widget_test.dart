@@ -55,6 +55,36 @@ void main() {
     expect(find.text('未设置'), findsOneWidget);
   });
 
+  testWidgets('隐藏 tab 暂停动画并隔离重绘', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
+    });
+    final controller = _controller();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(CampusRunApp(campusController: controller));
+    await tester.pumpAndSettle();
+
+    TickerMode tickerFor(int i) => tester.widget<TickerMode>(
+      find.byKey(ValueKey('home-tab-ticker-$i'), skipOffstage: false),
+    );
+
+    expect(tickerFor(0).enabled, isTrue);
+    expect(tickerFor(1).enabled, isFalse);
+    expect(tickerFor(2).enabled, isFalse);
+    expect(find.byKey(const ValueKey('home-tab-page-0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('tab-records')).first);
+    await tester.pumpAndSettle();
+    expect(tickerFor(0).enabled, isFalse);
+    expect(tickerFor(1).enabled, isTrue);
+    expect(tickerFor(2).enabled, isFalse);
+    expect(find.byKey(const ValueKey('home-tab-page-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('tab-records')).first);
+    await tester.pump();
+    expect(tickerFor(1).enabled, isTrue);
+  });
+
   testWidgets('EmptyState 显示标题，主操作可点', (tester) async {
     var taps = 0;
     await tester.pumpWidget(

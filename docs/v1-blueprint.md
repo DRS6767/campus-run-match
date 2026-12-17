@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M66 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M67 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1010,3 +1010,16 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **291 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M66 APK。
+
+---
+
+## M67：隐藏 Tab 暂停动画与重绘隔离
+
+### 1. 首页外壳性能
+- `HomeShell` 的 `IndexedStack` 每个页签外层包 `TickerMode(enabled: i == _tab)`：切到其他页签后，隐藏页签内的动画（指示器、地图动效等）暂停，不再空耗每帧调度；切回时恢复。
+- 每个页签外层包 `RepaintBoundary`（key `home-tab-page-<i>`），页签内部重绘不会牵连其他页签或 Dock。
+- 重复点击当前 Dock 页签直接返回，不再 `setState` 重建整个外壳；页签缓存实例保持不变。
+
+### 2. 验证
+- 新增 `widget_test.dart`「隐藏 tab 暂停动画并隔离重绘」用例：验证初始仅首页 Ticker 开启、切到记录后首页暂停/记录开启、重复点击当前页签状态不变。
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **292 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M67 APK。
