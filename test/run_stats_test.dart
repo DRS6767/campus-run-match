@@ -273,6 +273,8 @@ void main() {
     expect(barHeight(6), 32); // 500 / 2000
 
     expect(find.byKey(const ValueKey('run-row-r1')), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('run-row-r5')), findsOneWidget);
   });
 

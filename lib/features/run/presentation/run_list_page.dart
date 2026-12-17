@@ -8,6 +8,7 @@ import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
 import '../data/run_gpx_exporter.dart';
+import '../domain/run_month_groups.dart';
 import '../domain/run_session.dart';
 import 'pace_calculator_page.dart';
 import 'run_detail_page.dart';
@@ -160,20 +161,50 @@ class _RunListPageState extends State<RunListPage> {
                   style: AppText.caption.copyWith(color: c.textSecondary),
                 ),
               ),
-              for (final session in sessions) ...[
-                _RunRow(
-                  session: session,
-                  confirmDismiss: () => _confirmDelete(context, session),
-                  onDismissed: () => _controller.delete(session.id),
-                  onTap: () => _openRunDetail(session),
-                ),
-                Container(
-                  height: 0.5,
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.page,
+              for (final group in groupRunsByMonth(sessions)) ...[
+                Padding(
+                  key: ValueKey('run-month-${group.year}-${group.month}'),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.s2,
+                    AppSpacing.page,
+                    AppSpacing.s1,
                   ),
-                  color: c.separator,
+                  child: Row(
+                    children: [
+                      Text(
+                        group.label,
+                        style: AppText.caption.copyWith(
+                          color: c.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        group.summary,
+                        key: ValueKey(
+                          'run-month-summary-${group.year}-${group.month}',
+                        ),
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
+                for (final session in group.sessions) ...[
+                  _RunRow(
+                    session: session,
+                    confirmDismiss: () => _confirmDelete(context, session),
+                    onDismissed: () => _controller.delete(session.id),
+                    onTap: () => _openRunDetail(session),
+                  ),
+                  Container(
+                    height: 0.5,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.page,
+                    ),
+                    color: c.separator,
+                  ),
+                ],
               ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(
