@@ -333,6 +333,13 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                       '已暂停，点「继续」接着记录',
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     )
+                  : _tracking.splits.isNotEmpty
+                  ? Text(
+                      '第 ${_tracking.splits.last.index} 公里 · '
+                      '${formatRunPace(_tracking.splits.last.durationS.toDouble())}',
+                      key: const ValueKey('run-latest-split'),
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    )
                   : const SizedBox.shrink(),
             ),
           ),

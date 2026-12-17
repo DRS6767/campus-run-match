@@ -230,6 +230,7 @@ void main() {
     service.controller.add(_fixAt(const Coordinate(23.041452, 113.377235)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('run-latest-split')), findsNothing);
 
     // 每段向北约 100.08 m，共 10 段 ≈ 1000.8 m。
     for (var i = 1; i <= 10; i++) {
@@ -240,6 +241,10 @@ void main() {
       await tester.pump();
     }
     await tester.pump(const Duration(seconds: 1));
+
+    final latestSplit = find.byKey(const ValueKey('run-latest-split'));
+    expect(latestSplit, findsOneWidget);
+    expect(tester.widget<Text>(latestSplit).data, startsWith('第 1 公里 · '));
 
     await tester.tap(find.byKey(const ValueKey('run-finish-button')));
     await tester.pumpAndSettle();
