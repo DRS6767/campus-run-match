@@ -20,6 +20,8 @@ Map<String, dynamic> _poolRoomJson({
   String id = 'pool-1',
   int joinedCount = 1,
   int maxMembers = 4,
+  String startAt = '2026-12-17T12:00:00.000Z',
+  String matchUntil = '2026-12-17T13:00:00.000Z',
 }) => <String, dynamic>{
   'schema_version': RunRoom.schemaVersion,
   'id': id,
@@ -27,7 +29,7 @@ Map<String, dynamic> _poolRoomJson({
   'campus_id': 'gzdx-dxc',
   'spot_id': 'track',
   'spot_name': '田径场',
-  'start_at': '2026-12-17T12:00:00.000Z',
+  'start_at': startAt,
   'distance_km': null,
   'pace_text': null,
   'max_members': maxMembers,
@@ -37,7 +39,7 @@ Map<String, dynamic> _poolRoomJson({
   'host_device_id': 'cloud',
   'is_cloud': true,
   'joined_count': joinedCount,
-  'match_until': '2026-12-17T13:00:00.000Z',
+  'match_until': matchUntil,
   'match_distance_min_km': 3.0,
   'match_distance_max_km': 5.0,
   'match_pace_min_s': 300,
@@ -49,12 +51,16 @@ RunRoom _poolRoom({
   String id = 'pool-1',
   int joinedCount = 1,
   int maxMembers = 4,
+  String startAt = '2026-12-17T12:00:00.000Z',
+  String matchUntil = '2026-12-17T13:00:00.000Z',
 }) => RunRoom.fromJson(
   _poolRoomJson(
     code: code,
     id: id,
     joinedCount: joinedCount,
     maxMembers: maxMembers,
+    startAt: startAt,
+    matchUntil: matchUntil,
   ),
 );
 
@@ -124,6 +130,7 @@ Future<void> _pumpDetail(
   bool remote = false,
   bool cloudRemote = false,
   bool joinedMember = false,
+  DateTime Function()? clock,
 }) async {
   await tester.pumpWidget(
     CupertinoApp(
@@ -132,7 +139,7 @@ Future<void> _pumpDetail(
         room: room,
         campusName: '广州大学 · 大学城校区',
         repository: repository,
-        clock: () => _now,
+        clock: clock ?? () => _now,
         remote: remote,
         cloudRemote: cloudRemote,
         joinedMember: joinedMember,
@@ -466,5 +473,105 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('room-joined-count'))).data,
       '2 / 4 人',
     );
+  });
+
+  testWidgets('匹配时间窗结束后停止自动刷新并提示，手动刷新仍可用', (tester) async {
+    final closed = _poolRoom(
+      joinedCount: 2,
+      startAt: '2026-12-17T08:00:00.000Z',
+      matchUntil: '2026-12-17T09:00:00.000Z',
+    );
+    final repo = _RefreshRepo(result: closed);
+    await _pumpDetail(tester, room: closed, repository: repo);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('refresh-pool-auto-hint')), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('refresh-pool-closed-hint')))
+          .data,
+      '匹配时间窗已结束，不再自动刷新',
+    );
+    expect(find.byKey(const ValueKey('refresh-pool-button')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump();
+    expect(repo.calls, 0);
+
+    await tester.tap(find.byKey(const ValueKey('refresh-pool-button')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, 1);
+  });
+
+  testWidgets('手动刷新拿到延长后的时间窗后恢复自动刷新', (tester) async {
+    final closed = _poolRoom(
+      joinedCount: 2,
+      startAt: '2026-12-17T08:00:00.000Z',
+      matchUntil: '2026-12-17T09:00:00.000Z',
+    );
+    final reopened = _poolRoom(
+      joinedCount: 3,
+      startAt: '2026-12-17T12:00:00.000Z',
+      matchUntil: '2026-12-17T14:00:00.000Z',
+    );
+    final repo = _RefreshRepo(result: reopened);
+    await _pumpDetail(tester, room: closed, repository: repo);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('refresh-pool-button')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, 1);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('room-joined-count'))).data,
+      '3 / 4 人',
+    );
+    expect(
+      find.byKey(const ValueKey('refresh-pool-closed-hint')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('refresh-pool-auto-hint')),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 2);
+  });
+
+  testWidgets('停留页面期间匹配时间窗到期：自动刷新停止并切换提示', (tester) async {
+    var now = DateTime.utc(2026, 12, 17, 10);
+    final room = _poolRoom(
+      joinedCount: 1,
+      startAt: '2026-12-17T09:00:00.000Z',
+      matchUntil: '2026-12-17T10:00:10.000Z',
+    );
+    final repo = _RefreshRepo(result: room);
+    await _pumpDetail(tester, room: room, repository: repo, clock: () => now);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('refresh-pool-auto-hint')),
+      findsOneWidget,
+    );
+
+    now = DateTime.utc(2026, 12, 17, 10, 0, 20);
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump();
+    expect(repo.calls, 0);
+    expect(find.byKey(const ValueKey('refresh-pool-auto-hint')), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('refresh-pool-closed-hint')))
+          .data,
+      '匹配时间窗已结束，不再自动刷新',
+    );
+    expect(find.byKey(const ValueKey('refresh-pool-button')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump();
+    expect(repo.calls, 0);
   });
 }

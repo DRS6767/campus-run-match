@@ -165,8 +165,14 @@ class _RoomDetailPageState extends State<RoomDetailPage>
       '${room.joinedCount} / ${room.maxMembers} 人'
       '${room.isPool && room.joinedCount >= room.maxMembers ? ' · 已满员' : ''}';
 
+  bool get _matchWindowOpen {
+    final until = _room.matchUntil;
+    if (until == null) return false;
+    return until.isAfter((widget.clock ?? DateTime.now)());
+  }
+
   bool get _autoRefreshActive =>
-      _canRefresh && _appActive && !_autoRefreshStopped;
+      _canRefresh && _matchWindowOpen && _appActive && !_autoRefreshStopped;
 
   void _syncAutoRefresh() {
     if (!_autoRefreshActive) {
@@ -182,8 +188,9 @@ class _RoomDetailPageState extends State<RoomDetailPage>
 
   void _autoRefreshTick() {
     if (!mounted) return;
-    if (!_canRefresh) {
+    if (!_autoRefreshActive) {
       _syncAutoRefresh();
+      setState(() {});
       return;
     }
     unawaited(_refreshPool(silent: true));
@@ -510,6 +517,7 @@ class _RoomDetailPageState extends State<RoomDetailPage>
     );
     if (updated == null || !mounted) return;
     setState(() => _room = updated);
+    _syncAutoRefresh();
     final spotChanged = updated.spotId != previous.spotId;
     if (spotChanged) {
       try {
@@ -734,6 +742,14 @@ class _RoomDetailPageState extends State<RoomDetailPage>
                       Text(
                         '等待新成员时每 20 秒自动刷新',
                         key: const ValueKey('refresh-pool-auto-hint'),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ] else if (!_matchWindowOpen) ...[
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        '匹配时间窗已结束，不再自动刷新',
+                        key: const ValueKey('refresh-pool-closed-hint'),
                         textAlign: TextAlign.center,
                         style: AppText.caption.copyWith(color: c.textSecondary),
                       ),
