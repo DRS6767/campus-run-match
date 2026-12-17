@@ -12,6 +12,8 @@ import '../../../core/widgets/secondary_button.dart';
 import '../../location/data/location_service.dart';
 import '../application/run_list_controller.dart';
 import '../application/run_tracking_controller.dart';
+import '../data/run_goal_store.dart';
+import '../domain/run_goal.dart';
 import '../domain/run_session.dart';
 
 /// 跑步页：三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 结束。
@@ -24,6 +26,7 @@ class RunTrackingPage extends StatefulWidget {
     this.locationService,
     this.tileProvider,
     this.initialCenter,
+    this.goalStore,
   });
 
   final RunListController runController;
@@ -33,6 +36,9 @@ class RunTrackingPage extends StatefulWidget {
   /// 从校区主页进来时先用校区中心当小地图初始视野。
   final Coordinate? initialCenter;
 
+  /// 距离目标本机存储；不传时用默认实现。
+  final RunGoalStore? goalStore;
+
   @override
   State<RunTrackingPage> createState() => _RunTrackingPageState();
 }
@@ -40,13 +46,82 @@ class RunTrackingPage extends StatefulWidget {
 class _RunTrackingPageState extends State<RunTrackingPage> {
   late final LocationService _service =
       widget.locationService ?? const GeolocatorLocationService();
+  late final RunGoalStore _goalStore = widget.goalStore ?? RunGoalStore();
   final RunTrackingController _tracking = RunTrackingController();
+  double? _goalKm;
   bool _allowPop = false;
 
   @override
   void initState() {
     super.initState();
     _tracking.start(_service);
+    _loadGoal();
+  }
+
+  Future<void> _loadGoal() async {
+    final goal = await _goalStore.load();
+    if (!mounted || goal == _goalKm) return;
+    setState(() => _goalKm = goal);
+  }
+
+  Future<void> _editGoal() async {
+    if (!mounted) return;
+    final c = AppColors.of(context);
+    final current = _goalKm;
+    // 0 表示取消目标（不能用 null，pop(null) 会和点遮罩关闭混淆）。
+    final selected = await showCupertinoModalPopup<double>(
+      context: context,
+      barrierColor: c.scrim,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: const Text('跑步距离目标'),
+        message: const Text('只保存在本机，开跑后显示进度和预计剩余时间。'),
+        actions: [
+          for (final km in runGoalPresetsKm)
+            CupertinoActionSheetAction(
+              key: ValueKey('run-goal-${km.toInt()}'),
+              onPressed: () => Navigator.of(sheetContext).pop(km),
+              child: Text(
+                current == km
+                    ? '${formatRunGoalLabel(km)}（当前）'
+                    : formatRunGoalLabel(km),
+              ),
+            ),
+          if (current != null)
+            CupertinoActionSheetAction(
+              key: const ValueKey('run-goal-clear'),
+              onPressed: () => Navigator.of(sheetContext).pop(0.0),
+              child: const Text('不设目标'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(sheetContext).pop(),
+          child: const Text('取消'),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final goal = selected <= 0 ? null : selected;
+    final saved = await _goalStore.save(goal);
+    if (!mounted) return;
+    if (!saved) {
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: const Text('保存失败'),
+          content: const Text('没有保存跑步目标，请再试一次。'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    setState(() => _goalKm = goal);
   }
 
   @override
@@ -216,11 +291,30 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
               ),
             ),
             const Spacer(),
-            if (statusText.isNotEmpty)
-              Text(
-                statusText,
-                style: AppText.caption.copyWith(color: c.textSecondary),
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (statusText.isNotEmpty) ...[
+                  Text(
+                    statusText,
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                  const SizedBox(width: AppSpacing.s2),
+                ],
+                CupertinoButton(
+                  key: const ValueKey('run-goal-button'),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, AppSpacing.minTouch),
+                  onPressed: _editGoal,
+                  child: Text(
+                    _goalKm == null
+                        ? '设目标'
+                        : '目标 ${formatRunGoalLabel(_goalKm!)}',
+                    style: AppText.caption.copyWith(color: c.accent),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -304,7 +398,20 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.s3),
+          if (_goalKm == null)
+            const SizedBox(height: AppSpacing.s3)
+          else ...[
+            const SizedBox(height: AppSpacing.s2),
+            _GoalProgressBlock(
+              goal: runGoalProgress(
+                goalKm: _goalKm!,
+                distanceM: _tracking.distanceM,
+                durationS: _tracking.durationS,
+                avgPaceSPerKm: _tracking.avgPaceSPerKm,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s2),
+          ],
           _RunTrackMap(
             points: _tracking.points,
             initialCenter: widget.initialCenter,
@@ -376,6 +483,69 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
           const SizedBox(height: AppSpacing.s1),
         ],
       ),
+    );
+  }
+}
+
+class _GoalProgressBlock extends StatelessWidget {
+  const _GoalProgressBlock({required this.goal});
+
+  final RunGoalProgress goal;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '已跑 ${goal.distanceKm.toStringAsFixed(2)} / ${goal.goalLabel}',
+                key: const ValueKey('run-goal-progress-text'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s1),
+            Text(
+              '${goal.percent}%',
+              key: const ValueKey('run-goal-percent'),
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.s1),
+        LayoutBuilder(
+          builder: (context, constraints) => Container(
+            height: AppSpacing.s1,
+            decoration: BoxDecoration(
+              color: c.bgSecondary,
+              borderRadius: BorderRadius.circular(AppRadius.s),
+            ),
+            alignment: Alignment.centerLeft,
+            child: Container(
+              key: const ValueKey('run-goal-bar'),
+              width: constraints.maxWidth * goal.fraction,
+              height: AppSpacing.s1,
+              decoration: BoxDecoration(
+                color: c.accent,
+                borderRadius: BorderRadius.circular(AppRadius.s),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s1),
+        Text(
+          goal.statusText,
+          key: const ValueKey('run-goal-status'),
+          style: AppText.caption.copyWith(
+            color: goal.reached ? c.accent : c.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
