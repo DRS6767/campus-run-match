@@ -679,6 +679,13 @@ class _RunTrackMap extends StatefulWidget {
 
 class _RunTrackMapState extends State<_RunTrackMap> {
   final MapController _mapController = MapController();
+  late final TileProvider _fallbackTileProvider = NetworkTileProvider();
+  int? _cachedPointCount;
+  RunPoint? _cachedLastPoint;
+  Coordinate? _cachedInitialCenter;
+  TileProvider? _cachedTileProvider;
+  AppColors? _cachedColors;
+  Widget? _cachedMap;
 
   @override
   void didUpdateWidget(covariant _RunTrackMap oldWidget) {
@@ -718,11 +725,8 @@ class _RunTrackMapState extends State<_RunTrackMap> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final latLngs = [
-      for (final p in widget.points) LatLng(p.coordinate.lat, p.coordinate.lon),
-    ];
-
-    if (latLngs.isEmpty && widget.initialCenter == null) {
+    final points = widget.points;
+    if (points.isEmpty && widget.initialCenter == null) {
       return Container(
         height: AppConfig.runMapHeight,
         decoration: BoxDecoration(
@@ -736,6 +740,21 @@ class _RunTrackMapState extends State<_RunTrackMap> {
         ),
       );
     }
+    final provider = widget.tileProvider ?? _fallbackTileProvider;
+    final lastPoint = points.isEmpty ? null : points.last;
+    // 每秒计时刷新只重建数字文本；轨迹点未变化时复用同一个地图 widget，
+    // 跳过 FlutterMap / 瓦片层 / 折线层整棵子树的重建。
+    if (_cachedMap != null &&
+        _cachedPointCount == points.length &&
+        identical(_cachedLastPoint, lastPoint) &&
+        identical(_cachedInitialCenter, widget.initialCenter) &&
+        identical(_cachedTileProvider, provider) &&
+        identical(_cachedColors, c)) {
+      return _cachedMap!;
+    }
+    final latLngs = [
+      for (final p in points) LatLng(p.coordinate.lat, p.coordinate.lon),
+    ];
 
     final startCenter = latLngs.isNotEmpty
         ? latLngs.first
@@ -748,67 +767,76 @@ class _RunTrackMapState extends State<_RunTrackMap> {
           )
         : null;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.l),
-      child: SizedBox(
-        height: AppConfig.runMapHeight,
-        child: FlutterMap(
-          key: const ValueKey('run-map'),
-          mapController: _mapController,
-          options: MapOptions(
-            initialCenter: startCenter,
-            initialZoom: 16,
-            initialCameraFit: initialFit,
-            minZoom: AppConfig.mapMinZoom.toDouble(),
-            maxZoom: AppConfig.mapMaxZoom.toDouble(),
-            backgroundColor: c.bgSecondary,
-            backgroundGridOptions: null,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.none,
-            ),
-          ),
-          children: [
-            TileLayer(
-              key: const ValueKey('run-map-tiles'),
-              urlTemplate: AppConfig.osmTileUrlTemplate,
-              userAgentPackageName: AppConfig.userAgentPackageName,
-              tileProvider: widget.tileProvider ?? NetworkTileProvider(),
-              maxNativeZoom: AppConfig.osmMaxNativeZoom,
-            ),
-            if (latLngs.length >= 2)
-              PolylineLayer(
-                key: const ValueKey('run-map-polyline'),
-                polylines: [
-                  Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
-                ],
+    final map = RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.l),
+        child: SizedBox(
+          height: AppConfig.runMapHeight,
+          child: FlutterMap(
+            key: const ValueKey('run-map'),
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: startCenter,
+              initialZoom: 16,
+              initialCameraFit: initialFit,
+              minZoom: AppConfig.mapMinZoom.toDouble(),
+              maxZoom: AppConfig.mapMaxZoom.toDouble(),
+              backgroundColor: c.bgSecondary,
+              backgroundGridOptions: null,
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.none,
               ),
-            if (latLngs.isNotEmpty)
-              MarkerLayer(
-                key: const ValueKey('run-map-current-layer'),
-                markers: [
-                  Marker(
-                    point: latLngs.last,
-                    width: 24,
-                    height: 24,
-                    child: Center(
-                      child: Container(
-                        key: const ValueKey('run-map-current'),
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: c.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: c.bg, width: 2),
+            ),
+            children: [
+              TileLayer(
+                key: const ValueKey('run-map-tiles'),
+                urlTemplate: AppConfig.osmTileUrlTemplate,
+                userAgentPackageName: AppConfig.userAgentPackageName,
+                tileProvider: provider,
+                maxNativeZoom: AppConfig.osmMaxNativeZoom,
+              ),
+              if (latLngs.length >= 2)
+                PolylineLayer(
+                  key: const ValueKey('run-map-polyline'),
+                  polylines: [
+                    Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
+                  ],
+                ),
+              if (latLngs.isNotEmpty)
+                MarkerLayer(
+                  key: const ValueKey('run-map-current-layer'),
+                  markers: [
+                    Marker(
+                      point: latLngs.last,
+                      width: 24,
+                      height: 24,
+                      child: Center(
+                        child: Container(
+                          key: const ValueKey('run-map-current'),
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.bg, width: 2),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            const OsmAttribution(key: ValueKey('run-map-attribution')),
-          ],
+                  ],
+                ),
+              const OsmAttribution(key: ValueKey('run-map-attribution')),
+            ],
+          ),
         ),
       ),
     );
+    _cachedPointCount = points.length;
+    _cachedLastPoint = lastPoint;
+    _cachedInitialCenter = widget.initialCenter;
+    _cachedTileProvider = provider;
+    _cachedColors = c;
+    _cachedMap = map;
+    return map;
   }
 }

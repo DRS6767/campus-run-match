@@ -22,21 +22,22 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final enabled = onPressed != null;
+    const radius = AppSpacing.minTouch / 2;
     return SizedBox(
       height: AppSpacing.minTouch,
       child: GlassSurface(
         level: enabled ? GlassLevel.strong : GlassLevel.subtle,
-        borderRadius: AppRadius.s,
+        borderRadius: radius,
         padding: EdgeInsets.zero,
         tintColor: enabled ? c.accent : null,
-        tintStrength: 0.82,
+        tintStrength: 1.0,
         borderColor: enabled ? c.glassAccentBorder : c.glassBorder,
         highlightColor: enabled ? c.glassAccentHighlight : c.glassHighlight,
         blurSigma: 14,
         shadow: true,
         child: CupertinoButton(
           padding: padding,
-          borderRadius: BorderRadius.circular(AppRadius.s),
+          borderRadius: BorderRadius.circular(radius),
           onPressed: onPressed,
           child: Text(
             label,

@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/osm_attribution.dart';
@@ -59,7 +60,8 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final confirmed = await showGlassConfirm(
       context,
       title: '删除这条记录？',
-      message: '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+      message:
+          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
       confirmLabel: '删除',
       destructive: true,
     );
@@ -159,49 +161,62 @@ class _RunDetailPageState extends State<RunDetailPage> {
             AppSpacing.s3,
           ),
           children: [
-            Text(
-              _formatDetailDate(session.startedAt),
-              key: const ValueKey('run-detail-date'),
-              style: AppText.title.copyWith(color: c.textPrimary),
-            ),
-            const SizedBox(height: AppSpacing.s2),
-            Row(
-              children: [
-                _StatColumn(
-                  valueKey: const ValueKey('run-detail-distance'),
-                  value: session.formattedDistance,
-                  label: '距离',
-                ),
-                _StatColumn(
-                  valueKey: const ValueKey('run-detail-duration'),
-                  value: session.formattedDuration,
-                  label: '时长',
-                ),
-                _StatColumn(
-                  valueKey: const ValueKey('run-detail-pace'),
-                  value: session.formattedPace,
-                  label: '配速',
-                ),
-              ],
+            GlassCard(
+              padding: const EdgeInsets.all(AppSpacing.s3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _formatDetailDate(session.startedAt),
+                    key: const ValueKey('run-detail-date'),
+                    textAlign: TextAlign.center,
+                    style: AppText.title.copyWith(color: c.textPrimary),
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  Row(
+                    children: [
+                      _StatColumn(
+                        valueKey: const ValueKey('run-detail-distance'),
+                        value: session.formattedDistance,
+                        label: '距离',
+                      ),
+                      _StatColumn(
+                        valueKey: const ValueKey('run-detail-duration'),
+                        value: session.formattedDuration,
+                        label: '时长',
+                      ),
+                      _StatColumn(
+                        valueKey: const ValueKey('run-detail-pace'),
+                        value: session.formattedPace,
+                        label: '配速',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.s3),
             if (hasTrack)
-              _RunDetailMap(
-                points: session.points,
-                tileProvider: widget.tileProvider,
+              GlassCard(
+                padding: const EdgeInsets.all(6),
+                borderRadius: 24,
+                child: _RunDetailMap(
+                  points: session.points,
+                  tileProvider: widget.tileProvider,
+                ),
               )
             else
-              Container(
+              GlassCard(
                 key: const ValueKey('run-detail-no-track'),
-                height: AppConfig.runMapHeight,
-                decoration: BoxDecoration(
-                  color: c.bgSecondary,
-                  borderRadius: BorderRadius.circular(AppRadius.l),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '这次记录没有轨迹点',
-                  style: AppText.caption.copyWith(color: c.textSecondary),
+                padding: EdgeInsets.zero,
+                child: SizedBox(
+                  height: AppConfig.runMapHeight,
+                  child: Center(
+                    child: Text(
+                      '这次记录没有轨迹点',
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ),
                 ),
               ),
             const SizedBox(height: AppSpacing.s1),
@@ -212,93 +227,113 @@ class _RunDetailPageState extends State<RunDetailPage> {
             ),
             if (session.splits.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.s3),
-              Text('公里分段', style: AppText.title.copyWith(color: c.textPrimary)),
-              const SizedBox(height: AppSpacing.s1),
-              for (final comparison in splitComparisons)
-                Padding(
-                  key: ValueKey('run-split-${comparison.split.index}'),
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s1),
-                  child: Row(
-                    children: [
-                      Text(
-                        '第 ${comparison.split.index} 公里',
-                        style: AppText.body.copyWith(color: c.textPrimary),
-                      ),
-                      const Spacer(),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            formatRunPace(
-                              comparison.split.durationS.toDouble(),
-                            ),
-                            key: ValueKey(
-                              'run-split-pace-${comparison.split.index}',
-                            ),
-                            style: AppText.body.copyWith(color: c.textPrimary),
-                          ),
-                          if (comparison.deltaLabel != null) ...[
-                            const SizedBox(height: 2),
+              GlassCard(
+                padding: const EdgeInsets.all(AppSpacing.s3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '公里分段',
+                      style: AppText.title.copyWith(color: c.textPrimary),
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
+                    for (final comparison in splitComparisons)
+                      Padding(
+                        key: ValueKey('run-split-${comparison.split.index}'),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.s1,
+                        ),
+                        child: Row(
+                          children: [
                             Text(
-                              comparison.deltaLabel!,
-                              key: ValueKey(
-                                'run-split-delta-${comparison.split.index}',
+                              '第 ${comparison.split.index} 公里',
+                              style: AppText.body.copyWith(
+                                color: c.textPrimary,
                               ),
+                            ),
+                            const Spacer(),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  formatRunPace(
+                                    comparison.split.durationS.toDouble(),
+                                  ),
+                                  key: ValueKey(
+                                    'run-split-pace-${comparison.split.index}',
+                                  ),
+                                  style: AppText.body.copyWith(
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                                if (comparison.deltaLabel != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    comparison.deltaLabel!,
+                                    key: ValueKey(
+                                      'run-split-delta-${comparison.split.index}',
+                                    ),
+                                    style: AppText.caption.copyWith(
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (splitAnalysis.hasTrend) ...[
+                      const SizedBox(height: AppSpacing.s1),
+                      Container(
+                        key: const ValueKey('run-split-insight'),
+                        padding: const EdgeInsets.all(AppSpacing.s2),
+                        decoration: BoxDecoration(
+                          color: c.bgSecondary.withValues(alpha: 0.82),
+                          borderRadius: BorderRadius.circular(AppRadius.l),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _splitTrendLabel(splitAnalysis.trend),
+                              key: const ValueKey('run-split-trend'),
+                              style: AppText.body.copyWith(
+                                color: c.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.s1),
+                            Text(
+                              '前半程均速 ${formatRunPace(splitAnalysis.firstHalfAvgS!)} · '
+                              '后半程均速 ${formatRunPace(splitAnalysis.secondHalfAvgS!)}',
+                              key: const ValueKey('run-split-half-paces'),
                               style: AppText.caption.copyWith(
                                 color: c.textSecondary,
                               ),
                             ),
+                            if (splitAnalysis.fastestSplit != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '最快第 ${splitAnalysis.fastestSplit!.index} 公里 · '
+                                '${formatRunPace(splitAnalysis.fastestSplit!.durationS.toDouble())}',
+                                key: const ValueKey('run-split-fastest'),
+                                style: AppText.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              if (splitAnalysis.hasTrend) ...[
-                const SizedBox(height: AppSpacing.s1),
-                Container(
-                  key: const ValueKey('run-split-insight'),
-                  padding: const EdgeInsets.all(AppSpacing.s2),
-                  decoration: BoxDecoration(
-                    color: c.bgSecondary,
-                    borderRadius: BorderRadius.circular(AppRadius.l),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _splitTrendLabel(splitAnalysis.trend),
-                        key: const ValueKey('run-split-trend'),
-                        style: AppText.body.copyWith(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.s1),
-                      Text(
-                        '前半程均速 ${formatRunPace(splitAnalysis.firstHalfAvgS!)} · '
-                        '后半程均速 ${formatRunPace(splitAnalysis.secondHalfAvgS!)}',
-                        key: const ValueKey('run-split-half-paces'),
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                      if (splitAnalysis.fastestSplit != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          '最快第 ${splitAnalysis.fastestSplit!.index} 公里 · '
-                          '${formatRunPace(splitAnalysis.fastestSplit!.durationS.toDouble())}',
-                          key: const ValueKey('run-split-fastest'),
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ],
                 ),
-              ],
-              Text(
-                '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
-                style: AppText.caption.copyWith(color: c.textSecondary),
               ),
             ],
             const SizedBox(height: AppSpacing.s3),
@@ -402,17 +437,35 @@ class _StatColumn extends StatelessWidget {
   }
 }
 
-class _RunDetailMap extends StatelessWidget {
+class _RunDetailMap extends StatefulWidget {
   const _RunDetailMap({required this.points, required this.tileProvider});
 
   final List<RunPoint> points;
   final TileProvider? tileProvider;
 
   @override
+  State<_RunDetailMap> createState() => _RunDetailMapState();
+}
+
+class _RunDetailMapState extends State<_RunDetailMap> {
+  late final TileProvider _fallbackTileProvider = NetworkTileProvider();
+  List<RunPoint>? _cachedPoints;
+  TileProvider? _cachedTileProvider;
+  AppColors? _cachedColors;
+  Widget? _cachedMap;
+
+  @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final provider = widget.tileProvider ?? _fallbackTileProvider;
+    if (_cachedMap != null &&
+        identical(widget.points, _cachedPoints) &&
+        identical(provider, _cachedTileProvider) &&
+        identical(c, _cachedColors)) {
+      return _cachedMap!;
+    }
     final latLngs = [
-      for (final p in points) LatLng(p.coordinate.lat, p.coordinate.lon),
+      for (final p in widget.points) LatLng(p.coordinate.lat, p.coordinate.lon),
     ];
     final initialFit = latLngs.length >= 2
         ? CameraFit.coordinates(
@@ -422,66 +475,73 @@ class _RunDetailMap extends StatelessWidget {
           )
         : null;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.l),
-      child: SizedBox(
-        height: AppConfig.runMapHeight,
-        child: FlutterMap(
-          key: const ValueKey('run-detail-map'),
-          options: MapOptions(
-            initialCenter: latLngs.first,
-            initialZoom: 16,
-            initialCameraFit: initialFit,
-            minZoom: AppConfig.mapMinZoom.toDouble(),
-            maxZoom: AppConfig.mapMaxZoom.toDouble(),
-            backgroundColor: c.bgSecondary,
-            backgroundGridOptions: null,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.none,
-            ),
-          ),
-          children: [
-            TileLayer(
-              key: const ValueKey('run-detail-map-tiles'),
-              urlTemplate: AppConfig.osmTileUrlTemplate,
-              userAgentPackageName: AppConfig.userAgentPackageName,
-              tileProvider: tileProvider ?? NetworkTileProvider(),
-              maxNativeZoom: AppConfig.osmMaxNativeZoom,
-            ),
-            if (latLngs.length >= 2)
-              PolylineLayer(
-                key: const ValueKey('run-detail-polyline'),
-                polylines: [
-                  Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
-                ],
+    final map = RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.l),
+        child: SizedBox(
+          height: AppConfig.runMapHeight,
+          child: FlutterMap(
+            key: const ValueKey('run-detail-map'),
+            options: MapOptions(
+              initialCenter: latLngs.first,
+              initialZoom: 16,
+              initialCameraFit: initialFit,
+              minZoom: AppConfig.mapMinZoom.toDouble(),
+              maxZoom: AppConfig.mapMaxZoom.toDouble(),
+              backgroundColor: c.bgSecondary,
+              backgroundGridOptions: null,
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.none,
               ),
-            MarkerLayer(
-              key: const ValueKey('run-detail-end-marker-layer'),
-              markers: [
-                Marker(
-                  point: latLngs.last,
-                  width: 24,
-                  height: 24,
-                  child: Center(
-                    child: Container(
-                      key: const ValueKey('run-detail-end-marker'),
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.bg, width: 2),
+            ),
+            children: [
+              TileLayer(
+                key: const ValueKey('run-detail-map-tiles'),
+                urlTemplate: AppConfig.osmTileUrlTemplate,
+                userAgentPackageName: AppConfig.userAgentPackageName,
+                tileProvider: provider,
+                maxNativeZoom: AppConfig.osmMaxNativeZoom,
+              ),
+              if (latLngs.length >= 2)
+                PolylineLayer(
+                  key: const ValueKey('run-detail-polyline'),
+                  polylines: [
+                    Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
+                  ],
+                ),
+              MarkerLayer(
+                key: const ValueKey('run-detail-end-marker-layer'),
+                markers: [
+                  Marker(
+                    point: latLngs.last,
+                    width: 24,
+                    height: 24,
+                    child: Center(
+                      child: Container(
+                        key: const ValueKey('run-detail-end-marker'),
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.bg, width: 2),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const OsmAttribution(key: ValueKey('run-detail-attribution')),
-          ],
+                ],
+              ),
+              const OsmAttribution(key: ValueKey('run-detail-attribution')),
+            ],
+          ),
         ),
       ),
     );
+    _cachedPoints = widget.points;
+    _cachedTileProvider = provider;
+    _cachedColors = c;
+    _cachedMap = map;
+    return map;
   }
 }
 

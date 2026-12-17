@@ -55,19 +55,19 @@ class GlassSurface extends StatelessWidget {
     final settings = hasCustomTint
         ? lg.LiquidGlassSettings(
             thickness: switch (level) {
-              GlassLevel.subtle => 14,
-              GlassLevel.regular => 20,
-              GlassLevel.strong => 28,
+              GlassLevel.subtle => 12,
+              GlassLevel.regular => 16,
+              GlassLevel.strong => 22,
             },
             blur: 4.5,
             glassColor: tint.withValues(
-              alpha: (accent ? 0.52 : 0.38) * tintStrength.clamp(0.0, 1.0),
+              alpha: (accent ? 0.86 : 0.38) * tintStrength.clamp(0.0, 1.0),
             ),
-            chromaticAberration: accent ? 0.022 : 0.014,
-            lightIntensity: accent ? 0.86 : 0.68,
-            refractiveIndex: 1.26,
-            saturation: 1.65,
-            shadowElevation: shadow ? 1.2 : 0.8,
+            chromaticAberration: accent ? 0.01 : 0.008,
+            lightIntensity: accent ? 0.78 : 0.66,
+            refractiveIndex: 1.2,
+            saturation: accent ? 1.25 : 1.5,
+            shadowElevation: shadow ? 1.0 : 0.7,
           )
         : null;
     final shape = lg.LiquidRoundedSuperellipse(borderRadius: borderRadius);
@@ -76,8 +76,12 @@ class GlassSurface extends StatelessWidget {
       padding: padding,
       settings: settings,
       useOwnLayer: hasCustomTint,
-      quality: hasCustomTint && accent
-          ? lg.GlassQuality.premium
+      // 性能分级：输入框 / 禁用态走无着色器 BackdropFilter；其余玻璃卡片与按钮使用
+      // standard 单通道着色器；premium 只留给 AppBar / TabBar / 弹层等导航控制层。
+      quality: level == GlassLevel.subtle
+          ? lg.GlassQuality.minimal
+          : hasCustomTint
+          ? lg.GlassQuality.standard
           : null,
       clipBehavior: clipBehavior,
       child: child,

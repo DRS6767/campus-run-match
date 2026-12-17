@@ -2,8 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
+import '../../../core/widgets/app_glass_dock.dart';
 import '../../../core/widgets/app_wallpaper.dart';
 import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/data/campus_data_updater.dart';
@@ -75,43 +75,32 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
     return GlassScaffold(
       background: const AppWallpaper(),
       extendBody: true,
-      contentAwareBrightness: true,
-      bottomBar: GlassTabBar.bottom(
+      bottomBarHeight: AppGlassDock.barHeight + AppGlassDock.bottomGap,
+      bottomBar: AppGlassDock(
         selectedIndex: _tab,
-        onTabSelected: (index) {
+        onSelected: (index) {
           setState(() {
             _tab = index;
             _visitedTabs.add(index);
           });
         },
-        selectedIconColor: c.accent,
-        unselectedIconColor: c.textSecondary,
-        selectedLabelColor: c.accent,
-        unselectedLabelColor: c.textSecondary,
-        tabs: const [
-          GlassTab(
-            icon: KeyedSubtree(
-              key: ValueKey('tab-run'),
-              child: Icon(CupertinoIcons.location),
-            ),
+        items: const <AppDockItem>[
+          AppDockItem(
+            icon: CupertinoIcons.location,
+            iconKey: ValueKey('tab-run'),
             label: '约跑',
           ),
-          GlassTab(
-            icon: KeyedSubtree(
-              key: ValueKey('tab-records'),
-              child: Icon(CupertinoIcons.chart_bar),
-            ),
+          AppDockItem(
+            icon: CupertinoIcons.chart_bar,
+            iconKey: ValueKey('tab-records'),
             label: '记录',
           ),
-          GlassTab(
-            icon: KeyedSubtree(
-              key: ValueKey('tab-settings'),
-              child: Icon(CupertinoIcons.settings),
-            ),
+          AppDockItem(
+            icon: CupertinoIcons.settings,
+            iconKey: ValueKey('tab-settings'),
             label: '设置',
           ),
         ],

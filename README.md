@@ -12,11 +12,11 @@
 - **附近发现**：同一 Wi-Fi 下同时使用 UDP 广播与 mDNS/DNS-SD 发现，附近 10–50 米支持蓝牙 BLE；扫码二维码可直接带局域网地址申请加入，搜不到时可改用房间码 / 二维码 / 手机热点。
 - **房间聊天室**：房主与已加入成员通过同一 Wi-Fi（局域网 UDP）或蓝牙 BLE 直接聊天，不经过服务器；支持分片重组、去重、心跳续期、离线 / 截断提示，消息仅在当前会话内保留。
 - **跑步记录**：前台记录距离、时长、配速、轨迹、公里分段，本机统计、配速工具、GPX 导出。
-- **液态玻璃 UI**：接入同架构 Flutter 开源底包 `liquid_glass_widgets`（MIT，1.31.0），由真实着色器完成折射 / 色散 / 菲涅尔高光；底部 TabBar、AppBar、弹层、对话框、浮动面板与卡片均运行在其 `GlassScaffold` / `GlassTabBar` / `GlassModalSheet` / `GlassDialog` / `GlassContainer` 组件上。
+- **液态玻璃 UI**：接入同架构 Flutter 开源底包 `liquid_glass_widgets`（MIT，1.31.0），由真实着色器完成折射 / 色散 / 菲涅尔高光；AppBar、弹层、对话框、浮动面板与卡片均运行在其 `GlassScaffold` / `GlassModalSheet` / `GlassDialog` / `GlassContainer` 组件上。底部 Dock 为自研紧凑悬浮玻璃坞 `AppGlassDock`（3 格 236×64、居中、底部留 8，比例参考「耄耋阅读」），页面底色为同款纯净分组灰 `#F2F2F7` / `#000000`。
 
 ## 当前状态
 
-- 最新版本：**M51（arm64-v8a）**，纯本地离线可用，不含任何云端 / 服务器依赖。退出房间 / 解散匹配池后会同时删除本机房间、已加入与待审批记录，不再残留在匹配池或房间列表里。
+- 最新版本：**M52（arm64-v8a）**，纯本地离线可用，不含任何云端 / 服务器依赖。退出房间 / 解散匹配池后会同时删除本机房间、已加入与待审批记录，不再残留在匹配池或房间列表里。
 - 仅提供 **arm64-v8a APK**；可在 GitHub Actions 的 `Android CI` 运行记录底部 **Artifacts** 下载 `campus-run-match-debug-signed`（未配置签名 Secrets 时为 debug 签名）。
 
 ## 快速开始

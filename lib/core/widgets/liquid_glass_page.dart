@@ -4,7 +4,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/app_tokens.dart';
 import 'app_wallpaper.dart';
 
-/// 统一的液态玻璃页面骨架：高饱和壁纸 + 真实折射 AppBar + 透明内容区。
+/// 统一的液态玻璃页面骨架：分组灰底 + 真实折射 AppBar + 透明内容区。
 ///
 /// 推入式页面（房间详情、附近房间、加入房间、记录详情等）都使用它，
 /// 让 `GlassAppBar` 的悬浮玻璃胶囊、滚动底层模糊和背景折射保持原生 iOS

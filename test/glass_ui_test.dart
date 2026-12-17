@@ -1,5 +1,6 @@
 import 'package:campus_run_match/core/theme/app_theme.dart';
 import 'package:campus_run_match/core/theme/app_tokens.dart';
+import 'package:campus_run_match/core/widgets/app_glass_dock.dart';
 import 'package:campus_run_match/core/widgets/app_wallpaper.dart';
 import 'package:campus_run_match/core/widgets/glass.dart';
 import 'package:campus_run_match/core/widgets/primary_button.dart';
@@ -90,14 +91,8 @@ void main() {
               onTabSelected: (index) => setState(() => selected = index),
               tabs: const <lg.GlassTab>[
                 lg.GlassTab(icon: Icon(CupertinoIcons.location), label: '约跑'),
-                lg.GlassTab(
-                  icon: Icon(CupertinoIcons.chart_bar),
-                  label: '记录',
-                ),
-                lg.GlassTab(
-                  icon: Icon(CupertinoIcons.settings),
-                  label: '设置',
-                ),
+                lg.GlassTab(icon: Icon(CupertinoIcons.chart_bar), label: '记录'),
+                lg.GlassTab(icon: Icon(CupertinoIcons.settings), label: '设置'),
               ],
             ),
             body: Center(child: Text('tab-$selected')),
@@ -157,15 +152,103 @@ void main() {
     expect(primaryTaps, 1, reason: '禁用按钮不应触发回调');
   });
 
-  testWidgets('浅 / 深色主题下壁纸与玻璃组件都生效，token 随主题切换', (
-    tester,
-  ) async {
+  testWidgets('AppWallpaper 是纯净分组灰底，不再绘制装饰光斑', (tester) async {
+    await tester.pumpWidget(_host(const SizedBox.expand()));
+    await tester.pumpAndSettle();
+
+    final boxes = find.descendant(
+      of: find.byType(AppWallpaper),
+      matching: find.byType(ColoredBox),
+    );
+    expect(boxes, findsOneWidget);
+    expect(tester.widget<ColoredBox>(boxes).color, AppColors.light.bg);
+    expect(
+      find.descendant(
+        of: find.byType(AppWallpaper),
+        matching: find.byType(DecoratedBox),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('AppGlassDock 比例对齐耄耋阅读：3 格 236×64、底部留 8、可切换', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var selected = 0;
+    await tester.pumpWidget(
+      lg.LiquidGlassWidgets.wrap(
+        theme: const lg.GlassThemeData.ios27(),
+        respectSystemAccessibility: false,
+        child: CupertinoApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844)),
+            child: CupertinoPageScaffold(
+              child: Stack(
+                children: <Widget>[
+                  const Positioned.fill(child: AppWallpaper()),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: StatefulBuilder(
+                      builder: (context, setState) => AppGlassDock(
+                        selectedIndex: selected,
+                        onSelected: (i) => setState(() => selected = i),
+                        items: const <AppDockItem>[
+                          AppDockItem(
+                            icon: CupertinoIcons.location,
+                            iconKey: ValueKey('dock-test-run'),
+                            label: '约跑',
+                          ),
+                          AppDockItem(
+                            icon: CupertinoIcons.chart_bar,
+                            iconKey: ValueKey('dock-test-records'),
+                            label: '记录',
+                          ),
+                          AppDockItem(
+                            icon: CupertinoIcons.settings,
+                            iconKey: ValueKey('dock-test-settings'),
+                            label: '设置',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final bar = find.byKey(const ValueKey('app-glass-dock-bar'));
+    expect(tester.getSize(bar), const Size(236, 64));
+    expect(tester.getBottomLeft(bar).dy, 844 - AppGlassDock.bottomGap);
+    expect(tester.getCenter(bar).dx, 390 / 2);
+
+    await tester.tap(find.byKey(const ValueKey('dock-test-records')));
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+    await tester.tap(find.byKey(const ValueKey('dock-test-settings')));
+    await tester.pumpAndSettle();
+    expect(selected, 2);
+
+    expect(AppGlassDock.widthFor(3, 390), 236);
+    expect(AppGlassDock.widthFor(4, 430), 312);
+    expect(AppGlassDock.widthFor(3, 320), 236);
+    expect(AppGlassDock.widthFor(3, 240), 216);
+  });
+
+  testWidgets('浅 / 深色主题下壁纸与玻璃组件都生效，token 随主题切换', (tester) async {
     for (final brightness in Brightness.values) {
       await tester.pumpWidget(
-        _host(
-          const GlassSurface(child: Text('主题玻璃')),
-          brightness: brightness,
-        ),
+        _host(const GlassSurface(child: Text('主题玻璃')), brightness: brightness),
       );
       await tester.pumpAndSettle();
 
@@ -173,9 +256,7 @@ void main() {
       final colors = AppColors.of(element);
       expect(
         colors.bg,
-        brightness == Brightness.light
-            ? AppColors.light.bg
-            : AppColors.dark.bg,
+        brightness == Brightness.light ? AppColors.light.bg : AppColors.dark.bg,
       );
       expect(find.byType(AppWallpaper), findsOneWidget);
       expect(find.byType(lg.GlassContainer), findsOneWidget);

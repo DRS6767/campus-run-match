@@ -20,17 +20,18 @@ class SecondaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final enabled = onPressed != null;
+    const radius = AppSpacing.minTouch / 2;
     return SizedBox(
       height: AppSpacing.minTouch,
       child: GlassSurface(
         level: enabled ? GlassLevel.strong : GlassLevel.subtle,
-        borderRadius: AppRadius.s,
+        borderRadius: radius,
         padding: EdgeInsets.zero,
         blurSigma: 14,
         shadow: true,
         child: CupertinoButton(
           padding: padding,
-          borderRadius: BorderRadius.circular(AppRadius.s),
+          borderRadius: BorderRadius.circular(radius),
           onPressed: onPressed,
           child: Text(
             label,

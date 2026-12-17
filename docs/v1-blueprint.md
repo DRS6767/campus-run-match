@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M51 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M52 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -760,3 +760,26 @@ dev_dependencies:
 
 ### 3. 验证
 - Android 资源编译通过；`dart analyze lib test` 0 issue；`flutter test --timeout 30s` 288 条全部通过；构建并交付仅含 `arm64-v8a` 的 M51 APK。
+
+---
+
+## M52：耄耋阅读同款分组灰底与紧凑 Dock、iOS 27 配色与性能优化
+
+### 1. 背景与色彩（对齐「耄耋阅读」iOS 27 规范）
+- `AppWallpaper` 删除渐变光斑、色环、高光圆片等装饰，改为纯分组灰底：浅色 `#F2F2F7`、暗色 `#000000`；不再绘制任何与内容无关的装饰背景，玻璃折射仍由 `liquid_glass_widgets` 对滚动到玻璃下方的内容实时采样。
+- `AppColors` 对齐耄耋阅读令牌：浅色 accent `#0088FF`、暗色 `#0091FF`；`textSecondary #6E6E73`、`textTertiary #B0B0B5`、`separator #E6E6E6`（暗色 `#3A3A3C`）；玻璃填充改为 `#F8F8FA` 64% / `#1C1C1E` 54% 体系；启动窗口背景同步为 `#F2F2F7` / `#000000`。
+
+### 2. 底部 Dock：比例参考耄耋阅读
+- 新增 `lib/core/widgets/app_glass_dock.dart`：3 个页签按耄耋阅读 `GlassDock` 比例排布——单格最小宽 76、胶囊内边距 4，宽度由格数撑开（3 格 = `3 × 76 + 8 = 236`），居中悬浮，左右至少留 12；外胶囊高 64、内格高 56、距底部安全区 8，不再横贯整屏。
+- 选中滑块为与图标格同宽的 76×56 胶囊，静息为 10% 黑白叠色，切换用 280ms `easeOutCubic` 滑动；图标 24、标签 11，选中系统蓝、未选中 88% 图标 / 70% 文字。
+- 玻璃本体继续使用 `GlassContainer`（`GlassQuality.premium`，真实着色器模糊 / 折射 / 色散 / 菲涅尔高光），外加 10% 黑色 10px 柔影；保留 `tab-run / tab-records / tab-settings` key 与切换行为。
+- `HomeShell` 移除 `GlassTabBar.bottom`，改用 `AppGlassDock`，并去掉无用的 `contentAwareBrightness` 采样；`LiquidGlassPage` 文案同步为分组灰底。
+
+### 3. 性能与记录详情（同批完成）
+- `AppWallpaper` 用 `RepaintBoundary` 隔离；`GlassSurface` 按场景分级：`subtle` → `minimal`（无着色器）、自定义着色 → `standard`，`premium` 留给导航控制层。
+- `CampusMap` / `_RunDetailMap` / `_RunTrackMap` 改为 Stateful 缓存地图子树与 `TileProvider`，计时刷新且轨迹点未变时跳过 `FlutterMap` 重建。
+- 记录详情页日期与三项统计、轨迹地图、公里分段 / 趋势洞察统一收进 `GlassCard` 分组。
+
+### 4. 验证
+- 新增 `test/glass_ui_test.dart` 断言：`AppWallpaper` 仅有分组灰 `ColoredBox`、无 `DecoratedBox`；`AppGlassDock` 在 390×844 下为 `236×64`、居中且底边距 8、可切换；并覆盖 3 / 4 格宽度公式。
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **290 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M52 APK。
