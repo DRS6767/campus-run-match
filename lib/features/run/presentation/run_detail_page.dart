@@ -142,6 +142,34 @@ class _RunDetailPageState extends State<RunDetailPage> {
               key: const ValueKey('run-detail-point-count'),
               style: AppText.caption.copyWith(color: c.textSecondary),
             ),
+            if (session.splits.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.s3),
+              Text('公里分段', style: AppText.title.copyWith(color: c.textPrimary)),
+              const SizedBox(height: AppSpacing.s1),
+              for (final split in session.splits)
+                Padding(
+                  key: ValueKey('run-split-${split.index}'),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s1),
+                  child: Row(
+                    children: [
+                      Text(
+                        '第 ${split.index} 公里',
+                        style: AppText.body.copyWith(color: c.textPrimary),
+                      ),
+                      const Spacer(),
+                      Text(
+                        formatRunPace(split.durationS.toDouble()),
+                        key: ValueKey('run-split-pace-${split.index}'),
+                        style: AppText.body.copyWith(color: c.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+              Text(
+                '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+            ],
             const SizedBox(height: AppSpacing.s3),
             SizedBox(
               key: _exportButtonKey,

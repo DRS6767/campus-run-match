@@ -8,6 +8,7 @@ import '../../../core/geo/geo_utils.dart';
 import '../../campus/domain/location_fix.dart';
 import '../../location/data/location_service.dart';
 import '../domain/run_session.dart';
+import '../domain/run_split_accumulator.dart';
 import 'run_list_controller.dart';
 
 enum RunTrackingStatus { starting, running, paused, failed, finished }
@@ -36,12 +37,14 @@ class RunTrackingController extends ChangeNotifier {
   Coordinate? _lastAccepted;
   bool _breakSegment = false;
   bool _saving = false;
+  RunSplitAccumulator _splitAccumulator = RunSplitAccumulator();
 
   RunTrackingStatus get status => _status;
   LocationFailureKind? get failureKind => _failureKind;
   List<RunPoint> get points => List.unmodifiable(_points);
   double get distanceM => _distanceM;
   int get durationS => _durationS;
+  List<RunSplit> get splits => _splitAccumulator.splits;
 
   double get avgPaceSPerKm =>
       RunSession.paceSPerKm(distanceM: _distanceM, durationS: _durationS);
@@ -65,6 +68,7 @@ class RunTrackingController extends ChangeNotifier {
     _lastAccepted = null;
     _breakSegment = false;
     _saving = false;
+    _splitAccumulator = RunSplitAccumulator();
     notifyListeners();
 
     _subscription = service.watchForeground().listen(
@@ -99,6 +103,7 @@ class RunTrackingController extends ChangeNotifier {
       _points.add(point);
       _lastAccepted = fix.coordinate;
       _breakSegment = false;
+      _splitAccumulator.syncElapsed(_durationS);
       notifyListeners();
       return;
     }
@@ -107,6 +112,9 @@ class RunTrackingController extends ChangeNotifier {
     if (deltaM < minPointDistanceM) return;
     if (!_breakSegment) {
       _distanceM += deltaM;
+      _splitAccumulator.addSegment(deltaM: deltaM, elapsedS: _durationS);
+    } else {
+      _splitAccumulator.syncElapsed(_durationS);
     }
     _breakSegment = false;
     _points.add(point);
@@ -177,6 +185,7 @@ class RunTrackingController extends ChangeNotifier {
         durationS: _durationS,
       ),
       points: List.unmodifiable(_points),
+      splits: List.unmodifiable(_splitAccumulator.splits),
     );
     try {
       await runController.save(session);

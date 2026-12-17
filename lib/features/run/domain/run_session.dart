@@ -47,6 +47,29 @@ class RunPoint {
   }
 }
 
+/// 完成的一公里分段（第 [index] 公里用时 [durationS] 秒）。
+@immutable
+class RunSplit {
+  const RunSplit({required this.index, required this.durationS});
+
+  final int index;
+  final int durationS;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'index': index,
+    'duration_s': durationS,
+  };
+
+  factory RunSplit.fromJson(Map<String, dynamic> json) {
+    final index = json['index'];
+    final duration = json['duration_s'];
+    if (index is! int || index < 1 || duration is! int || duration < 0) {
+      throw const FormatException('run split 字段缺失或类型不对');
+    }
+    return RunSplit(index: index, durationS: duration);
+  }
+}
+
 /// 一次跑步记录（仅本地，存 `<app documents>/runs/<id>.json`）。
 @immutable
 class RunSession {
@@ -58,6 +81,7 @@ class RunSession {
     required this.durationS,
     required this.avgPaceSPerKm,
     required this.points,
+    this.splits = const [],
   });
 
   static const int schemaVersion = 1;
@@ -71,6 +95,9 @@ class RunSession {
   /// 平均配速（秒 / 公里）；距离为 0 时记 0，不编造配速。
   final double avgPaceSPerKm;
   final List<RunPoint> points;
+
+  /// 完整 1 公里分段；旧记录没有该字段时为空列表。
+  final List<RunSplit> splits;
 
   double get distanceKm => distanceM / 1000;
 
@@ -96,6 +123,7 @@ class RunSession {
     'duration_s': durationS,
     'avg_pace_s_per_km': avgPaceSPerKm,
     'points': [for (final point in points) point.toJson()],
+    'splits': [for (final split in splits) split.toJson()],
   };
 
   factory RunSession.fromJson(Map<String, dynamic> json) {
@@ -141,6 +169,19 @@ class RunSession {
       }
       points.add(RunPoint.fromJson(raw));
     }
+    final rawSplits = json['splits'];
+    if (rawSplits != null && rawSplits is! List) {
+      throw const FormatException('run session splits 不是列表');
+    }
+    final splits = <RunSplit>[];
+    if (rawSplits is List) {
+      for (final raw in rawSplits) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('run split 不是对象');
+        }
+        splits.add(RunSplit.fromJson(raw));
+      }
+    }
     return RunSession(
       id: id,
       startedAt: startedAt,
@@ -149,6 +190,7 @@ class RunSession {
       durationS: duration.toInt(),
       avgPaceSPerKm: pace.toDouble(),
       points: List.unmodifiable(points),
+      splits: List.unmodifiable(splits),
     );
   }
 }
