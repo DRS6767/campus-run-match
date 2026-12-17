@@ -144,7 +144,8 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
           hostSummary: outcome.hostSummary.isNotEmpty
               ? outcome.hostSummary
               : offer.hostSummary,
-          matchNotice: '已通过扫码加入房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
+          matchNotice:
+              '已通过扫码加入房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
         ),
       ),
     );
@@ -222,7 +223,10 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
                       _error!,
                       key: const ValueKey('scan-room-error'),
                       textAlign: TextAlign.center,
-                      style: AppText.caption.copyWith(color: c.textPrimary),
+                      style: AppText.caption.copyWith(
+                        color: c.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.s1),
                   ],

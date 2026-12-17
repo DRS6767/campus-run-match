@@ -1490,6 +1490,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                           label: _leaving
                               ? '处理中…'
                               : (_room.isPool ? '退出匹配' : '退出房间'),
+                          destructive: true,
                           onPressed: _leaving ? null : _confirmLeave,
                         ),
                       ],
@@ -1519,6 +1520,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       label: _leaving
                           ? (_room.isPool ? '处理中…' : '退出中…')
                           : (_room.isPool ? '解散匹配池' : '退出房间'),
+                      destructive: true,
                       onPressed: _leaving ? null : _confirmLeave,
                     ),
             ),

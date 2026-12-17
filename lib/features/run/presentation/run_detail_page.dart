@@ -289,7 +289,7 @@ class _RunDetailPageState extends State<RunDetailPage> {
                         key: const ValueKey('run-split-insight'),
                         padding: const EdgeInsets.all(AppSpacing.s2),
                         decoration: BoxDecoration(
-                          color: c.bgSecondary.withValues(alpha: 0.82),
+                          color: c.bg.withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(AppRadius.l),
                         ),
                         child: Column(
@@ -379,7 +379,8 @@ class _RunDetailPageState extends State<RunDetailPage> {
               ),
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(
-                color: _summaryFailed ? c.textPrimary : c.textSecondary,
+                color: _summaryFailed ? c.danger : c.textSecondary,
+                fontWeight: _summaryFailed ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
             if (widget.onDelete != null) ...[
@@ -387,6 +388,7 @@ class _RunDetailPageState extends State<RunDetailPage> {
               SecondaryButton(
                 key: const ValueKey('delete-run-button'),
                 label: _deleting ? '删除中…' : '删除记录',
+                destructive: true,
                 onPressed: _deleting ? null : _confirmDelete,
               ),
               const SizedBox(height: AppSpacing.s1),

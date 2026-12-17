@@ -6,6 +6,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
@@ -413,49 +414,63 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: AppSpacing.s1),
-                  Row(
-                    children: [
-                      _StatColumn(
-                        valueKey: const ValueKey('run-distance'),
-                        value:
-                            '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
-                        label: '距离',
-                      ),
-                      _StatColumn(
-                        valueKey: const ValueKey('run-duration'),
-                        value: formatRunDuration(_tracking.durationS),
-                        label: '时长',
-                      ),
-                      _StatColumn(
-                        valueKey: const ValueKey('run-pace'),
-                        value: paceText,
-                        label: '配速',
-                      ),
-                    ],
+                  GlassCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s2,
+                      vertical: AppSpacing.s3,
+                    ),
+                    child: Row(
+                      children: [
+                        _StatColumn(
+                          valueKey: const ValueKey('run-distance'),
+                          value:
+                              '${(_tracking.distanceM / 1000).toStringAsFixed(2)} km',
+                          label: '距离',
+                        ),
+                        _StatColumn(
+                          valueKey: const ValueKey('run-duration'),
+                          value: formatRunDuration(_tracking.durationS),
+                          label: '时长',
+                        ),
+                        _StatColumn(
+                          valueKey: const ValueKey('run-pace'),
+                          value: paceText,
+                          label: '配速',
+                        ),
+                      ],
+                    ),
                   ),
                   if (!hasAnyGoal)
                     const SizedBox(height: AppSpacing.s3)
                   else ...[
                     const SizedBox(height: AppSpacing.s2),
-                    if (_goalKm != null)
-                      _GoalProgressBlock(
-                        goal: runGoalProgress(
-                          goalKm: _goalKm!,
-                          distanceM: _tracking.distanceM,
-                          durationS: _tracking.durationS,
-                          avgPaceSPerKm: _tracking.avgPaceSPerKm,
-                        ),
+                    GlassCard(
+                      padding: const EdgeInsets.all(AppSpacing.s2),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_goalKm != null)
+                            _GoalProgressBlock(
+                              goal: runGoalProgress(
+                                goalKm: _goalKm!,
+                                distanceM: _tracking.distanceM,
+                                durationS: _tracking.durationS,
+                                avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                              ),
+                            ),
+                          if (_goalKm != null && _paceGoalS != null)
+                            const SizedBox(height: AppSpacing.s1),
+                          if (_paceGoalS != null)
+                            _PaceGuidanceLine(
+                              guidance: runPaceGuidance(
+                                targetSPerKm: _paceGoalS!,
+                                avgPaceSPerKm: _tracking.avgPaceSPerKm,
+                                distanceM: _tracking.distanceM,
+                              ),
+                            ),
+                        ],
                       ),
-                    if (_goalKm != null && _paceGoalS != null)
-                      const SizedBox(height: AppSpacing.s1),
-                    if (_paceGoalS != null)
-                      _PaceGuidanceLine(
-                        guidance: runPaceGuidance(
-                          targetSPerKm: _paceGoalS!,
-                          avgPaceSPerKm: _tracking.avgPaceSPerKm,
-                          distanceM: _tracking.distanceM,
-                        ),
-                      ),
+                    ),
                     const SizedBox(height: AppSpacing.s2),
                   ],
                   _RunTrackMap(
@@ -579,7 +594,7 @@ class _GoalProgressBlock extends StatelessWidget {
           builder: (context, constraints) => Container(
             height: AppSpacing.s1,
             decoration: BoxDecoration(
-              color: c.bgSecondary,
+              color: c.separator.withValues(alpha: 0.45),
               borderRadius: BorderRadius.circular(AppRadius.s),
             ),
             alignment: Alignment.centerLeft,
@@ -767,66 +782,74 @@ class _RunTrackMapState extends State<_RunTrackMap> {
           )
         : null;
 
-    final map = RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.l),
-        child: SizedBox(
-          height: AppConfig.runMapHeight,
-          child: FlutterMap(
-            key: const ValueKey('run-map'),
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: startCenter,
-              initialZoom: 16,
-              initialCameraFit: initialFit,
-              minZoom: AppConfig.mapMinZoom.toDouble(),
-              maxZoom: AppConfig.mapMaxZoom.toDouble(),
-              backgroundColor: c.bgSecondary,
-              backgroundGridOptions: null,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.none,
-              ),
-            ),
-            children: [
-              TileLayer(
-                key: const ValueKey('run-map-tiles'),
-                urlTemplate: AppConfig.osmTileUrlTemplate,
-                userAgentPackageName: AppConfig.userAgentPackageName,
-                tileProvider: provider,
-                maxNativeZoom: AppConfig.osmMaxNativeZoom,
-              ),
-              if (latLngs.length >= 2)
-                PolylineLayer(
-                  key: const ValueKey('run-map-polyline'),
-                  polylines: [
-                    Polyline(points: latLngs, strokeWidth: 4, color: c.accent),
-                  ],
+    final map = GlassCard(
+      padding: const EdgeInsets.all(6),
+      borderRadius: 24,
+      child: RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.l),
+          child: SizedBox(
+            height: AppConfig.runMapHeight,
+            child: FlutterMap(
+              key: const ValueKey('run-map'),
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: startCenter,
+                initialZoom: 16,
+                initialCameraFit: initialFit,
+                minZoom: AppConfig.mapMinZoom.toDouble(),
+                maxZoom: AppConfig.mapMaxZoom.toDouble(),
+                backgroundColor: c.bgSecondary,
+                backgroundGridOptions: null,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.none,
                 ),
-              if (latLngs.isNotEmpty)
-                MarkerLayer(
-                  key: const ValueKey('run-map-current-layer'),
-                  markers: [
-                    Marker(
-                      point: latLngs.last,
-                      width: 24,
-                      height: 24,
-                      child: Center(
-                        child: Container(
-                          key: const ValueKey('run-map-current'),
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: c.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.bg, width: 2),
+              ),
+              children: [
+                TileLayer(
+                  key: const ValueKey('run-map-tiles'),
+                  urlTemplate: AppConfig.osmTileUrlTemplate,
+                  userAgentPackageName: AppConfig.userAgentPackageName,
+                  tileProvider: provider,
+                  maxNativeZoom: AppConfig.osmMaxNativeZoom,
+                ),
+                if (latLngs.length >= 2)
+                  PolylineLayer(
+                    key: const ValueKey('run-map-polyline'),
+                    polylines: [
+                      Polyline(
+                        points: latLngs,
+                        strokeWidth: 4,
+                        color: c.accent,
+                      ),
+                    ],
+                  ),
+                if (latLngs.isNotEmpty)
+                  MarkerLayer(
+                    key: const ValueKey('run-map-current-layer'),
+                    markers: [
+                      Marker(
+                        point: latLngs.last,
+                        width: 24,
+                        height: 24,
+                        child: Center(
+                          child: Container(
+                            key: const ValueKey('run-map-current'),
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.bg, width: 2),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              const OsmAttribution(key: ValueKey('run-map-attribution')),
-            ],
+                    ],
+                  ),
+                const OsmAttribution(key: ValueKey('run-map-attribution')),
+              ],
+            ),
           ),
         ),
       ),

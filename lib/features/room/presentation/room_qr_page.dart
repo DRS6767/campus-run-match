@@ -189,7 +189,8 @@ class _RoomQrPageState extends State<RoomQrPage> {
               key: ValueKey(_shareFailed ? 'qr-share-error' : 'qr-share-hint'),
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(
-                color: _shareFailed ? c.textPrimary : c.textSecondary,
+                color: _shareFailed ? c.danger : c.textSecondary,
+                fontWeight: _shareFailed ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
           ],

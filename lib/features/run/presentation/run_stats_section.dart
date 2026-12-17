@@ -204,7 +204,7 @@ class _WeeklyGoalBlock extends StatelessWidget {
             builder: (context, constraints) => Container(
               height: AppSpacing.s1,
               decoration: BoxDecoration(
-                color: c.bgSecondary,
+                color: c.separator.withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(AppRadius.s),
               ),
               alignment: Alignment.centerLeft,
