@@ -7,6 +7,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/ios_form_card.dart';
 import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -138,17 +139,17 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
     final joinable = widget.repository is RoomNearbyJoinable;
     final c = AppColors.of(context);
     final hostRows = UserProfile.summaryRows(item.hostSummary);
-    Widget row(String label, String value) => Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
-          const SizedBox(height: 2),
-          Text(value, style: AppText.body.copyWith(color: c.textPrimary)),
-        ],
-      ),
-    );
+    final sourceLabel = switch (item.source) {
+      NearbyRoomSource.ble => '蓝牙 BLE（10–50 米）',
+      NearbyRoomSource.mdns => 'Wi-Fi mDNS',
+      NearbyRoomSource.lan => 'Wi-Fi 局域网 UDP',
+    };
+    final noteText = item.room.note?.trim().isNotEmpty == true
+        ? item.room.note!
+        : '无';
+    final hostText = hostRows.isEmpty
+        ? '房主未展示资料'
+        : hostRows.map((r) => '${r.label}：${r.value}').join('\n');
     return GlassModalSheet.show<bool>(
       context: context,
       detents: const {GlassSheetDetent.fitted},
@@ -175,46 +176,74 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '${item.campusName} · ${item.room.spotName}',
-                          style: AppText.title.copyWith(color: c.textPrimary),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const IosIconTile(CupertinoIcons.wifi),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${item.campusName} · ${item.room.spotName}',
+                                style: AppText.title.copyWith(
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.s2),
-                        row('房间码', item.room.code),
-                        row('出发时间', formatRoomStartLabel(item.room)),
-                        row('距离 · 配速', roomDistancePaceText(item.room)),
-                        row(
-                          '人数',
-                          '${item.room.joinedCount} / ${item.room.maxMembers} 人',
+                        IosFormCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _SheetInfoRow(
+                                label: '房间码',
+                                value: item.room.code,
+                              ),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(
+                                label: '出发时间',
+                                value: formatRoomStartLabel(item.room),
+                              ),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(
+                                label: '距离 · 配速',
+                                value: roomDistancePaceText(item.room),
+                              ),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(
+                                label: '人数',
+                                value:
+                                    '${item.room.joinedCount} / ${item.room.maxMembers} 人',
+                              ),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(label: '发现方式', value: sourceLabel),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(
+                                label: '备注',
+                                value: noteText,
+                                stacked: true,
+                              ),
+                              const IosFormSeparator(),
+                              _SheetInfoRow(
+                                label: '房主资料',
+                                value: hostText,
+                                stacked: true,
+                              ),
+                            ],
+                          ),
                         ),
-                        row(
-                          '发现方式',
-                          item.source == NearbyRoomSource.ble
-                              ? '蓝牙 BLE（10–50 米）'
-                              : item.source == NearbyRoomSource.mdns
-                              ? 'Wi-Fi mDNS'
-                              : 'Wi-Fi 局域网 UDP',
-                        ),
-                        row(
-                          '备注',
-                          item.room.note?.trim().isNotEmpty == true
-                              ? item.room.note!
-                              : '无',
-                        ),
-                        row(
-                          '房主资料',
-                          hostRows.isEmpty
-                              ? '房主未展示资料'
-                              : hostRows
-                                    .map((r) => '${r.label}：${r.value}')
-                                    .join('\n'),
-                        ),
-                        Text(
-                          joinable
-                              ? '点击「申请加入」后等待房主审批，房主能看到你选择「展示」的资料；同意后进入房间和本地聊天室，拒绝或过期会提示。'
-                              : '当前为只读查看；此页面未连接本地房间仓库，无法直接申请加入。',
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
+                        const SizedBox(height: AppSpacing.s2),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(
+                            joinable
+                                ? '点击「申请加入」后等待房主审批，房主能看到你选择「展示」的资料；同意后进入房间和本地聊天室，拒绝或过期会提示。'
+                                : '当前为只读查看；此页面未连接本地房间仓库，无法直接申请加入。',
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.s2),
@@ -541,6 +570,59 @@ class _NearbyRoomRow extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 附近房间详情表单行：短值左右排布，长文本（备注 / 房主资料）上下堆叠。
+class _SheetInfoRow extends StatelessWidget {
+  const _SheetInfoRow({
+    required this.label,
+    required this.value,
+    this.stacked = false,
+  });
+
+  final String label;
+  final String value;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    if (stacked) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.s2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(value, style: AppText.body.copyWith(color: c.textPrimary)),
+          ],
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+        child: Row(
+          children: [
+            IosFormLabel(label),
+            const SizedBox(width: AppSpacing.s1),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: AppText.body.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
         ),
       ),
     );
