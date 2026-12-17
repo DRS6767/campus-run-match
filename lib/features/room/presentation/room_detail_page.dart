@@ -9,6 +9,7 @@ import '../../location/data/location_service.dart';
 import '../data/ble_room_announcer.dart';
 import '../data/lan_room_announcer.dart';
 import '../data/room_arrival_store.dart';
+import '../data/room_code_copier.dart';
 import '../data/room_invite_sharer.dart';
 import '../data/room_repository.dart';
 import '../domain/arrival_check.dart';
@@ -47,6 +48,7 @@ class RoomDetailPage extends StatefulWidget {
     this.locationService,
     this.arrivalStore,
     this.inviteSharer,
+    this.codeCopier,
   }) : assert(remote || repository != null, '本地房间需要 repository');
 
   final RunRoom room;
@@ -75,6 +77,9 @@ class RoomDetailPage extends StatefulWidget {
   /// 测试注入假房间邀请分享器；正常为 null（系统分享面板）。
   final RoomInviteSharer? inviteSharer;
 
+  /// 测试注入假房间码复制器；正常为 null（系统剪贴板）。
+  final RoomCodeCopier? codeCopier;
+
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
@@ -94,6 +99,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _inviteBusy = false;
   bool _inviteFailed = false;
   bool _inviteHintVisible = false;
+  bool _copyingCode = false;
+  bool _codeCopied = false;
+  bool _copyFailed = false;
 
   bool get _showArrival =>
       !widget.remote && widget.spotCoordinate != null && _arrivalStore != null;
@@ -296,6 +304,26 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       setState(() => _inviteFailed = true);
     } finally {
       if (mounted) setState(() => _inviteBusy = false);
+    }
+  }
+
+  Future<void> _copyCode() async {
+    if (_copyingCode) return;
+    setState(() {
+      _copyingCode = true;
+      _codeCopied = false;
+      _copyFailed = false;
+    });
+    try {
+      final copier = widget.codeCopier ?? const ClipboardRoomCodeCopier();
+      await copier.copy(widget.room.code);
+      if (!mounted) return;
+      setState(() => _codeCopied = true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _copyFailed = true);
+    } finally {
+      if (mounted) setState(() => _copyingCode = false);
     }
   }
 
@@ -531,6 +559,25 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                           : '共享给附近设备',
                       onPressed: _shareBusy ? null : _toggleSharing,
                     ),
+                    const SizedBox(height: AppSpacing.s1),
+                    SecondaryButton(
+                      key: const ValueKey('copy-room-code'),
+                      label: _copyingCode ? '处理中…' : '复制房间码',
+                      onPressed: _copyingCode ? null : _copyCode,
+                    ),
+                    if (_copyFailed || _codeCopied) ...[
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        _copyFailed ? '复制失败，请重试。' : '已复制房间码。',
+                        key: ValueKey(
+                          _copyFailed ? 'copy-room-error' : 'copy-room-hint',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(
+                          color: _copyFailed ? c.textPrimary : c.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),
