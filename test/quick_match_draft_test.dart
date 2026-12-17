@@ -237,6 +237,43 @@ void main() {
     );
   });
 
+  testWidgets('点恢复默认：表单回到默认范围并清除本机保存的偏好', (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      SharedPreferencesQuickMatchDraftStore.storageKey,
+      jsonEncode(
+        const QuickMatchDraft(
+          spotId: 'library',
+          timeWindowMinutes: 120,
+          maxMembers: 7,
+          distanceMinKm: 5,
+          distanceMaxKm: 8,
+          paceMinS: 390,
+          paceMaxS: 480,
+        ).toJson(),
+      ),
+    );
+    const store = SharedPreferencesQuickMatchDraftStore();
+    await _openSheet(tester, matchmaker: _FakeMatchmaker(), draftStore: store);
+    _expectRowText(tester, 'quick-match-spot-row', '图书馆');
+    _expectRowText(tester, 'quick-match-distance-row', '5–8 km');
+
+    await tester.tap(find.byKey(const ValueKey('quick-match-reset')));
+    await tester.pumpAndSettle();
+
+    _expectRowText(tester, 'quick-match-spot-row', '田径场');
+    _expectRowText(tester, 'quick-match-time-row', '60 分钟内出发');
+    _expectRowText(tester, 'quick-match-distance-row', '不限');
+    _expectRowText(tester, 'quick-match-pace-row', '不限');
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('quick-match-max-value')))
+          .data,
+      '4 人',
+    );
+    expect(await store.read(), isNull);
+  });
+
   testWidgets('保存的集合点不在当前校区时回退到第一个集合点', (tester) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(

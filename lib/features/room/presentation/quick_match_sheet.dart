@@ -216,6 +216,25 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     }
   }
 
+  Future<void> _resetDefaults() async {
+    if (_submitting) return;
+    final spots = widget.campus.spots;
+    setState(() {
+      _edited = true;
+      _spot = spots.isEmpty ? null : spots.first;
+      _timeWindow = 60;
+      _distanceIndex = 0;
+      _paceIndex = 0;
+      _maxMembers = 4;
+      _error = null;
+    });
+    try {
+      await _draftStore.clear();
+    } catch (_) {
+      // 清除本机偏好失败不影响当前表单已恢复默认。
+    }
+  }
+
   Future<T?> _pickOption<T>({
     required String title,
     required List<({String key, String label, T value})> options,
@@ -363,6 +382,19 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                             style: AppText.title.copyWith(color: c.textPrimary),
                           ),
                           const Spacer(),
+                          CupertinoButton(
+                            key: const ValueKey('quick-match-reset'),
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, AppSpacing.minTouch),
+                            onPressed: _submitting ? null : _resetDefaults,
+                            child: Text(
+                              '恢复默认',
+                              style: AppText.caption.copyWith(
+                                color: _submitting ? c.textTertiary : c.accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.s1),
                           CupertinoButton(
                             key: const ValueKey('quick-match-cancel'),
                             padding: EdgeInsets.zero,
