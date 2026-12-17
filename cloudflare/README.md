@@ -13,6 +13,14 @@
 
 创建请求只包含：`campus_id`、`spot_id`、`spot_name`、`start_at`、`max_members`、可选 `distance_km` / `pace_text` / `note`。房间有效期固定 24 小时，由服务端写入 `expires_at`；创建 / 删除 / 查询会自动清掉过期房间。
 
+**匿名限流**（内置在 Worker 里，触发时返回 `429` + `Retry-After` 与 `{ "error": "rate_limited", "retry_after_seconds": N }`）：
+
+- 创建房间：默认每 IP 每小时 20 次
+- 按房间码查房：默认每 IP 每分钟 30 次（防 6 位码爆破）
+- 房主删除：默认每 IP 每分钟 30 次
+- 计数表 `rate_limits` 的 key 是「动作 + 固定时间窗 + IP」的 SHA-256 哈希，**不保存原始 IP / 设备 ID / 账号**；窗口结束即由 Worker 自动清理。
+- 需要调整时，在 `wrangler.toml` 的 `[vars]` 或 Cloudflare 控制台设置 `RATE_LIMIT_CREATE_MAX`、`RATE_LIMIT_LOOKUP_MAX`、`RATE_LIMIT_DELETE_MAX`（正整数）。
+
 ## 部署（需要你自己的 Cloudflare 账号）
 
 ```bash
@@ -25,6 +33,8 @@ npx wrangler deploy
 ```
 
 部署完成后会得到形如 `https://campus-run-cloud-rooms.<subdomain>.workers.dev` 的地址。
+
+从旧版本（M29）升级时，`schema.sql` 新增了 `rate_limits` 表：重新执行一次 `npx wrangler d1 execute campus-run-rooms --file schema.sql --remote`（全部是 `IF NOT EXISTS`，可重复执行）再 `npx wrangler deploy`。
 
 ## 接到 Flutter 客户端
 
@@ -46,6 +56,6 @@ node --test cloudflare/worker.test.mjs
 
 ## 上线前建议
 
-- 在 Cloudflare 控制台给 Worker 配 Rate limiting 规则（例如每 IP 每分钟 30 次），缓解匿名滥用。
-- 免费层额度足够自用；国内访问 Cloudflare 可能较慢，客户端超时为 6 秒，失败会提示重试并可继续用本地房间。
+- 内置匿名限流默认值适合自用；如果公开宣传导致流量变大，可在 Cloudflare 控制台再加一层 WAF / Rate limiting 规则。
+- 免费层额度足够自用；国内访问 Cloudflare 可能较慢，客户端超时为 6 秒，触发 429 时客户端提示「操作太频繁，请稍后再试」，失败不影响本地房间。
 - 清除本地数据只会清掉本机缓存与房主令牌；云端房间最迟 24 小时后自动清理。

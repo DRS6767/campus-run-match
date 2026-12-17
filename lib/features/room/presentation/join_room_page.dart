@@ -78,7 +78,11 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = error.kind == RoomLookupError.expired ? '房间已过期' : '查询房间失败，请重试';
+        _error = switch (error.kind) {
+          RoomLookupError.expired => '房间已过期',
+          RoomLookupError.rateLimited => '操作太频繁，请稍后再试',
+          _ => '查询房间失败，请重试',
+        };
       });
       return;
     } catch (_) {

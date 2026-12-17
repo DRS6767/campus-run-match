@@ -257,4 +257,51 @@ void main() {
       throwsA(isA<CloudRoomException>()),
     );
   });
+
+  test('429 限流：查房返回 rateLimited，创建 / 删除抛 RoomRateLimitedException', () async {
+    final lookup = CloudRoomApi(
+      baseUrl: 'https://rooms.example.dev',
+      transport: _FakeTransport(
+        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+      ),
+    );
+    await expectLater(
+      lookup.findByCode('654321'),
+      throwsA(
+        isA<RoomLookupException>().having(
+          (error) => error.kind,
+          'kind',
+          RoomLookupError.rateLimited,
+        ),
+      ),
+    );
+
+    final createApi = CloudRoomApi(
+      baseUrl: 'https://rooms.example.dev',
+      transport: _FakeTransport(
+        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+      ),
+    );
+    await expectLater(
+      createApi.create(
+        campusId: 'c',
+        spotId: 's',
+        spotName: 'n',
+        startAt: DateTime.utc(2026, 12, 17, 12),
+        maxMembers: 4,
+      ),
+      throwsA(isA<RoomRateLimitedException>()),
+    );
+
+    final deleteApi = CloudRoomApi(
+      baseUrl: 'https://rooms.example.dev',
+      transport: _FakeTransport(
+        (_) async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+      ),
+    );
+    await expectLater(
+      deleteApi.delete(code: '654321', ownerToken: 'tok-1'),
+      throwsA(isA<RoomRateLimitedException>()),
+    );
+  });
 }

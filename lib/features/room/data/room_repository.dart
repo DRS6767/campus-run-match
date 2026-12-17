@@ -1,7 +1,7 @@
 import '../domain/run_room.dart';
 
 /// 查房失败原因（本地仓库不会抛这个，只有轻云查房等场景会用到）。
-enum RoomLookupError { expired, network, invalidResponse }
+enum RoomLookupError { expired, rateLimited, network, invalidResponse }
 
 class RoomLookupException implements Exception {
   const RoomLookupException(this.kind, [this.message]);
@@ -11,6 +11,16 @@ class RoomLookupException implements Exception {
 
   @override
   String toString() => 'RoomLookupException($kind, $message)';
+}
+
+/// 轻云写操作（创建 / 退出）被服务端匿名限流（HTTP 429）。
+class RoomRateLimitedException implements Exception {
+  const RoomRateLimitedException([this.message]);
+
+  final String? message;
+
+  @override
+  String toString() => 'RoomRateLimitedException($message)';
 }
 
 /// 房间仓库接口：本机与轻云共用。

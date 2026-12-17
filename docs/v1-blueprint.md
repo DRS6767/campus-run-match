@@ -38,7 +38,7 @@
 | R4 | 数据维护 | 全国校区没人维护会烂；OSM / 公开 POI 质量参差 | 只做骨架 + 少量集合点；pending / verified / rejected + source；PR + CI 校验；OSM 只生成 pending 候选 |
 | R5 | 合规（PIPL） | 位置属敏感个人信息，需明示目的、单独同意、最小必要、可删除 | 不收集学号 / 姓名 / 手机号；位置只本地用；用的时候才申请权限（不默认「始终允许」）；不做后台静默上报；设置页一键删除本地数据 |
 | R6 | 地图协议 | 商业地图瓦片禁止爬取；OSM 瓦片有 usage policy；OSM 数据 ODbL 需署名 | flutter_map + 可配置 tile 源；设 User-Agent；固定署「© OpenStreetMap contributors」；不碰高德 / 百度 / 腾讯瓦片 |
-| R7 | 匿名滥用 | 没账号没人可封；6 位房间码可被猜 | v1 本地演示级；v1.1 云端匿名设备 + 限流 + 房间有效期 |
+| R7 | 匿名滥用 | 没账号没人可封；6 位房间码可被猜 | v1 本地演示级；v1.1 云端匿名 + 限流 + 房间有效期；M29 已做 24h 过期与令牌哈希，M30 已做 Worker 内置匿名限流（IP 哈希计数，不落原始 IP） |
 | R8 | 范围失控 | 一旦想做聊天 / 排行榜就做不完 | 2.3 不做清单写死；新想法一律只进 v1.1+ |
 
 ---
@@ -95,7 +95,7 @@
 | BLE | 0 | 10–50 m，前台 | 权限多、后台限制大 | v1.1 可选，仅前台 |
 | 轻云（Cloudflare Workers + D1） | 免费层 | 跨网络 | 匿名滥用、合规、国内网络 | v1.1 主路线（M29 已做） |
 
-轻云候选曾比较 **Supabase**（Postgres + Realtime + 匿名 Auth）、**Cloudflare Workers + D1 + Durable Objects**（要自己写 API）、**轻 VPS**（有运维）。**最终选定：Cloudflare Workers + D1**（M29 落地，不引 Durable Objects / 不引 KV；房间创建 / 按 6 位码查房 / 房主删除，固定 24h 过期并清过期行；限流建议在 Cloudflare 控制台配 Rate limiting）。
+轻云候选曾比较 **Supabase**（Postgres + Realtime + 匿名 Auth）、**Cloudflare Workers + D1 + Durable Objects**（要自己写 API）、**轻 VPS**（有运维）。**最终选定：Cloudflare Workers + D1**（M29 落地，不引 Durable Objects / 不引 KV；房间创建 / 按 6 位码查房 / 房主删除，固定 24h 过期并清过期行；M30 在 Worker 内做匿名限流：默认创建 20 次 / IP / 小时、查房 30 次 / IP / 分钟、删除 30 次 / IP / 分钟，429 带 `Retry-After`，阈值可用环境变量覆盖；控制台 Rate limiting 可作额外一层）。
 
 **推荐组合**：v1.0 `RoomRepository` 接口 + `LocalRoomRepository`（纯本地）；v1.1 `HybridRoomRepository`（本机优先、配置 `CLOUD_ROOM_API_BASE` 后启用轻云房间）+ 局域网 / BLE 可选增强。
 
@@ -221,7 +221,7 @@ campus_run_match/
 | createdAt / expiresAt | ISO-8601 | 是 | 默认 24 h 过期 |
 | isCloud | bool | 否 | 是否来自轻云房间（仅本机缓存 / 客户端，默认 false） |
 
-轻云房间（`cloudflare/schema.sql` D1 表 `rooms`）只存：`id, code(6 位 UNIQUE), campus_id, spot_id, spot_name, start_at, distance_km?, pace_text?, max_members(2–20), note?, owner_token_hash(SHA-256), created_at, expires_at`。**不存** `host_device_id`、设备 ID、账号、位置或成员身份。API：`POST /v1/rooms` 返回 `{room, owner_token}`；`GET /v1/rooms/:code` 返回 `{room}`（404 不存在 / 410 已过期）；`DELETE /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>`（204 / 404 视为已删，401 / 403 拒绝）；`GET /health`。
+轻云房间（`cloudflare/schema.sql` D1 表 `rooms`）只存：`id, code(6 位 UNIQUE), campus_id, spot_id, spot_name, start_at, distance_km?, pace_text?, max_members(2–20), note?, owner_token_hash(SHA-256), created_at, expires_at`。**不存** `host_device_id`、设备 ID、账号、位置或成员身份。API：`POST /v1/rooms` 返回 `{room, owner_token}`；`GET /v1/rooms/:code` 返回 `{room}`（404 不存在 / 410 已过期）；`DELETE /v1/rooms/:code` 带 `Authorization: Bearer <owner_token>`（204 / 404 视为已删，401 / 403 拒绝）；`GET /health`。三个房间接口超限统一返回 429 `{error:"rate_limited", retry_after_seconds}` + `Retry-After`；M30 新增 `rate_limits(key PRIMARY KEY, count, expires_at)`，`key = SHA-256("rate:v1:动作:窗口起点:IP")`，**不存原始 IP**，窗口结束自动清理。
 
 `RunSession`（仅本地）：`id, startedAt, endedAt, distanceM, durationS, avgPaceSPerKm, points[{lat, lon, accuracyM, tMs}]`。
 
@@ -246,7 +246,7 @@ campus_run_match/
 - v1.1 BLE：自定义 Service UUID；只在前台扫描；广播只暴露自定义 Service UUID（不放校区、房间码、用户标识）；完整房间信息放在只读 GATT 特征里，由扫描端按当前校区过滤；M16 已做前台共享与近场发现。M17 的「到场确认」采用本地定位校验（集合点 150 米内）并只在本机记录，不依赖 BLE，也不做服务端核验。
 - v1.1 局域网：同 Wi-Fi UDP 广播发现 + 单播回应（M12 已做前台房间发现；AP 隔离时提示改用热点；实时成员同步 / WebSocket 留后续）。
 - 限制写进 UI 与 README：「锁屏或后台时，不保证能找到附近的人」。
-- v1.1 轻云（M29）：Cloudflare Workers + D1（`cloudflare/`）。`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE=...` 注入，为空时保持纯本机不联网；启用后创建写云端、查房顺序为本机 → 本机云房主缓存 → 云端、房主退出带令牌删云端；别人的云房间只读。请求不传设备 ID / 账号 / 定位；24h 过期由服务端强制。
+- v1.1 轻云（M29 + M30）：Cloudflare Workers + D1（`cloudflare/`）。`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE=...` 注入，为空时保持纯本机不联网；启用后创建写云端、查房顺序为本机 → 本机云房主缓存 → 云端、房主退出带令牌删云端；别人的云房间只读。请求不传设备 ID / 账号 / 定位；24h 过期由服务端强制；M30 内置匿名限流（动作 + 固定时间窗 + IP 的哈希计数，不落原始 IP），触发 429 时客户端提示「操作太频繁，请稍后再试」，退出被限流时保留房间可重试。
 
 ---
 
@@ -301,8 +301,9 @@ campus_run_match/
 | M27 | 跑步记录按月分组 | M9 | 是（可注入假仓库） | 记录列表按本地自然月分组（从新到旧），每组显示「YYYY年M月」与次数 · 距离小计，组内按开始时间倒序；删除记录后小计同步更新；不新增依赖、权限与上传；`dart analyze` / 测试全过 |
 | M28 | 记录页累计统计 | M9 | 是（可注入假仓库 / 时钟） | 记录页近 7 天柱状图下方显示全部记录的「累计」里程 · 次数 · 总时长；删除记录后同步更新；不新增依赖、权限与上传；`dart analyze` / 测试全过 |
 | M29 | 轻云房间（Cloudflare Workers + D1） | M7 | 是（可注入假传输 / 假时钟 / 内存 D1） | Worker 提供创建 / 查房 / 房主删除接口与 24h 过期、字段校验、令牌哈希；D1 schema + wrangler 配置 + Node 单测；客户端配置 `CLOUD_ROOM_API_BASE` 后创建写云端、输入码先本机再缓存再云端、别人云房间只读、房主退出删云端并清缓存、失败有提示可重试；不配置时纯本地行为不变；不上传设备 ID / 账号 / 位置；`dart analyze` 0 issue、Flutter 与 Worker 测试全过 |
+| M30 | 轻云房间匿名限流（Workers + D1） | M29 | 是（内存 D1 + 假传输） | Worker 对创建 / 查房 / 删除按动作 + 固定时间窗 + IP 哈希限流，超限 429 + `Retry-After` + `retry_after_seconds`，换 IP 或新窗口恢复，过期计数自动清理，不存原始 IP；阈值可由环境变量覆盖；客户端查房 / 创建 / 退出把 429 提示为「操作太频繁，请稍后再试」，退出被限流保留房间；`dart analyze` 0 issue、Flutter 与 Worker 测试全过 |
 
-**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）与轻云房间（M29，Cloudflare Workers + D1）均已完成。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
+**v1.1（逐步做）**：数据可视化（M9）、配速工具（M10）、轨迹导出 GPX（M11）、局域网房间发现（M12）、房间二维码（M13）、校区数据远程更新（M14）、房间二维码图片分享（M15）、蓝牙 BLE 前台发现（M16）、集合点到场确认（M17）、当前房间快捷入口（M18）、房间文字邀请分享（M19）、跑步公里分段（M20）、跑步摘要分享（M21）、跑步页实时分段提示（M22）、复制房间码（M23）、外观设置（M24）、创建房间预填（M25）、详情页删除记录（M26）、记录按月分组（M27）、累计统计（M28）、轻云房间（M29，Cloudflare Workers + D1）与匿名限流（M30）均已完成。剩余仅真机 / 部署验收项：实际部署 Worker 并做两台设备跨网络联调、两台真机 BLE 互通、4 个校区 OSM 集合点实地核验。
 
 ---
 
@@ -465,7 +466,7 @@ dev_dependencies:
 
 ## 9. 下一步
 
-**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）。** 假数据可跑。
+**已完成 M1 → M8（v1.0 蓝图）→ M9（数据可视化）→ M10（配速工具）→ M11（记录详情 + 导出 GPX）→ M12（局域网房间发现）→ M13（房间二维码 + 扫码加入）→ M14（校区数据远程更新）→ M15（房间二维码图片分享）→ M16（蓝牙 BLE 前台发现）→ M17（集合点到场确认）→ M18（当前房间快捷入口）→ M19（房间文字邀请分享）→ M20（跑步公里分段）→ M21（跑步摘要分享）→ M22（跑步页实时分段提示）→ M23（复制房间码）→ M24（外观设置）→ M25（创建房间预填）→ M26（详情页删除记录）→ M27（记录按月分组）→ M28（累计统计）→ M29（轻云房间 · Cloudflare Workers + D1）→ M30（轻云房间匿名限流）。** 假数据可跑。
 
 - M5 验收：校区主页 OSM 底图 + 固定 attribution 可见；中心圈按 `radius_m`（米）绘制；集合点 marker 与集合点列表一一对应（4 个校区各 1–2 个 OSM 待核验集合点）；`dart analyze` 0 issue、全部测试通过。
 - M5 备注：默认瓦片源 `https://tile.openstreetmap.de/{z}/{x}/{y}.png`（当前网络实测 `tile.openstreetmap.org` 超时），可用 `--dart-define=OSM_TILE_URL=...` 换成其它合规 OSM 瓦片源；不接商业地图瓦片。Android 已声明 `INTERNET` 权限。
@@ -540,3 +541,6 @@ dev_dependencies:
 
 - M29 验收：`cloudflare/` 提供 Worker + D1 schema + wrangler 配置，`node --test cloudflare/worker.test.mjs` 5 条全过（创建 201 返回 6 位码 + 24h 过期 + 一次性 `owner_token`；非法字段 400 / 超大 413；查房 200 / 404 / 410；删除 401 / 403 / 204；过期清理 / 404 / OPTIONS / health）；Flutter 端未配置 `CLOUD_ROOM_API_BASE` 时保持纯本机（`createDefaultRoomRepository` 返回 `LocalRoomRepository`）；配置后创建房间写云端并缓存房主令牌，输入房间码先本机再缓存再云端，别人轻云房间为只读详情（`cloud-remote-note`，无退出 / 附近共享 / 二维码 / 复制码），房主详情显示云端说明、退出确认后带 Bearer 令牌删云端并清缓存、失败提示检查网络；服务端与请求均不含设备 ID / 账号 / 位置；`dart analyze` 0 issue、Flutter 214 条测试全过（新增 `cloud_room_api_test` 5 条、`cloud_room_repository_test` 5 条、`cloud_room_flow_test` 4 条）、Worker 5 条测试全过。
 - M29 备注：Worker `cloudflare/worker.mjs`（纯 Web API 无 npm 依赖，`validateCreateRoom` / `handleRequest` 可测，D1 仅 `rooms` 表，owner token 只存 SHA-256，创建时清过期行）；配置 `cloudflare/wrangler.toml`、`cloudflare/schema.sql`、`cloudflare/README.md`（部署需自己的 Cloudflare 账号并填 `database_id`，建议控制台配 Rate limiting）；客户端 `lib/features/room/data/cloud_room_api.dart` + `cloud_room_transport.dart`（`dart:io HttpClient`，6 s 超时，不新增依赖）+ `cloud_room_cache.dart`（`cloud_rooms_v1`）+ `hybrid_room_repository.dart` + `default_room_repository.dart`；`RoomRepository` 接口不新增方法，用可选接口 `CloudRoomAware` / `RoomOwnershipAware` 兼容既有 fake；`RunRoom` 增加 `isCloud`（默认 false，旧本地 JSON 兼容），`JoinRoomPage` 区分 410 过期 / 网络失败提示并在启用轻云时更新说明文案，`RoomDetailPage` 增加 `cloudRemote` 只读说明与云端退出确认；`AppConfig.cloudRoomApiBase` 由 `--dart-define=CLOUD_ROOM_API_BASE` 注入；CI 增加 Node 22 + Worker 单测步骤。
+
+- M30 验收：Worker 默认限流为创建 20 次 / IP / 小时、查房 30 次 / IP / 分钟、删除 30 次 / IP / 分钟，超限返回 429 + `Retry-After` + `{error:"rate_limited", retry_after_seconds}`；同 IP 超过配额被拒、换 IP 或进入下一时间窗恢复、过期计数自动清理、`rate_limits.key` 为 64 位 SHA-256 且不含原始 IP；查房与删除各自独立计数；阈值可由 `RATE_LIMIT_CREATE_MAX` / `RATE_LIMIT_LOOKUP_MAX` / `RATE_LIMIT_DELETE_MAX` 覆盖；客户端查房 429 提示「操作太频繁，请稍后再试」，创建 / 退出被限流同样提示且退出失败保留房间可重试；`dart analyze` 0 issue、Flutter 216 条测试全过（`cloud_room_api_test` 6 条、`cloud_room_flow_test` 5 条）、Worker 7 条测试全过。
+- M30 备注：`cloudflare/schema.sql` 新增 `rate_limits(key TEXT PRIMARY KEY, count, expires_at)`；`cloudflare/worker.mjs` 新增 `rateLimitsFor` / `checkRateLimit`（固定时间窗、`INSERT ... ON CONFLICT DO UPDATE count = count + 1` 原子自增、每次请求先清过期桶、IP 取 `CF-Connecting-IP` 缺失时归入 `unknown` 桶）；`cloudflare/wrangler.toml` 注释给出可选 `[vars]` 阈值；客户端 `room_repository.dart` 增加 `RoomLookupError.rateLimited` 与 `RoomRateLimitedException`，`cloud_room_api.dart` 将 HTTP 429 映射为限流错误，`JoinRoomPage` / `CreateRoomSheet` / `RoomDetailPage` 统一提示「操作太频繁，请稍后再试」；不新增依赖、权限与存储的个人信息；旧部署升级需重跑一次 `schema.sql` 再 `wrangler deploy`。

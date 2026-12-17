@@ -270,6 +270,12 @@ class _CreateRoomSheetState extends State<_CreateRoomSheet> {
       }
       if (!mounted) return;
       Navigator.of(context).pop(room);
+    } on RoomRateLimitedException {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = '操作太频繁，请稍后再试';
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {

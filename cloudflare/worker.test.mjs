@@ -24,10 +24,34 @@ class FakeStatement {
       const row = this.db.rows.find((r) => r.code === this.args[0]);
       return row ? { ...row } : null;
     }
+    if (this.sql.startsWith('SELECT count FROM rate_limits WHERE key = ?')) {
+      const row = this.db.rateLimits.get(this.args[0]);
+      return row ? { count: row.count } : null;
+    }
     throw new Error(`unexpected first: ${this.sql}`);
   }
 
   async run() {
+    if (this.sql.startsWith('DELETE FROM rate_limits WHERE expires_at <= ?')) {
+      let changes = 0;
+      for (const [key, row] of this.db.rateLimits) {
+        if (row.expires_at <= this.args[0]) {
+          this.db.rateLimits.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+    if (this.sql.startsWith('INSERT INTO rate_limits')) {
+      const [key, expiresAt] = this.args;
+      const existing = this.db.rateLimits.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        this.db.rateLimits.set(key, { key, count: 1, expires_at: expiresAt });
+      }
+      return { meta: { changes: 1 } };
+    }
     if (this.sql.startsWith('DELETE FROM rooms WHERE expires_at <= ?')) {
       const before = this.db.rows.length;
       this.db.rows = this.db.rows.filter((r) => r.expires_at > this.args[0]);
@@ -83,6 +107,7 @@ class FakeStatement {
 class FakeD1 {
   constructor() {
     this.rows = [];
+    this.rateLimits = new Map();
   }
 
   prepare(sql) {
@@ -293,4 +318,98 @@ test('创建房间时顺手清理过期房间，未知路由 404，OPTIONS 204�
   );
   assert.equal(options.status, 204);
   assert.equal(options.headers.get('access-control-allow-origin'), '*');
+});
+
+test('匿名限流：同 IP 创建超过配额返回 429，换 IP 或新时间窗恢复，且不存原始 IP', async () => {
+  const db = new FakeD1();
+  const env = { DB: db, RATE_LIMIT_CREATE_MAX: 2 };
+  const post = (ip, now = BASE_NOW) =>
+    handleRequest(
+      new Request('https://rooms.test/v1/rooms', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': ip,
+        },
+        body: JSON.stringify(roomPayload()),
+      }),
+      env,
+      now,
+    );
+
+  assert.equal((await post('1.2.3.4')).status, 201);
+  assert.equal((await post('1.2.3.4')).status, 201);
+  const limited = await post('1.2.3.4');
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '3600');
+  assert.deepEqual(await limited.json(), {
+    error: 'rate_limited',
+    retry_after_seconds: 3600,
+  });
+
+  assert.equal((await post('5.6.7.8')).status, 201);
+
+  const keys = [...db.rateLimits.keys()];
+  assert.equal(keys.length, 2);
+  assert.ok(keys.every((key) => /^[0-9a-f]{64}$/.test(key)));
+  assert.ok(keys.every((key) => !key.includes('1.2.3.4')));
+
+  const nextHour = new Date('2026-12-17T11:00:00.000Z');
+  assert.equal((await post('1.2.3.4', nextHour)).status, 201);
+  const active = [...db.rateLimits.values()];
+  assert.equal(active.length, 1);
+  assert.equal(active[0].count, 1);
+  assert.equal(active[0].expires_at, '2026-12-17T12:00:00.000Z');
+});
+
+test('查房与删除分别限流且互不影响，429 带 Retry-After', async () => {
+  const db = new FakeD1();
+  const env = {
+    DB: db,
+    RATE_LIMIT_LOOKUP_MAX: 2,
+    RATE_LIMIT_DELETE_MAX: 1,
+  };
+  const headers = { 'cf-connecting-ip': '9.9.9.9' };
+  const createdRes = await handleRequest(
+    new Request('https://rooms.test/v1/rooms', {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify(roomPayload()),
+    }),
+    env,
+    BASE_NOW,
+  );
+  assert.equal(createdRes.status, 201);
+  const { code } = (await createdRes.json()).room;
+  const url = `https://rooms.test/v1/rooms/${code}`;
+
+  const getOnce = () =>
+    handleRequest(new Request(url, { headers }), env, BASE_NOW);
+  assert.equal((await getOnce()).status, 200);
+  assert.equal((await getOnce()).status, 200);
+  const lookupLimited = await getOnce();
+  assert.equal(lookupLimited.status, 429);
+  assert.equal(lookupLimited.headers.get('retry-after'), '60');
+  assert.deepEqual(await lookupLimited.json(), {
+    error: 'rate_limited',
+    retry_after_seconds: 60,
+  });
+
+  const deleteOnce = () =>
+    handleRequest(
+      new Request(url, { method: 'DELETE', headers }),
+      env,
+      BASE_NOW,
+    );
+  assert.equal((await deleteOnce()).status, 401);
+  const deleteLimited = await deleteOnce();
+  assert.equal(deleteLimited.status, 429);
+  assert.equal(deleteLimited.headers.get('retry-after'), '60');
+
+  const otherIp = await handleRequest(
+    new Request(url, { headers: { 'cf-connecting-ip': '8.8.8.8' } }),
+    env,
+    BASE_NOW,
+  );
+  assert.equal(otherIp.status, 200);
 });

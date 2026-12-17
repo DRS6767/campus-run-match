@@ -78,6 +78,9 @@ class CloudRoomApi {
       throw const CloudRoomException('network');
     }
 
+    if (response.statusCode == 429) {
+      throw const RoomRateLimitedException();
+    }
     if (response.statusCode != 201) {
       throw CloudRoomException('server_${response.statusCode}');
     }
@@ -121,6 +124,9 @@ class CloudRoomApi {
     if (response.statusCode == 410) {
       throw const RoomLookupException(RoomLookupError.expired);
     }
+    if (response.statusCode == 429) {
+      throw const RoomLookupException(RoomLookupError.rateLimited);
+    }
     if (response.statusCode != 200) {
       throw const RoomLookupException(RoomLookupError.network);
     }
@@ -157,6 +163,9 @@ class CloudRoomApi {
       throw const CloudRoomException('network');
     }
 
+    if (response.statusCode == 429) {
+      throw const RoomRateLimitedException();
+    }
     // 404 表示云端已经不存在（可能已到期清理），视为退出成功。
     if (response.statusCode == 204 ||
         response.statusCode == 200 ||

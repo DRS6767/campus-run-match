@@ -332,6 +332,23 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
+  Future<void> _showLeaveFailure(String message) async {
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('退出失败'),
+        content: Text(message),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmLeave() async {
     if (_leaving) return;
     final cloud = widget.room.isCloud;
@@ -368,22 +385,15 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       }
       if (!mounted) return;
       Navigator.of(context).pop(true);
+    } on RoomRateLimitedException {
+      if (!mounted) return;
+      setState(() => _leaving = false);
+      await _showLeaveFailure('操作太频繁，请稍后再试。');
     } catch (_) {
       if (!mounted) return;
       setState(() => _leaving = false);
-      await showCupertinoDialog<void>(
-        context: context,
-        builder: (dialogContext) => CupertinoAlertDialog(
-          title: const Text('退出失败'),
-          content: Text(cloud ? '没有删除云端房间，请检查网络后再试一次。' : '没有删除本机记录，请再试一次。'),
-          actions: [
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+      await _showLeaveFailure(
+        cloud ? '没有删除云端房间，请检查网络后再试一次。' : '没有删除本机记录，请再试一次。',
       );
     }
   }

@@ -27,6 +27,78 @@ function errorJson(code, status) {
   return json({ error: code }, status);
 }
 
+// 匿名限流：按动作 + 固定时间窗 + IP 哈希计数，不落原始 IP，窗口结束即清理。
+// 生产默认值可用 wrangler.toml [vars] 或 env 覆盖（RATE_LIMIT_CREATE_MAX 等）。
+const RATE_LIMIT_DEFAULTS = {
+  create: { max: 20, windowMs: 60 * 60 * 1000 },
+  lookup: { max: 30, windowMs: 60 * 1000 },
+  remove: { max: 30, windowMs: 60 * 1000 },
+};
+
+function positiveInt(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function rateLimitsFor(env) {
+  return {
+    create: {
+      max: positiveInt(env?.RATE_LIMIT_CREATE_MAX, RATE_LIMIT_DEFAULTS.create.max),
+      windowMs: RATE_LIMIT_DEFAULTS.create.windowMs,
+    },
+    lookup: {
+      max: positiveInt(env?.RATE_LIMIT_LOOKUP_MAX, RATE_LIMIT_DEFAULTS.lookup.max),
+      windowMs: RATE_LIMIT_DEFAULTS.lookup.windowMs,
+    },
+    remove: {
+      max: positiveInt(env?.RATE_LIMIT_DELETE_MAX, RATE_LIMIT_DEFAULTS.remove.max),
+      windowMs: RATE_LIMIT_DEFAULTS.remove.windowMs,
+    },
+  };
+}
+
+async function checkRateLimit(request, env, action, now) {
+  const config = rateLimitsFor(env)[action];
+  const nowMs = new Date(now).getTime();
+  const windowStartMs = Math.floor(nowMs / config.windowMs) * config.windowMs;
+  const windowEndMs = windowStartMs + config.windowMs;
+  const rawIp = (request.headers.get('cf-connecting-ip') ?? '').trim();
+  const key = await sha256Hex(
+    `rate:v1:${action}:${windowStartMs}:${rawIp || 'unknown'}`,
+  );
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresIso = new Date(windowEndMs).toISOString();
+
+  await env.DB.prepare('DELETE FROM rate_limits WHERE expires_at <= ?')
+    .bind(nowIso)
+    .run();
+  await env.DB.prepare(
+    `INSERT INTO rate_limits (key, count, expires_at) VALUES (?, 1, ?)
+     ON CONFLICT(key) DO UPDATE SET count = rate_limits.count + 1`,
+  )
+    .bind(key, expiresIso)
+    .run();
+  const row = await env.DB.prepare('SELECT count FROM rate_limits WHERE key = ?')
+    .bind(key)
+    .first();
+  const count = row?.count ?? 1;
+  if (count > config.max) {
+    return {
+      allowed: false,
+      retryAfter: Math.max(1, Math.ceil((windowEndMs - nowMs) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
+function rateLimitedResponse(retryAfter) {
+  return json(
+    { error: 'rate_limited', retry_after_seconds: retryAfter },
+    429,
+    { 'retry-after': String(retryAfter) },
+  );
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -260,13 +332,23 @@ export async function handleRequest(request, env, now = new Date()) {
     return json({ ok: true });
   }
   if (path === '/v1/rooms' && request.method === 'POST') {
+    const limit = await checkRateLimit(request, env, 'create', now);
+    if (!limit.allowed) return rateLimitedResponse(limit.retryAfter);
     return createRoom(request, env, now);
   }
   const roomMatch = /^\/v1\/rooms\/([^/]+)$/.exec(path);
   if (roomMatch) {
     const code = decodeURIComponent(roomMatch[1]);
-    if (request.method === 'GET') return getRoom(code, env, now);
-    if (request.method === 'DELETE') return deleteRoom(request, code, env);
+    if (request.method === 'GET') {
+      const limit = await checkRateLimit(request, env, 'lookup', now);
+      if (!limit.allowed) return rateLimitedResponse(limit.retryAfter);
+      return getRoom(code, env, now);
+    }
+    if (request.method === 'DELETE') {
+      const limit = await checkRateLimit(request, env, 'remove', now);
+      if (!limit.allowed) return rateLimitedResponse(limit.retryAfter);
+      return deleteRoom(request, code, env);
+    }
     return errorJson('method_not_allowed', 405);
   }
   return errorJson('not_found', 404);

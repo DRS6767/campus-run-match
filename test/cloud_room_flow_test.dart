@@ -146,9 +146,10 @@ void main() {
     expect(find.byKey(const ValueKey('join-room-submit')), findsOneWidget);
   });
 
-  testWidgets('查房遇到 410 提示房间已过期，断网提示查询失败可重试', (tester) async {
+  testWidgets('查房遇到 410 过期、429 限流、断网分别提示可重试', (tester) async {
     final transport = _QueueTransport([
       () async => const CloudRoomResponse(statusCode: 410, body: '{}'),
+      () async => const CloudRoomResponse(statusCode: 429, body: '{}'),
       () async => throw Exception('offline'),
     ]);
     final repository = await _hybrid(transport);
@@ -160,13 +161,19 @@ void main() {
       '房间已过期',
     );
 
+    await _enterCodeAndSubmit(tester, '654320');
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('join-room-error'))).data,
+      '操作太频繁，请稍后再试',
+    );
+
     await _enterCodeAndSubmit(tester, '123456');
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('join-room-error'))).data,
       '查询房间失败，请重试',
     );
     expect(find.byKey(const ValueKey('join-room-submit')), findsOneWidget);
-    expect(transport.requests, hasLength(2));
+    expect(transport.requests, hasLength(3));
   });
 
   testWidgets('轻云房主详情：显示云端说明，退出确认后带令牌删除云端并返回', (tester) async {
@@ -283,6 +290,54 @@ void main() {
 
     expect(find.text('退出失败'), findsOneWidget);
     expect(find.text('没有删除云端房间，请检查网络后再试一次。'), findsOneWidget);
+    expect(await repository.listAll(), hasLength(1));
+
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('leave-room-button')), findsOneWidget);
+  });
+
+  testWidgets('轻云房主退出被限流时提示稍后再试并保留房间', (tester) async {
+    final transport = _QueueTransport([
+      () async => CloudRoomResponse(
+        statusCode: 201,
+        body: jsonEncode(<String, dynamic>{
+          'room': _serverRoom(),
+          'owner_token': 'tok-1',
+        }),
+      ),
+      () async => const CloudRoomResponse(statusCode: 429, body: '{}'),
+    ]);
+    final repository = await _hybrid(transport);
+    final room = await repository.create(
+      campusId: 'gzdx-dxc',
+      spotId: 'gzdx-track',
+      spotName: '田径场',
+      startAt: DateTime.utc(2026, 12, 17, 12),
+      maxMembers: 4,
+    );
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        key: UniqueKey(),
+        theme: AppTheme.light(),
+        home: RoomDetailPage(
+          room: room,
+          campusName: '广州大学 · 大学城校区',
+          repository: repository,
+          clock: () => DateTime.utc(2026, 12, 17, 11),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('leave-room-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-leave-room')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('退出失败'), findsOneWidget);
+    expect(find.text('操作太频繁，请稍后再试。'), findsOneWidget);
     expect(await repository.listAll(), hasLength(1));
 
     await tester.tap(find.text('知道了'));
