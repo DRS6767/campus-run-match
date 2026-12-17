@@ -35,7 +35,15 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 44, color: c.textTertiary),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: c.accentSoft,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(icon, size: 30, color: c.accent),
+              ),
               const SizedBox(height: AppSpacing.s2),
             ],
             Text(
@@ -53,14 +61,31 @@ class EmptyState extends StatelessWidget {
             ],
             if (primaryLabel != null) ...[
               const SizedBox(height: AppSpacing.s3),
-              PrimaryButton(label: primaryLabel!, onPressed: onPrimary),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: primaryLabel!,
+                    onPressed: onPrimary,
+                  ),
+                ),
+              ),
             ],
             if (secondaryLabel != null) ...[
               const SizedBox(height: AppSpacing.s1),
-              SecondaryButton(
-                label: secondaryLabel!,
-                onPressed: onSecondary,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SecondaryButton(
+                    label: secondaryLabel!,
+                    onPressed: onSecondary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s2,
+                    ),
+                  ),
+                ),
               ),
             ],
           ],

@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../data/lan_room_finder.dart';
 import '../data/local_room_repository.dart';
@@ -194,7 +195,15 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
                 padding: const EdgeInsets.all(AppSpacing.page),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.l),
-                  child: builder(context, _onCode),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      builder(context, _onCode),
+                      const IgnorePointer(
+                        child: CustomPaint(painter: _ViewfinderPainter()),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -205,37 +214,40 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
                 AppSpacing.page,
                 AppSpacing.s3,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_joining) ...[
-                    const CupertinoActivityIndicator(),
-                    const SizedBox(height: AppSpacing.s1),
+              child: GlassCard(
+                padding: const EdgeInsets.all(AppSpacing.s2),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_joining) ...[
+                      const CupertinoActivityIndicator(),
+                      const SizedBox(height: AppSpacing.s1),
+                      Text(
+                        '正在向房主申请加入…',
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                    ],
+                    if (_error != null) ...[
+                      Text(
+                        _error!,
+                        key: const ValueKey('scan-room-error'),
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(
+                          color: c.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s1),
+                    ],
                     Text(
-                      '正在向房主申请加入…',
+                      '对准房间详情页的二维码；仅本地识别，不保存照片。',
                       textAlign: TextAlign.center,
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
-                    const SizedBox(height: AppSpacing.s1),
                   ],
-                  if (_error != null) ...[
-                    Text(
-                      _error!,
-                      key: const ValueKey('scan-room-error'),
-                      textAlign: TextAlign.center,
-                      style: AppText.caption.copyWith(
-                        color: c.danger,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
-                  ],
-                  Text(
-                    '对准房间详情页的二维码；仅本地识别，不保存照片。',
-                    textAlign: TextAlign.center,
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -278,4 +290,43 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
           Center(child: CupertinoActivityIndicator(color: c.textSecondary)),
     );
   }
+}
+
+/// 取景框四角：静态绘制，不随相机帧重绘。
+class _ViewfinderPainter extends CustomPainter {
+  const _ViewfinderPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = 24.0;
+    const len = 28.0;
+    final rect = Rect.fromLTRB(
+      inset,
+      inset,
+      size.width - inset,
+      size.height - inset,
+    );
+    final paint = Paint()
+      ..color = const Color(0xE6FFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    final path = Path()
+      ..moveTo(rect.left, rect.top + len)
+      ..lineTo(rect.left, rect.top)
+      ..lineTo(rect.left + len, rect.top)
+      ..moveTo(rect.right - len, rect.top)
+      ..lineTo(rect.right, rect.top)
+      ..lineTo(rect.right, rect.top + len)
+      ..moveTo(rect.right, rect.bottom - len)
+      ..lineTo(rect.right, rect.bottom)
+      ..lineTo(rect.right - len, rect.bottom)
+      ..moveTo(rect.left + len, rect.bottom)
+      ..lineTo(rect.left, rect.bottom)
+      ..lineTo(rect.left, rect.bottom - len);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ViewfinderPainter oldDelegate) => false;
 }
