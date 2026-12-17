@@ -13,6 +13,8 @@ import 'package:campus_run_match/features/run/application/run_list_controller.da
 import 'package:campus_run_match/features/run/data/run_repository.dart';
 import 'package:campus_run_match/features/run/domain/run_session.dart';
 import 'package:campus_run_match/features/run/presentation/run_tracking_page.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,9 +140,12 @@ Future<void> _openRecordTab(
   await tester.pumpAndSettle();
 }
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
   });
 
   testWidgets('记录 tab → 开始跑步 → 100 m / 30 s → 保存 → 列表可见 → 左滑删除', (

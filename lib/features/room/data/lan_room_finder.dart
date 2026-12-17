@@ -5,7 +5,7 @@ import '../domain/lan_room_protocol.dart';
 import '../domain/run_room.dart';
 import 'lan_transport.dart';
 
-enum NearbyRoomSource { lan, ble }
+enum NearbyRoomSource { lan, mdns, ble }
 
 /// 附近发现的房间（附校区名、发现方式与回连端点，便于一键加入）。
 class LanRoom {
@@ -16,11 +16,15 @@ class LanRoom {
     this.hostAddress,
     this.hostPort,
     this.blePeripheralId,
+    this.hostSummary = const <String, String>{},
   });
 
   final RunRoom room;
   final String campusName;
   final NearbyRoomSource source;
+
+  /// 房主授权展示的资料摘要（只含房主选择「展示」的字段）。
+  final Map<String, String> hostSummary;
 
   /// 局域网房主地址与端口（join / leave 单播用）。
   final InternetAddress? hostAddress;
@@ -67,6 +71,7 @@ class UdpNearbyRoomFinder implements NearbyRoomFinder {
           source: NearbyRoomSource.lan,
           hostAddress: datagram.address,
           hostPort: datagram.port,
+          hostSummary: message.hostSummary,
         );
       }, onError: (_) {});
       transport.send(encodeLanProbe(), _broadcast, port);

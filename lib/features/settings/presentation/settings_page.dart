@@ -7,6 +7,8 @@ import '../../campus/application/campus_selection_controller.dart';
 import '../../campus/domain/campus.dart';
 import '../../campus/presentation/location_page.dart';
 import '../../location/data/location_service.dart';
+import '../../profile/application/profile_controller.dart';
+import '../../profile/presentation/profile_setup_page.dart';
 import '../../room/data/room_repository.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/data/run_goal_store.dart';
@@ -88,6 +90,8 @@ class SettingsPage extends StatelessWidget {
                 ? null
                 : () => _checkCampusUpdates(context),
           ),
+          _Separator(color: c.separator),
+          const _ProfileRow(),
           _Separator(color: c.separator),
           if (appearance != null) ...[
             _SettingsRow(
@@ -276,6 +280,68 @@ class SettingsPage extends StatelessWidget {
         (filesCleaner ?? const LocalFilesCleaner()).clearExports(),
       ]);
     }
+  }
+}
+
+/// 「我的资料」入口：显示当前用户名，点击进入资料编辑（只存本机）。
+class _ProfileRow extends StatefulWidget {
+  const _ProfileRow();
+
+  @override
+  State<_ProfileRow> createState() => _ProfileRowState();
+}
+
+class _ProfileRowState extends State<_ProfileRow> {
+  final ProfileController _controller = ProfileController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.ensureLoaded();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final profile = _controller.profile;
+        final String detail;
+        if (profile == null) {
+          detail = '未设置';
+        } else if (profile.hiddenFilledCount > 0) {
+          detail = '${profile.username} · ${profile.hiddenFilledCount} 项不展示';
+        } else {
+          detail = profile.username;
+        }
+        return _SettingsRow(
+          key: const ValueKey('profile-row'),
+          label: '我的资料',
+          detail: detail,
+          trailing: Icon(
+            CupertinoIcons.chevron_forward,
+            size: 20,
+            color: c.textTertiary,
+          ),
+          onTap: () async {
+            if (!_controller.isLoaded) await _controller.ensureLoaded();
+            if (!context.mounted) return;
+            await Navigator.of(context).push(
+              CupertinoPageRoute<Object?>(
+                builder: (_) => ProfileSetupPage(controller: _controller),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }
 

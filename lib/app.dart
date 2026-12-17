@@ -6,6 +6,8 @@ import 'core/theme/appearance_controller.dart';
 import 'features/campus/application/campus_selection_controller.dart';
 import 'features/home/presentation/home_shell.dart';
 import 'features/location/data/location_service.dart';
+import 'features/profile/application/profile_controller.dart';
+import 'features/profile/presentation/profile_setup_page.dart';
 import 'features/room/data/room_repository.dart';
 import 'features/run/application/run_list_controller.dart';
 
@@ -18,6 +20,7 @@ class CampusRunApp extends StatefulWidget {
     this.runController,
     this.roomRepository,
     this.appearanceController,
+    this.profileController,
   });
 
   /// 测试 / 假数据注入；正常启动为 null。
@@ -28,6 +31,9 @@ class CampusRunApp extends StatefulWidget {
   final RoomRepository? roomRepository;
   final AppearanceController? appearanceController;
 
+  /// 本机资料控制器；为 null 时读取本机 SharedPreferences（首次启动会进入引导）。
+  final ProfileController? profileController;
+
   @override
   State<CampusRunApp> createState() => _CampusRunAppState();
 }
@@ -36,16 +42,21 @@ class _CampusRunAppState extends State<CampusRunApp> {
   late final AppearanceController _appearance =
       widget.appearanceController ?? AppearanceController();
   late final bool _ownsAppearance = widget.appearanceController == null;
+  late final ProfileController _profile =
+      widget.profileController ?? ProfileController();
+  late final bool _ownsProfile = widget.profileController == null;
 
   @override
   void initState() {
     super.initState();
     _appearance.ensureLoaded();
+    _profile.ensureLoaded();
   }
 
   @override
   void dispose() {
     if (_ownsAppearance) _appearance.dispose();
+    if (_ownsProfile) _profile.dispose();
     super.dispose();
   }
 
@@ -75,13 +86,30 @@ class _CampusRunAppState extends State<CampusRunApp> {
           },
         );
       },
-      home: HomeShell(
-        campusController: widget.campusController,
-        locationService: widget.locationService,
-        tileProvider: widget.tileProvider,
-        runController: widget.runController,
-        roomRepository: widget.roomRepository,
-        appearanceController: _appearance,
+      home: ListenableBuilder(
+        listenable: _profile,
+        builder: (context, _) {
+          if (!_profile.isLoaded) {
+            return const CupertinoPageScaffold(
+              child: Center(child: CupertinoActivityIndicator()),
+            );
+          }
+          if (!_profile.hasProfile) {
+            return ProfileSetupPage(
+              key: const ValueKey('profile-first-run'),
+              controller: _profile,
+              firstRun: true,
+            );
+          }
+          return HomeShell(
+            campusController: widget.campusController,
+            locationService: widget.locationService,
+            tileProvider: widget.tileProvider,
+            runController: widget.runController,
+            roomRepository: widget.roomRepository,
+            appearanceController: _appearance,
+          );
+        },
       ),
     );
   }

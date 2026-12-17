@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import '../domain/ble_room_protocol.dart';
 import '../domain/lan_room_protocol.dart';
+import '../domain/room_chat.dart';
 import 'ble_room_transport.dart';
 import 'local_room_host.dart';
 
@@ -20,16 +23,46 @@ class BluetoothBleRoomAnnouncer implements BleRoomAnnouncer {
 
   BleRoomTransport? _transport;
 
+  /// 房间聊天消息流（会话内有效，不落盘）。
+  Stream<RoomChatMessage> get chatMessages => session.chat.messages;
+
+  /// 房主通过蓝牙通道发送聊天消息：排队到各成员，等成员下一次轮询取走。
+  ChatSendResult sendChat(String text, {ChatLimits limits = ChatLimits.ble}) {
+    if (_transport == null) {
+      return const ChatSendResult.failure('蓝牙共享尚未开启，暂时无法发送。');
+    }
+    return session.chat.postHostMessage(
+      text,
+      limits: limits,
+      recipientTokens: session.memberTokens.toList(),
+    );
+  }
+
   List<int> _onMessage(List<int> payload) {
     final message = decodeBleControlMessage(payload);
     if (message is LanJoinRequest) {
-      final ack = session.handleJoin(message.token);
+      final ack = session.handleJoin(message.token, profile: message.profile);
+      if (message.chat.isNotEmpty && session.isMember(message.token)) {
+        for (final encoded in message.chat) {
+          try {
+            final frame = decodeChatFrame(base64Decode(encoded));
+            if (frame == null) continue;
+            session.chat.receiveMemberFrame(message.token, frame);
+          } catch (_) {
+            // 忽略单个坏分片。
+          }
+        }
+      }
+      final outbound = session.isMember(message.token)
+          ? session.chat.drainMemberFrames(message.token)
+          : const <String>[];
       return encodeLanJoinAck(
         code: ack.code,
         accepted: ack.accepted,
         reason: ack.reason,
         joinedCount: ack.joinedCount,
         maxMembers: ack.maxMembers,
+        chat: outbound,
       );
     }
     if (message is LanLeave) {

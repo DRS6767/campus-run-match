@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../profile/data/profile_store.dart';
 import '../domain/room_match.dart';
 import '../domain/run_room.dart';
 import 'ble_room_finder.dart';
 import 'composite_nearby_room_finder.dart';
 import 'lan_room_finder.dart';
+import 'mdns_discovery.dart';
 import 'nearby_room_joiner.dart';
 import 'quick_match_draft_store.dart';
 import 'room_arrival_store.dart';
@@ -27,6 +29,8 @@ class LocalRoomRepository
         RoomMatchmaker,
         RoomMembershipAware,
         RoomNearbyJoinable,
+        RoomJoinApprovalAware,
+        RoomJoinedSessionAware,
         RoomMemberCountSync {
   LocalRoomRepository({
     SharedPreferences? preferences,
@@ -36,15 +40,19 @@ class LocalRoomRepository
     String Function()? memberTokenGenerator,
     NearbyRoomFinder Function(String campusId)? nearbyFinderFactory,
     NearbyRoomJoiner? nearbyJoiner,
+    Future<Map<String, String>> Function()? profileSummaryProvider,
   }) : _idGenerator = idGenerator ?? (() => 'room_${const Uuid().v4()}'),
        _codeGenerator = codeGenerator ?? RoomCode.generate,
        _clock = clock ?? DateTime.now,
-       _tokenGenerator = memberTokenGenerator ?? (() => const Uuid().v4()) {
+       _tokenGenerator = memberTokenGenerator ?? (() => const Uuid().v4()),
+       _profileSummaryProvider =
+           profileSummaryProvider ?? const ProfileStore().visibleSummary {
     _preferences = preferences;
     _finderFactory =
         nearbyFinderFactory ??
         (campusId) => CompositeNearbyRoomFinder(
           lan: UdpNearbyRoomFinder(clock: _clock),
+          mdns: MdnsNearbyRoomFinder(clock: _clock),
           ble: BleNearbyRoomFinder(campusId: campusId, clock: _clock),
         );
     _joiner =
@@ -57,6 +65,7 @@ class LocalRoomRepository
 
   static const String roomsKey = 'rooms_v1';
   static const String joinedRoomsKey = 'joined_rooms_v1';
+  static const String pendingRoomsKey = 'pending_joins_v1';
   static const String deviceIdKey = 'device_id_v1';
 
   static const int _maxCodeAttempts = 500;
@@ -68,6 +77,7 @@ class LocalRoomRepository
   final String Function() _tokenGenerator;
   late final NearbyRoomFinder Function(String campusId) _finderFactory;
   late final NearbyRoomJoiner _joiner;
+  final Future<Map<String, String>> Function() _profileSummaryProvider;
 
   Future<SharedPreferences> _prefs() async =>
       _preferences ??= await SharedPreferences.getInstance();
@@ -263,17 +273,74 @@ class LocalRoomRepository
         hostAddress: target.hostAddress?.address ?? existing.hostAddress,
         hostPort: target.hostPort ?? existing.hostPort,
         bleId: target.blePeripheralId ?? existing.bleId,
+        hostSummary: target.hostSummary.isNotEmpty
+            ? target.hostSummary
+            : existing.hostSummary,
       );
       joined[existingIndex] = merged;
       await _writeJoined(prefs, joined);
       return RoomJoinOutcome(ok: true, room: merged.room);
     }
-    final token = _tokenGenerator();
+
+    final profile = await _profileSummary();
+    final pending = await _readPending(prefs);
+    final pendingIndex = pending.indexWhere(
+      (record) => record.room.code == target.room.code,
+    );
+    // 已提交过申请：复用同一 token 轮询审批结果，不重复占位。
+    final token = pendingIndex >= 0
+        ? pending[pendingIndex].token
+        : _tokenGenerator();
     NearbyJoinResult result;
     try {
-      result = await _joiner.join(target, token: token);
+      result = await _joiner.join(target, token: token, profile: profile);
     } catch (_) {
       result = const NearbyJoinResult.rejected('unavailable');
+    }
+    if (pendingIndex >= 0) {
+      if (result.accepted) {
+        final old = pending.removeAt(pendingIndex);
+        return _promotePending(prefs, old, result, target, joined);
+      }
+      if (result.pending) {
+        return RoomJoinOutcome(
+          ok: false,
+          pending: true,
+          reason: 'pending',
+          room: target.room,
+          hostSummary: target.hostSummary,
+        );
+      }
+      // 拒绝 / 过期 / 房主解散：清掉待审批记录，返回明确原因。
+      pending.removeAt(pendingIndex);
+      await _writePending(prefs, pending);
+      return RoomJoinOutcome(
+        ok: false,
+        reason: result.reason ?? 'unavailable',
+        hostSummary: target.hostSummary,
+      );
+    }
+    if (result.pending) {
+      pending.add(
+        _JoinedRecord(
+          room: target.room,
+          campusName: target.campusName,
+          source: target.source,
+          token: token,
+          hostAddress: target.hostAddress?.address,
+          hostPort: target.hostPort,
+          bleId: target.blePeripheralId,
+          hostSummary: target.hostSummary,
+        ),
+      );
+      await _writePending(prefs, pending);
+      return RoomJoinOutcome(
+        ok: false,
+        pending: true,
+        reason: 'pending',
+        room: target.room,
+        hostSummary: target.hostSummary,
+      );
     }
     if (!result.accepted) {
       return RoomJoinOutcome(ok: false, reason: result.reason ?? 'unavailable');
@@ -291,10 +358,132 @@ class LocalRoomRepository
       hostAddress: target.hostAddress?.address,
       hostPort: target.hostPort,
       bleId: target.blePeripheralId,
+      hostSummary: target.hostSummary,
     );
     joined.add(record);
     await _writeJoined(prefs, joined);
-    return RoomJoinOutcome(ok: true, room: room);
+    return RoomJoinOutcome(ok: true, room: room, hostSummary: target.hostSummary);
+  }
+
+  Future<RoomJoinOutcome> _promotePending(
+    SharedPreferences prefs,
+    _JoinedRecord record,
+    NearbyJoinResult result,
+    LanRoom target,
+    List<_JoinedRecord> joined,
+  ) async {
+    final pending = await _readPending(prefs);
+    pending.removeWhere((item) => item.room.code == record.room.code);
+    await _writePending(prefs, pending);
+    joined.removeWhere((item) => item.room.code == record.room.code);
+    final joinedCount =
+        result.joinedCount ??
+        (record.room.joinedCount + 1).clamp(1, record.room.maxMembers);
+    final room = record.room.copyWith(
+      joinedCount: joinedCount.clamp(1, record.room.maxMembers),
+    );
+    final updated = record.copyWith(
+      room: room,
+      campusName: target.campusName,
+      source: target.source,
+      hostAddress: target.hostAddress?.address ?? record.hostAddress,
+      hostPort: target.hostPort ?? record.hostPort,
+      bleId: target.blePeripheralId ?? record.bleId,
+      hostSummary: target.hostSummary.isNotEmpty
+          ? target.hostSummary
+          : record.hostSummary,
+    );
+    joined.add(updated);
+    await _writeJoined(prefs, joined);
+    return RoomJoinOutcome(ok: true, room: room, hostSummary: updated.hostSummary);
+  }
+
+  @override
+  Future<JoinPollResult> pollPendingJoin(RunRoom room) async {
+    final prefs = await _prefs();
+    final pending = await _readPending(prefs);
+    final index = pending.indexWhere(
+      (record) => record.room.id == room.id || record.room.code == room.code,
+    );
+    if (index < 0) {
+      final joined = await _readJoined(prefs);
+      for (final record in joined) {
+        if (record.room.id == room.id || record.room.code == room.code) {
+          return JoinPollResult(
+            status: 'approved',
+            room: record.room,
+            hostSummary: record.hostSummary,
+          );
+        }
+      }
+      return const JoinPollResult(status: 'unavailable');
+    }
+    final record = pending[index];
+    final target = _targetWith(record, hostSummary: record.hostSummary);
+    final profile = await _profileSummary();
+    NearbyJoinResult result;
+    try {
+      result = await _joiner.join(
+        target,
+        token: record.token,
+        profile: profile,
+      );
+    } catch (_) {
+      result = const NearbyJoinResult.rejected('unavailable');
+    }
+    if (result.accepted) {
+      final joined = await _readJoined(prefs);
+      final outcome = await _promotePending(prefs, record, result, target, joined);
+      return JoinPollResult(
+        status: 'approved',
+        room: outcome.room,
+        hostSummary: outcome.hostSummary,
+      );
+    }
+    if (result.pending) {
+      return const JoinPollResult(status: 'pending');
+    }
+    final reason = result.reason ?? 'unavailable';
+    if (reason == 'unavailable') {
+      return const JoinPollResult(status: 'unavailable');
+    }
+    pending.removeAt(index);
+    await _writePending(prefs, pending);
+    return JoinPollResult(
+      status: reason == 'expired' ? 'expired' : 'rejected',
+      hostSummary: record.hostSummary,
+    );
+  }
+
+  LanRoom _targetWith(
+    _JoinedRecord record, {
+    Map<String, String> hostSummary = const <String, String>{},
+  }) => LanRoom(
+    room: record.room,
+    campusName: record.campusName,
+    source: record.source,
+    hostAddress: record.hostAddress == null
+        ? null
+        : InternetAddress.tryParse(record.hostAddress!),
+    hostPort: record.hostPort,
+    blePeripheralId: record.bleId,
+    hostSummary: hostSummary.isNotEmpty ? hostSummary : record.hostSummary,
+  );
+
+  @override
+  Future<JoinedRoomSession?> joinedSessionFor(String roomId) async {
+    final prefs = await _prefs();
+    final joined = await _readJoined(prefs);
+    for (final record in joined) {
+      if (record.room.id != roomId && record.room.code != roomId) continue;
+      return JoinedRoomSession(
+        code: record.room.code,
+        token: record.token,
+        target: record.target,
+        profileSummary: await _profileSummary(),
+      );
+    }
+    return null;
   }
 
   @override
@@ -304,8 +493,13 @@ class LocalRoomRepository
     final index = joined.indexWhere((record) => record.room.id == room.id);
     if (index < 0) return null;
     final record = joined[index];
+    final profile = await _profileSummary();
     try {
-      final result = await _joiner.join(record.target, token: record.token);
+      final result = await _joiner.join(
+        record.target,
+        token: record.token,
+        profile: profile,
+      );
       if (!result.accepted) {
         // 房主明确表示房间不存在 / 已过期：返回 null 让界面保持只读展示。
         return null;
@@ -335,7 +529,21 @@ class LocalRoomRepository
     }
     final joined = await _readJoined(prefs);
     final index = joined.indexWhere((record) => record.room.id == roomId);
-    if (index < 0) return;
+    if (index < 0) {
+      // 退出待审批申请：通知房主释放申请占位并删除本地待审批记录。
+      final pending = await _readPending(prefs);
+      final pendingIndex = pending.indexWhere(
+        (record) => record.room.id == roomId,
+      );
+      if (pendingIndex >= 0) {
+        final record = pending.removeAt(pendingIndex);
+        await _writePending(prefs, pending);
+        try {
+          await _joiner.leave(record.target, token: record.token);
+        } catch (_) {}
+      }
+      return;
+    }
     final record = joined.removeAt(index);
     await _writeJoined(prefs, joined);
     // 尽力通知房主释放名额；通知失败不影响本地退出（房主租约到期后自动清理）。
@@ -376,6 +584,17 @@ class LocalRoomRepository
           room: outcome.room!,
           matched: true,
           isOwner: false,
+          hostSummary: outcome.hostSummary,
+        );
+      }
+      if (outcome.pending) {
+        // 附近已有匹配池：等待房主审批，不再另建新池。
+        return RoomMatchResult(
+          room: outcome.room ?? candidate.room,
+          matched: true,
+          isOwner: false,
+          pending: true,
+          hostSummary: outcome.hostSummary,
         );
       }
     }
@@ -462,6 +681,7 @@ class LocalRoomRepository
     final prefs = await _prefs();
     await prefs.remove(roomsKey);
     await prefs.remove(joinedRoomsKey);
+    await prefs.remove(pendingRoomsKey);
     await prefs.remove(deviceIdKey);
     await SharedPreferencesRoomArrivalStore.clearIn(prefs);
     await SharedPreferencesRoomDraftStore.clearIn(prefs);
@@ -525,6 +745,44 @@ class LocalRoomRepository
     return records;
   }
 
+  Future<Map<String, String>> _profileSummary() async {
+    try {
+      return await _profileSummaryProvider();
+    } catch (_) {
+      return const <String, String>{};
+    }
+  }
+
+  Future<List<_JoinedRecord>> _readPending(SharedPreferences prefs) async {
+    final raw = prefs.getString(pendingRoomsKey);
+    if (raw == null || raw.isEmpty) return <_JoinedRecord>[];
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      return <_JoinedRecord>[];
+    }
+    if (decoded is! List) return <_JoinedRecord>[];
+    final records = <_JoinedRecord>[];
+    for (final item in decoded) {
+      if (item is! Map<String, dynamic>) continue;
+      try {
+        records.add(_JoinedRecord.fromJson(item));
+      } catch (_) {
+        // 跳过损坏条目。
+      }
+    }
+    return records;
+  }
+
+  Future<void> _writePending(
+    SharedPreferences prefs,
+    List<_JoinedRecord> records,
+  ) async {
+    final encoded = jsonEncode([for (final record in records) record.toJson()]);
+    await prefs.setString(pendingRoomsKey, encoded);
+  }
+
   Future<void> _writeJoined(
     SharedPreferences prefs,
     List<_JoinedRecord> records,
@@ -549,6 +807,7 @@ class _JoinedRecord {
     this.hostAddress,
     this.hostPort,
     this.bleId,
+    this.hostSummary = const <String, String>{},
   });
 
   final RunRoom room;
@@ -558,6 +817,7 @@ class _JoinedRecord {
   final String? hostAddress;
   final int? hostPort;
   final String? bleId;
+  final Map<String, String> hostSummary;
 
   LanRoom get target => LanRoom(
     room: room,
@@ -566,6 +826,7 @@ class _JoinedRecord {
     hostAddress: hostAddress == null ? null : InternetAddress.tryParse(hostAddress!),
     hostPort: hostPort,
     blePeripheralId: bleId,
+    hostSummary: hostSummary,
   );
 
   _JoinedRecord copyWith({
@@ -576,6 +837,7 @@ class _JoinedRecord {
     String? hostAddress,
     int? hostPort,
     String? bleId,
+    Map<String, String>? hostSummary,
   }) => _JoinedRecord(
     room: room ?? this.room,
     campusName: campusName ?? this.campusName,
@@ -584,6 +846,7 @@ class _JoinedRecord {
     hostAddress: hostAddress ?? this.hostAddress,
     hostPort: hostPort ?? this.hostPort,
     bleId: bleId ?? this.bleId,
+    hostSummary: hostSummary ?? this.hostSummary,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -594,6 +857,7 @@ class _JoinedRecord {
     if (hostAddress != null) 'host_address': hostAddress,
     if (hostPort != null) 'host_port': hostPort,
     if (bleId != null) 'ble_id': bleId,
+    if (hostSummary.isNotEmpty) 'host_summary': hostSummary,
   };
 
   factory _JoinedRecord.fromJson(Map<String, dynamic> json) {
@@ -614,6 +878,15 @@ class _JoinedRecord {
     final hostAddress = json['host_address'];
     final hostPort = json['host_port'];
     final bleId = json['ble_id'];
+    final hostSummaryRaw = json['host_summary'];
+    final hostSummary = <String, String>{};
+    if (hostSummaryRaw is Map<String, dynamic>) {
+      hostSummaryRaw.forEach((key, value) {
+        if (value is String && value.trim().isNotEmpty) {
+          hostSummary[key] = value.trim();
+        }
+      });
+    }
     return _JoinedRecord(
       room: RunRoom.fromJson(roomRaw),
       campusName: campusName,
@@ -624,6 +897,7 @@ class _JoinedRecord {
           : null,
       hostPort: hostPort is int && hostPort > 0 ? hostPort : null,
       bleId: bleId is String && bleId.isNotEmpty ? bleId : null,
+      hostSummary: hostSummary,
     );
   }
 }

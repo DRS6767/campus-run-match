@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'room_chat.dart';
 import 'run_room.dart';
 
 /// 局域网房间发现 / 加入协议：同一 Wi-Fi / 热点内 UDP 广播一个 probe，
@@ -19,18 +20,42 @@ class LanProbe extends LanMessage {
 }
 
 class LanOffer extends LanMessage {
-  const LanOffer({required this.room, required this.campusName});
+  const LanOffer({
+    required this.room,
+    required this.campusName,
+    this.hostSummary = const <String, String>{},
+    this.hostAddress,
+    this.hostPort,
+  });
 
   final RunRoom room;
   final String campusName;
+
+  /// 可选：二维码 / 分享直连用的房主局域网 IPv4 与 UDP 端口（不含设备 ID）。
+  final String? hostAddress;
+  final int? hostPort;
+
+  /// 房主授权展示的资料摘要（只含房主选择「展示」的字段）。
+  final Map<String, String> hostSummary;
 }
 
-/// 附近设备请求加入（重复发送同一 token 视为心跳续期，不重复计数）。
+/// 附近设备请求加入（重复发送同一 token 视为心跳续期 / 轮询审批结果）。
 class LanJoinRequest extends LanMessage {
-  const LanJoinRequest({required this.code, required this.token});
+  const LanJoinRequest({
+    required this.code,
+    required this.token,
+    this.profile = const <String, String>{},
+    this.chat = const <String>[],
+  });
 
   final String code;
   final String token;
+
+  /// 申请人授权展示的资料摘要（只含选择「展示」的字段）。
+  final Map<String, String> profile;
+
+  /// 蓝牙通道下随 join 轮询携带的聊天分片（base64 编码的聊天帧）。
+  final List<String> chat;
 }
 
 /// 房主对 join / leave 的确认。
@@ -41,15 +66,34 @@ class LanJoinAck extends LanMessage {
     required this.joinedCount,
     required this.maxMembers,
     this.reason,
+    this.chat = const <String>[],
   });
 
   final String code;
   final bool accepted;
 
-  /// 拒绝原因：full / expired / not_found / invalid。
+  /// 原因：pending / rejected / full / expired / not_found / invalid。
   final String? reason;
   final int joinedCount;
   final int maxMembers;
+
+  /// 蓝牙通道下房主回传的聊天分片（base64 编码的聊天帧）。
+  final List<String> chat;
+}
+
+/// 聊天分片（局域网 UDP 直连）。
+class LanChatFrame extends LanMessage {
+  const LanChatFrame(this.frame);
+
+  final ChatFrame frame;
+}
+
+/// 成员通知房主自己的聊天监听端点（局域网 UDP 直连）。
+class LanChatRegister extends LanMessage {
+  const LanChatRegister({required this.code, required this.token});
+
+  final String code;
+  final String token;
 }
 
 /// 成员主动退出房间（只释放名额，不删除房主房间）。
@@ -72,13 +116,22 @@ List<int> encodeLanProbe() => utf8.encode(
   }),
 );
 
-List<int> encodeLanOffer({required RunRoom room, required String campusName}) =>
+List<int> encodeLanOffer({
+  required RunRoom room,
+  required String campusName,
+  Map<String, String>? summary,
+  String? hostAddress,
+  int? hostPort,
+}) =>
     utf8.encode(
       jsonEncode(<String, dynamic>{
         'app': lanAppId,
         'v': lanProtocolVersion,
         'type': 'offer',
         'campus_name': campusName,
+        if (hostAddress != null && hostAddress.trim().isNotEmpty) 'host': hostAddress.trim(),
+        if (hostPort != null && hostPort > 0 && hostPort <= 65535) 'port': hostPort,
+        if (summary != null && summary.isNotEmpty) 'host_summary': summary,
         'room': <String, dynamic>{
           'code': room.code,
           'campus_id': room.campusId,
@@ -106,16 +159,35 @@ List<int> encodeLanOffer({required RunRoom room, required String campusName}) =>
       }),
     );
 
-List<int> encodeLanJoin({required String code, required String token}) =>
-    utf8.encode(
-      jsonEncode(<String, dynamic>{
-        'app': lanAppId,
-        'v': lanProtocolVersion,
-        'type': 'join',
-        'code': RoomCode.normalize(code),
-        'token': token,
-      }),
-    );
+List<int> encodeLanJoin({
+  required String code,
+  required String token,
+  Map<String, String>? profile,
+  List<String>? chat,
+}) => utf8.encode(
+  jsonEncode(<String, dynamic>{
+    'app': lanAppId,
+    'v': lanProtocolVersion,
+    'type': 'join',
+    'code': RoomCode.normalize(code),
+    'token': token,
+    if (profile != null && profile.isNotEmpty) 'profile': profile,
+    if (chat != null && chat.isNotEmpty) 'chat': chat,
+  }),
+);
+
+List<int> encodeLanChatRegister({
+  required String code,
+  required String token,
+}) => utf8.encode(
+  jsonEncode(<String, dynamic>{
+    'app': lanAppId,
+    'v': lanProtocolVersion,
+    'type': 'chat_register',
+    'code': RoomCode.normalize(code),
+    'token': token,
+  }),
+);
 
 List<int> encodeLanLeave({required String code, required String token}) =>
     utf8.encode(
@@ -134,6 +206,7 @@ List<int> encodeLanJoinAck({
   required int joinedCount,
   required int maxMembers,
   String? reason,
+  List<String>? chat,
 }) => utf8.encode(
   jsonEncode(<String, dynamic>{
     'app': lanAppId,
@@ -144,8 +217,45 @@ List<int> encodeLanJoinAck({
     'reason': ?reason,
     'joined_count': joinedCount,
     'max_members': maxMembers,
+    if (chat != null && chat.isNotEmpty) 'chat': chat,
   }),
 );
+
+const Set<String> _summaryKeys = <String>{
+  'username',
+  'university',
+  'college',
+  'major',
+  'class_name',
+  'nickname',
+  'qq',
+  'wechat',
+};
+
+Map<String, String> _decodeSummary(Object? raw) {
+  if (raw is! Map<String, dynamic>) return const <String, String>{};
+  final result = <String, String>{};
+  for (final entry in raw.entries) {
+    if (!_summaryKeys.contains(entry.key)) continue;
+    final value = entry.value;
+    if (value is! String) continue;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed.length > 60) continue;
+    result[entry.key] = trimmed;
+  }
+  return result;
+}
+
+List<String> _decodeBase64List(Object? raw) {
+  if (raw is! List) return const <String>[];
+  final result = <String>[];
+  for (final item in raw) {
+    if (item is! String || item.isEmpty || item.length > 1200) continue;
+    result.add(item);
+    if (result.length >= 6) break;
+  }
+  return result;
+}
 
 /// 解析收到的 UDP 数据；非法、超长、版本不符或字段缺失一律返回 null。
 LanMessage? decodeLanMessage(List<int> bytes) {
@@ -163,13 +273,30 @@ LanMessage? decodeLanMessage(List<int> bytes) {
 
   final type = decoded['type'];
   if (type == 'probe') return const LanProbe();
+  if (type == 'chat') {
+    final frame = decodeChatFrame(bytes);
+    return frame == null ? null : LanChatFrame(frame);
+  }
+  if (type == 'chat_register') {
+    final code = decoded['code'];
+    final token = decoded['token'];
+    if (code is! String || token is! String) return null;
+    final normalized = RoomCode.normalize(code);
+    if (!RoomCode.isValid(normalized) || !isValidLanToken(token)) return null;
+    return LanChatRegister(code: normalized, token: token);
+  }
   if (type == 'join') {
     final code = decoded['code'];
     final token = decoded['token'];
     if (code is! String || token is! String) return null;
     final normalized = RoomCode.normalize(code);
     if (!RoomCode.isValid(normalized) || !isValidLanToken(token)) return null;
-    return LanJoinRequest(code: normalized, token: token);
+    return LanJoinRequest(
+      code: normalized,
+      token: token,
+      profile: _decodeSummary(decoded['profile']),
+      chat: _decodeBase64List(decoded['chat']),
+    );
   }
   if (type == 'leave') {
     final code = decoded['code'];
@@ -199,7 +326,14 @@ LanMessage? decodeLanMessage(List<int> bytes) {
     String? reasonText;
     if (reason != null) {
       if (reason is! String ||
-          !const {'full', 'expired', 'not_found', 'invalid'}.contains(reason)) {
+          !const {
+            'pending',
+            'rejected',
+            'full',
+            'expired',
+            'not_found',
+            'invalid',
+          }.contains(reason)) {
         return null;
       }
       reasonText = reason;
@@ -210,6 +344,7 @@ LanMessage? decodeLanMessage(List<int> bytes) {
       reason: reasonText,
       joinedCount: joinedCount,
       maxMembers: maxMembers,
+      chat: _decodeBase64List(decoded['chat']),
     );
   }
   if (type != 'offer') return null;
@@ -356,5 +491,21 @@ LanMessage? decodeLanMessage(List<int> bytes) {
     matchPaceMinS: matchPaceMinS,
     matchPaceMaxS: matchPaceMaxS,
   );
-  return LanOffer(room: room, campusName: campusName);
+  final hostRaw = decoded['host'];
+  final portRaw = decoded['port'];
+  String? hostAddress;
+  if (hostRaw is String && hostRaw.trim().isNotEmpty && hostRaw.trim().length <= 45) {
+    hostAddress = hostRaw.trim();
+  }
+  int? hostPort;
+  if (hostAddress != null && portRaw is int && portRaw > 0 && portRaw <= 65535) {
+    hostPort = portRaw;
+  }
+  return LanOffer(
+    room: room,
+    campusName: campusName,
+    hostSummary: _decodeSummary(decoded['host_summary']),
+    hostAddress: hostAddress,
+    hostPort: hostPort,
+  );
 }

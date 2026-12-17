@@ -7,6 +7,8 @@ import 'package:campus_run_match/core/widgets/empty_state.dart';
 import 'package:campus_run_match/features/campus/application/campus_selection_controller.dart';
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,9 +29,12 @@ CampusSelectionController _controller() {
   return CampusSelectionController(repository: _FakeCampusRepository(dataset));
 }
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   testWidgets('三个 tab 可以切换，各自显示空状态', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
     final controller = _controller();
     addTearDown(controller.dispose);
     await tester.pumpWidget(CampusRunApp(campusController: controller));

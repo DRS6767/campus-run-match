@@ -27,6 +27,7 @@ class SecondaryButton extends StatelessWidget {
         borderRadius: AppRadius.s,
         padding: EdgeInsets.zero,
         blurSigma: 14,
+        shadow: true,
         child: CupertinoButton(
           padding: padding,
           borderRadius: BorderRadius.circular(AppRadius.s),

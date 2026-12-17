@@ -6,6 +6,8 @@ import 'package:campus_run_match/core/theme/appearance_controller.dart';
 import 'package:campus_run_match/features/campus/application/campus_selection_controller.dart';
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,9 +28,12 @@ CampusSelectionController _campusController() {
   return CampusSelectionController(repository: _FakeCampusRepository(dataset));
 }
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   test('外观控制器默认跟随系统，切换后立即生效并写入本地', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
     final controller = AppearanceController();
     addTearDown(controller.dispose);
     await controller.ensureLoaded();
@@ -50,6 +55,7 @@ void main() {
 
   test('无法识别的本地外观值回退为跟随系统', () async {
     SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
       AppearanceStore.storageKey: 'sepia',
     });
     final controller = AppearanceController();
@@ -59,7 +65,7 @@ void main() {
   });
 
   testWidgets('设置页可切换外观为深色，主题立即变深并持久化', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
     final campusController = _campusController();
     addTearDown(campusController.dispose);
     final appearanceController = AppearanceController();
@@ -104,6 +110,7 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
       AppearanceStore.storageKey: 'light',
     });
     final campusController = _campusController();

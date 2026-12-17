@@ -72,6 +72,8 @@ class RoomMatchResult {
     required this.matched,
     required this.isOwner,
     this.token = '',
+    this.pending = false,
+    this.hostSummary = const <String, String>{},
   });
 
   final RunRoom room;
@@ -82,4 +84,10 @@ class RoomMatchResult {
 
   /// 预留字段（纯本地局域网 / 蓝牙模式不再需要云端令牌，固定为空串）。
   final String token;
+
+  /// true 表示已向附近匹配池发出加入申请、正在等待房主审批。
+  final bool pending;
+
+  /// 房主授权展示的资料摘要（用于申请前 / 待审批时展示）。
+  final Map<String, String> hostSummary;
 }

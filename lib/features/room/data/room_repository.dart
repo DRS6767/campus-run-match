@@ -79,20 +79,71 @@ abstract interface class RoomMembershipAware {
 
 /// 一键加入附近发现房间的结果。
 class RoomJoinOutcome {
-  const RoomJoinOutcome({required this.ok, this.room, this.reason});
+  const RoomJoinOutcome({
+    required this.ok,
+    this.room,
+    this.reason,
+    this.pending = false,
+    this.hostSummary = const <String, String>{},
+  });
 
   final bool ok;
 
-  /// 加入成功后的房间快照（人数为房主确认后的最新值）。
+  /// 加入成功后的房间快照（人数为房主确认后的最新值）；待审批时为房间快照。
   final RunRoom? room;
 
-  /// 失败原因：full / expired / not_found / unavailable / invalid。
+  /// 失败原因：pending / rejected / full / expired / not_found / unavailable / invalid。
   final String? reason;
+
+  /// true 表示已申请加入、正在等待房主审批。
+  final bool pending;
+
+  /// 房主授权展示的资料摘要。
+  final Map<String, String> hostSummary;
+}
+
+/// 轮询待审批申请的结果。
+class JoinPollResult {
+  const JoinPollResult({
+    required this.status,
+    this.room,
+    this.hostSummary = const <String, String>{},
+  });
+
+  /// pending / approved / rejected / expired / unavailable。
+  final String status;
+  final RunRoom? room;
+  final Map<String, String> hostSummary;
 }
 
 /// 加入附近发现的房间（通知房主 + 本地保存成员记录）。
 abstract interface class RoomNearbyJoinable {
   Future<RoomJoinOutcome> joinNearby(LanRoom target);
+}
+
+/// 待审批申请轮询：同意后转为成员、拒绝 / 过期给出提示。
+abstract interface class RoomJoinApprovalAware {
+  Future<JoinPollResult> pollPendingJoin(RunRoom room);
+}
+
+/// 已加入房间的本地会话信息（含聊天室直连端点与成员 token）。
+class JoinedRoomSession {
+  const JoinedRoomSession({
+    required this.code,
+    required this.token,
+    required this.target,
+    required this.profileSummary,
+  });
+
+  final String code;
+  final String token;
+  final LanRoom target;
+  final Map<String, String> profileSummary;
+}
+
+/// 查询已加入房间的本地会话（用于局域网 / 蓝牙聊天室直连）。
+abstract interface class RoomJoinedSessionAware {
+  Future<JoinedRoomSession?> joinedSessionFor(String roomId);
 }
 
 /// 房主侧成员人数同步 & 成员侧续期心跳。

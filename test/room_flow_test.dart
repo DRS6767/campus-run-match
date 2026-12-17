@@ -13,6 +13,8 @@ import 'package:campus_run_match/features/campus/domain/location_fix.dart';
 import 'package:campus_run_match/features/location/data/location_service.dart';
 import 'package:campus_run_match/features/room/data/local_room_repository.dart';
 import 'package:campus_run_match/features/room/presentation/room_detail_page.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,7 @@ Campus get _gzdx =>
 
 void _seedSelection(String campusId) {
   SharedPreferences.setMockInitialValues({
+    ProfileStore.storageKey: _seededProfile,
     CampusSelectionStore.storageKey: jsonEncode(
       CampusSelection(
         campusId: campusId,
@@ -115,6 +118,9 @@ Future<void> _openJoinPage(WidgetTester tester) async {
 String _textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   setUpAll(() {
     _dataset = CampusDataset.decode(
@@ -123,7 +129,7 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
   });
 
   testWidgets('创建房间：填字段 → 6 位房间码 → 详情字段齐全 → 24h 过期', (tester) async {

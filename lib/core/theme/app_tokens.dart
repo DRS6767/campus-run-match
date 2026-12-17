@@ -56,15 +56,18 @@ class AppColors {
     required this.scrim,
     required this.qrBackground,
     required this.qrForeground,
-    this.glassFill = const Color(0xD9FFFFFF),
-    this.glassFillStrong = const Color(0xF2FFFFFF),
-    this.glassFillSubtle = const Color(0x99FFFFFF),
+    this.glassFill = const Color(0x99FFFFFF),
+    this.glassFillStrong = const Color(0xB3FFFFFF),
+    this.glassFillSubtle = const Color(0x80FFFFFF),
     this.glassBorder = const Color(0x1A0A0A0B),
     this.glassHighlight = const Color(0xF2FFFFFF),
     this.glassAccentFill = const Color(0xE62563EB),
     this.glassAccentBorder = const Color(0x662563EB),
     this.glassAccentHighlight = const Color(0xB3FFFFFF),
     this.glassShadow = const Color(0x140A0A0B),
+    this.glassSheen = const Color(0x38FFFFFF),
+    this.glassRimLight = const Color(0xE6FFFFFF),
+    this.glassRimShade = const Color(0x1F0A0A0B),
   });
 
   /// 页面背景。
@@ -118,6 +121,15 @@ class AppColors {
   /// 玻璃表面的柔和投影。
   final Color glassShadow;
 
+  /// 玻璃面斜向镜面高光（渐变层起始色，模拟透镜反射）。
+  final Color glassSheen;
+
+  /// 玻璃边缘折射亮带（透镜受光侧边缘）。
+  final Color glassRimLight;
+
+  /// 玻璃边缘折射暗带（透镜背光侧边缘）。
+  final Color glassRimShade;
+
   static const AppColors light = AppColors(
     bg: Color(0xFFFFFFFF),
     bgSecondary: Color(0xFFF4F4F5),
@@ -130,15 +142,18 @@ class AppColors {
     scrim: Color(0x66000000),
     qrBackground: Color(0xFFFFFFFF),
     qrForeground: Color(0xFF000000),
-    glassFill: Color(0xD9FFFFFF),
-    glassFillStrong: Color(0xF2FFFFFF),
-    glassFillSubtle: Color(0x99FFFFFF),
+    glassFill: Color(0x99FFFFFF),
+    glassFillStrong: Color(0xB3FFFFFF),
+    glassFillSubtle: Color(0x80FFFFFF),
     glassBorder: Color(0x1A0A0A0B),
     glassHighlight: Color(0xF2FFFFFF),
     glassAccentFill: Color(0xE62563EB),
     glassAccentBorder: Color(0x662563EB),
     glassAccentHighlight: Color(0xB3FFFFFF),
     glassShadow: Color(0x140A0A0B),
+    glassSheen: Color(0x38FFFFFF),
+    glassRimLight: Color(0xE6FFFFFF),
+    glassRimShade: Color(0x1F0A0A0B),
   );
 
   static const AppColors dark = AppColors(
@@ -153,15 +168,18 @@ class AppColors {
     scrim: Color(0x99000000),
     qrBackground: Color(0xFFFFFFFF),
     qrForeground: Color(0xFF000000),
-    glassFill: Color(0xB31C1C1E),
-    glassFillStrong: Color(0xE61C1C1E),
-    glassFillSubtle: Color(0x801C1C1E),
+    glassFill: Color(0x801C1C1E),
+    glassFillStrong: Color(0x991C1C1E),
+    glassFillSubtle: Color(0x661C1C1E),
     glassBorder: Color(0x26FFFFFF),
     glassHighlight: Color(0x40FFFFFF),
     glassAccentFill: Color(0xD96B8AFD),
     glassAccentBorder: Color(0x596B8AFD),
     glassAccentHighlight: Color(0x66FFFFFF),
     glassShadow: Color(0x66000000),
+    glassSheen: Color(0x26FFFFFF),
+    glassRimLight: Color(0x99FFFFFF),
+    glassRimShade: Color(0x59000000),
   );
 
   static AppColors of(BuildContext context) =>

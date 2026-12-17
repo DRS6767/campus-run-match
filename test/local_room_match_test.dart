@@ -93,12 +93,18 @@ class _FakeJoiner implements NearbyRoomJoiner {
   int leaveCalls = 0;
   String? lastToken;
   LanRoom? lastTarget;
+  Map<String, String>? lastProfile;
 
   @override
-  Future<NearbyJoinResult> join(LanRoom target, {required String token}) async {
+  Future<NearbyJoinResult> join(
+    LanRoom target, {
+    required String token,
+    Map<String, String>? profile,
+  }) async {
     joinCalls++;
     lastToken = token;
     lastTarget = target;
+    lastProfile = profile;
     final room = target.room;
     if (!accepted) {
       return NearbyJoinResult(

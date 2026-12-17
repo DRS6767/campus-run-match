@@ -7,14 +7,21 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../../campus/domain/campus.dart';
 import '../../location/data/location_service.dart';
+import '../../profile/data/profile_store.dart';
+import '../../profile/domain/user_profile.dart';
 import '../data/ble_room_announcer.dart';
+import '../data/lan_room_finder.dart';
 import '../data/lan_room_announcer.dart';
+import '../data/mdns_discovery.dart';
 import '../data/local_room_host.dart';
 import '../data/room_arrival_store.dart';
+import '../data/room_chat_service.dart';
 import '../data/room_code_copier.dart';
 import '../data/room_invite_sharer.dart';
 import '../data/room_repository.dart';
 import '../domain/arrival_check.dart';
+import '../domain/lan_room_protocol.dart';
+import '../domain/room_chat.dart';
 import '../domain/room_invite.dart';
 import '../domain/run_room.dart';
 import 'create_room_sheet.dart';
@@ -50,6 +57,10 @@ class RoomDetailPage extends StatefulWidget {
     this.arrivalStore,
     this.inviteSharer,
     this.codeCopier,
+    this.pendingApproval = false,
+    this.hostSummary = const <String, String>{},
+    this.chatChannelFactory,
+    this.pendingPollInterval = const Duration(milliseconds: 1500),
   }) : assert(remote || repository != null, '本地房间需要 repository'),
        assert(!joinedMember || repository != null, '成员房间需要 repository');
 
@@ -91,6 +102,18 @@ class RoomDetailPage extends StatefulWidget {
   /// 测试注入假房间码复制器；正常为 null（系统剪贴板）。
   final RoomCodeCopier? codeCopier;
 
+  /// true 表示已提交加入申请、正在等待房主审批。
+  final bool pendingApproval;
+
+  /// 房主授权展示的资料摘要（申请 / 待审批 / 房间详情展示）。
+  final Map<String, String> hostSummary;
+
+  /// 测试注入聊天通道工厂；正常为 null（局域网 UDP / 蓝牙 BLE 直连）。
+  final RoomChatChannel Function(JoinedRoomSession session)? chatChannelFactory;
+
+  /// 测试可缩短待审批轮询间隔。
+  final Duration pendingPollInterval;
+
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
@@ -119,8 +142,22 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _copyingCode = false;
   bool _codeCopied = false;
   bool _copyFailed = false;
+  late bool _joinedMember;
+  late bool _pending;
+  late Map<String, String> _hostSummary;
+  String? _localIpv4;
+  String? _noticeOverride;
+  Timer? _pendingPollTimer;
+  bool _pendingPollInFlight = false;
+  RoomChatChannel? _chatChannel;
+  StreamSubscription<RoomChatMessage>? _chatSubscription;
+  final List<RoomChatMessage> _chatMessages = <RoomChatMessage>[];
+  final TextEditingController _chatInput = TextEditingController();
+  bool _chatSending = false;
+  String? _chatHint;
+  bool _chatStarting = false;
 
-  bool get _isHostRoom => !widget.remote && !widget.joinedMember;
+  bool get _isHostRoom => !widget.remote && !_joinedMember && !_pending;
 
   Coordinate? get _spotCoordinate {
     final campus = widget.campus;
@@ -148,6 +185,17 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   void initState() {
     super.initState();
     _room = widget.room;
+    _joinedMember = widget.joinedMember;
+    _pending = widget.pendingApproval && !widget.joinedMember;
+    _hostSummary = Map<String, String>.of(widget.hostSummary);
+    if (_isHostRoom) {
+      unawaited(() async {
+        try {
+          final ip = await localLanIpv4();
+          if (mounted && ip != null) _localIpv4 = ip;
+        } catch (_) {}
+      }());
+    }
     if (!widget.remote && _spotCoordinate != null) {
       _arrivalStore =
           widget.arrivalStore ?? SharedPreferencesRoomArrivalStore();
@@ -157,11 +205,214 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         !_room.isExpiredAt((widget.clock ?? DateTime.now)())) {
       unawaited(_startSharing());
     }
-    if (widget.joinedMember) {
-      _heartbeatTimer ??= Timer.periodic(
-        _heartbeatInterval,
-        (_) => _heartbeatTick(),
+    if (_pending) {
+      _pendingPollTimer ??= Timer.periodic(
+        widget.pendingPollInterval,
+        (_) => _pendingPollTick(),
       );
+    }
+    if (_joinedMember) {
+      _startHeartbeat();
+      unawaited(_startMemberChat());
+    }
+  }
+
+  void _startHeartbeat() {
+    _heartbeatTimer ??= Timer.periodic(
+      _heartbeatInterval,
+      (_) => _heartbeatTick(),
+    );
+  }
+
+  void _pendingPollTick() {
+    if (!mounted || !_pending || _pendingPollInFlight) return;
+    final repository = widget.repository;
+    if (repository is! RoomJoinApprovalAware) return;
+    _pendingPollInFlight = true;
+    unawaited(() async {
+      try {
+        final result = await (repository as RoomJoinApprovalAware)
+            .pollPendingJoin(_room);
+        if (!mounted || !_pending) return;
+        switch (result.status) {
+          case 'approved':
+            final joined = result.room ?? _room;
+            _pendingPollTimer?.cancel();
+            _pendingPollTimer = null;
+            setState(() {
+              _pending = false;
+              _joinedMember = true;
+              _room = joined;
+              if (result.hostSummary.isNotEmpty) {
+                _hostSummary = Map<String, String>.of(result.hostSummary);
+              }
+              _noticeOverride =
+                  '房主已同意，已加入房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。';
+            });
+            _startHeartbeat();
+            unawaited(_startMemberChat());
+          case 'rejected':
+            await _finishPending('房主拒绝了你的加入申请', '未能加入房间');
+          case 'expired':
+            await _finishPending('加入申请已过期：房主没有在有效期内处理', '申请已过期');
+          default:
+            return;
+        }
+      } catch (_) {
+        // 轮询失败静默处理，下次再试。
+      } finally {
+        _pendingPollInFlight = false;
+      }
+    }());
+  }
+
+  Future<void> _finishPending(String message, String title) async {
+    _pendingPollTimer?.cancel();
+    _pendingPollTimer = null;
+    if (!mounted) return;
+    setState(() => _pending = false);
+    await showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          CupertinoDialogAction(
+            key: const ValueKey('pending-result-ok'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _cancelPending() async {
+    final repository = widget.repository;
+    if (repository == null) return;
+    _pendingPollTimer?.cancel();
+    _pendingPollTimer = null;
+    try {
+      await repository.leave(_room.id);
+    } catch (_) {
+      // 取消失败也允许关闭页面（房主租约到期后自动清理）。
+    }
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _startMemberChat() async {
+    if (_chatChannel != null || _chatStarting) return;
+    final repository = widget.repository;
+    if (repository is! RoomJoinedSessionAware) return;
+    _chatStarting = true;
+    try {
+      final session = await (repository as RoomJoinedSessionAware)
+          .joinedSessionFor(_room.id);
+      if (session == null || !mounted) return;
+      final factory = widget.chatChannelFactory;
+      final RoomChatChannel? channel;
+      if (factory != null) {
+        channel = factory(session);
+      } else {
+        channel = _buildMemberChannel(session);
+      }
+      if (channel == null) {
+        if (mounted) {
+          setState(() => _chatHint = '未能建立本地聊天通道：请保持同一 Wi-Fi 或蓝牙在附近。');
+        }
+        return;
+      }
+      _attachChat(channel);
+      try {
+        await channel.start();
+      } catch (_) {
+        if (mounted) {
+          setState(() => _chatHint = '聊天通道启动失败，请确认已连接同一 Wi-Fi 或蓝牙在附近。');
+        }
+      }
+    } finally {
+      _chatStarting = false;
+    }
+  }
+
+  RoomChatChannel? _buildMemberChannel(JoinedRoomSession session) {
+    final target = session.target;
+    final senderName = UserProfile.displayNameOf(session.profileSummary);
+    final address = target.hostAddress;
+    final port = target.hostPort;
+    final bleId = target.blePeripheralId;
+    RoomChatChannel? lan;
+    RoomChatChannel? ble;
+    if (address != null && port != null) {
+      lan = LanRoomChatService(
+        code: session.code,
+        token: session.token,
+        hostAddress: address,
+        hostPort: port,
+        senderName: senderName,
+        clock: widget.clock,
+      );
+    }
+    if (bleId != null) {
+      ble = BleRoomChatService(
+        code: session.code,
+        token: session.token,
+        peripheralId: bleId,
+        senderName: senderName,
+        profile: session.profileSummary,
+        clock: widget.clock,
+      );
+    }
+    return target.source == NearbyRoomSource.ble ? (ble ?? lan) : (lan ?? ble);
+  }
+
+  void _attachChat(RoomChatChannel channel) {
+    _chatSubscription?.cancel();
+    _chatChannel = channel;
+    _chatSubscription = channel.messages.listen((message) {
+      if (!mounted) return;
+      setState(() => _chatMessages.add(message));
+    });
+    if (mounted) setState(() {});
+  }
+
+  void _detachChat() {
+    _chatSubscription?.cancel();
+    _chatSubscription = null;
+    final channel = _chatChannel;
+    _chatChannel = null;
+    if (channel != null) _stopSilently(channel.stop());
+  }
+
+  Future<void> _sendChat() async {
+    if (_chatSending) return;
+    final channel = _chatChannel;
+    final text = _chatInput.text;
+    if (channel == null) return;
+    if (text.trim().isEmpty) {
+      setState(() => _chatHint = '消息不能为空');
+      return;
+    }
+    setState(() {
+      _chatSending = true;
+      _chatHint = null;
+    });
+    try {
+      final result = await channel.send(text);
+      if (!mounted) return;
+      setState(() {
+        _chatSending = false;
+        _chatHint = result.hint;
+        if (result.ok) _chatInput.clear();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _chatSending = false;
+        _chatHint = '发送失败，请确认仍在同一 Wi-Fi 或蓝牙范围内。';
+      });
     }
   }
 
@@ -231,6 +482,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   void dispose() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _pendingPollTimer?.cancel();
+    _pendingPollTimer = null;
+    _detachChat();
+    _chatInput.dispose();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
@@ -273,13 +528,30 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       _shareBusy = true;
       _shareFailed = false;
     });
+    final hostSummary = _hostSummary;
     final session = LocalRoomHostSession(
       room: _room,
       campusName: widget.campusName,
       clock: widget.clock,
+      requireApproval: true,
+      hostSummary: hostSummary,
       onRoomChanged: _onHostRoomChanged,
+      onApplicantsChanged: () {
+        if (mounted) setState(() {});
+      },
     );
     _session = session;
+    if (hostSummary.isEmpty) {
+      // 异步读本机资料摘要，不阻塞共享启动；读取完成后下一次 offer 生效。
+      unawaited(() async {
+        try {
+          final loaded = await const ProfileStore().visibleSummary();
+          if (!mounted || loaded.isEmpty || _session != session) return;
+          session.updateHostSummary(loaded);
+          setState(() => _hostSummary = loaded);
+        } catch (_) {}
+      }());
+    }
     final lanFactory =
         widget.announcerFactory ??
         (LocalRoomHostSession s) => UdpLanRoomAnnouncer(session: s);
@@ -316,6 +588,16 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (!sharing) {
       session.dispose();
       if (_session == session) _session = null;
+    } else {
+      final lanChannel = lanOk && lan is UdpLanRoomAnnouncer ? lan : null;
+      final bleChannel =
+          bleOk && ble is BluetoothBleRoomAnnouncer ? ble : null;
+      final chat = HostRoomChatChannel(
+        session: session,
+        lanAnnouncer: lanChannel,
+        bleAnnouncer: bleChannel,
+      )..setActive(lan: lanChannel != null, ble: bleChannel != null);
+      _attachChat(chat);
     }
     setState(() {
       _sharing = sharing;
@@ -327,6 +609,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   Future<void> _stopSharing() async {
     if (_shareBusy || !_sharing) return;
     setState(() => _shareBusy = true);
+    _detachChat();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     final ble = _bleAnnouncer;
@@ -353,7 +636,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   Future<void> _toggleSharing() async {
-    if (_shareBusy || widget.remote || widget.joinedMember) return;
+    if (_shareBusy || widget.remote || _joinedMember || _pending) return;
     if (_sharing) {
       await _stopSharing();
       return;
@@ -362,7 +645,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   void _heartbeatTick() {
-    if (!mounted || !widget.joinedMember || _heartbeatInFlight) return;
+    if (!mounted || !_joinedMember || _heartbeatInFlight) return;
     final repository = widget.repository;
     if (repository is! RoomMemberCountSync) return;
     final sync = repository as RoomMemberCountSync;
@@ -435,6 +718,20 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
+  void _openRoomQr() {
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomQrPage(
+          room: _room,
+          campusName: widget.campusName,
+          hostSummary: _hostSummary.isEmpty ? null : _hostSummary,
+          hostAddress: _localIpv4,
+          hostPort: _localIpv4 == null ? null : lanDiscoveryPort,
+        ),
+      ),
+    );
+  }
+
   Future<void> _editRoom() async {
     final campus = widget.campus;
     final repository = widget.repository;
@@ -450,6 +747,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     );
     if (updated == null || !mounted) return;
     setState(() => _room = updated);
+    _session?.updateRoom(updated);
     final spotChanged = updated.spotId != previous.spotId;
     if (spotChanged) {
       try {
@@ -495,7 +793,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
   Future<void> _confirmLeave() async {
     if (_leaving) return;
-    final member = widget.joinedMember;
+    final member = _joinedMember;
     final poolOwner = !member && _room.isPool;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
@@ -560,6 +858,208 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
+  String get _hostSummaryText {
+    final rows = UserProfile.summaryRows(_hostSummary);
+    if (rows.isEmpty) return '房主未展示资料';
+    return rows.map((row) => '${row.label}：${row.value}').join('\n');
+  }
+
+  Widget _buildPendingPanel(AppColors c) {
+    return Column(
+      key: const ValueKey('pending-approval-panel'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '已申请加入，等待房主审批…',
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: c.textPrimary),
+        ),
+        const SizedBox(height: AppSpacing.s1),
+        Text(
+          '房主能看到你选择「展示」的资料；同意后自动进入房间，被拒绝或过期会有提示。请保持同一 Wi-Fi 或靠近（蓝牙 10–50 米）。',
+          textAlign: TextAlign.center,
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildApplicantsPanel(AppColors c) {
+    final session = _session;
+    if (session == null) return const <Widget>[];
+    final applicants = session.applicants;
+    if (applicants.isEmpty) return const <Widget>[];
+    final pendingCount = session.pendingApplicants.length;
+    return <Widget>[
+      const SizedBox(height: AppSpacing.s3),
+      Text(
+        '加入申请（待审批 $pendingCount）',
+        key: const ValueKey('applicants-title'),
+        style: AppText.body.copyWith(color: c.textPrimary),
+      ),
+      const SizedBox(height: AppSpacing.s1),
+      for (final applicant in applicants)
+        Container(
+          key: ValueKey('applicant-${applicant.token}'),
+          margin: const EdgeInsets.only(bottom: AppSpacing.s1),
+          padding: const EdgeInsets.all(AppSpacing.s2),
+          decoration: BoxDecoration(
+            color: c.glassFillSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.s),
+            border: Border.all(color: c.glassBorder, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final row in UserProfile.summaryRows(applicant.profile))
+                Text(
+                  '${row.label}：${row.value}',
+                  style: AppText.body.copyWith(color: c.textPrimary),
+                ),
+              if (UserProfile.summaryRows(applicant.profile).isEmpty)
+                Text(
+                  '申请人未展示资料',
+                  style: AppText.body.copyWith(color: c.textSecondary),
+                ),
+              const SizedBox(height: AppSpacing.s1),
+              if (applicant.status == 'pending')
+                Row(
+                  children: [
+                    Expanded(
+                      child: SecondaryButton(
+                        key: ValueKey('approve-applicant-${applicant.token}'),
+                        label: '同意',
+                        onPressed: () => _approveApplicant(applicant.token),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.s1),
+                    Expanded(
+                      child: SecondaryButton(
+                        key: ValueKey('reject-applicant-${applicant.token}'),
+                        label: '拒绝',
+                        onPressed: () => _rejectApplicant(applicant.token),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  applicant.status == 'rejected' ? '已拒绝' : '已过期',
+                  key: ValueKey('applicant-status-${applicant.token}'),
+                  style: AppText.caption.copyWith(color: c.textSecondary),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  void _approveApplicant(String token) {
+    final session = _session;
+    if (session == null) return;
+    final ok = session.approve(token);
+    if (!mounted) return;
+    setState(() {
+      _room = session.room;
+      if (ok) _noticeOverride = '已同意加入，当前 ${session.room.joinedCount} / ${session.room.maxMembers} 人。';
+    });
+  }
+
+  void _rejectApplicant(String token) {
+    final session = _session;
+    if (session == null) return;
+    session.reject(token);
+    if (mounted) setState(() {});
+  }
+
+  List<Widget> _buildChatPanel(AppColors c) {
+    if (widget.remote || _pending) return const <Widget>[];
+    if (!_isHostRoom && !_joinedMember) return const <Widget>[];
+    final expired = _room.isExpiredAt((widget.clock ?? DateTime.now)());
+    if (expired) return const <Widget>[];
+    final channel = _chatChannel;
+    return <Widget>[
+      const SizedBox(height: AppSpacing.s3),
+      Text(
+        '房间聊天室',
+        key: const ValueKey('room-chat-title'),
+        style: AppText.body.copyWith(color: c.textPrimary),
+      ),
+      const SizedBox(height: AppSpacing.s1),
+      Text(
+        '仅通过 Wi-Fi / 蓝牙本地直连，不经过服务器；消息只在当前会话内保留，不落盘上传。',
+        key: const ValueKey('room-chat-note'),
+        style: AppText.caption.copyWith(color: c.textSecondary),
+      ),
+      const SizedBox(height: AppSpacing.s1),
+      if (_chatMessages.isEmpty)
+        Text(
+          '还没有消息，发一条打个招呼吧。',
+          key: const ValueKey('room-chat-empty'),
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        )
+      else
+        for (var i = 0; i < _chatMessages.length; i++)
+          _ChatBubble(
+            key: ValueKey('chat-message-$i'),
+            message: _chatMessages[i],
+          ),
+      if (_chatHint != null) ...[
+        const SizedBox(height: AppSpacing.s1),
+        Text(
+          _chatHint!,
+          key: const ValueKey('chat-hint'),
+          style: AppText.caption.copyWith(color: c.accent),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.s1),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: CupertinoTextField(
+              key: const ValueKey('chat-input'),
+              controller: _chatInput,
+              enabled: channel != null && !_chatSending,
+              placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s2,
+                vertical: 10,
+              ),
+              style: AppText.body.copyWith(color: c.textPrimary),
+              placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
+              decoration: BoxDecoration(
+                color: c.glassFillSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.s),
+                border: Border.all(color: c.glassBorder, width: 1),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s1),
+          SizedBox(
+            width: 72,
+            child: SecondaryButton(
+              key: const ValueKey('chat-send'),
+              label: _chatSending ? '…' : '发送',
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s1),
+              onPressed: channel == null || _chatSending ? null : _sendChat,
+            ),
+          ),
+        ],
+      ),
+      if (channel == null) ...[
+        const SizedBox(height: AppSpacing.s1),
+        Text(
+          _isHostRoom
+              ? '开启「共享给附近设备」后即可与已加入成员聊天。'
+              : '正在连接本地聊天通道（局域网 UDP / 蓝牙 BLE）…',
+          key: const ValueKey('room-chat-status'),
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -608,10 +1108,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       ),
                     ],
                   ),
-                  if (widget.matchNotice != null) ...[
+                  if ((_noticeOverride ?? widget.matchNotice) != null) ...[
                     const SizedBox(height: AppSpacing.s2),
                     Text(
-                      widget.matchNotice!,
+                      (_noticeOverride ?? widget.matchNotice)!,
                       key: const ValueKey('match-notice'),
                       textAlign: TextAlign.center,
                       style: AppText.body.copyWith(color: c.textPrimary),
@@ -651,7 +1151,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     value: _joinedLabel(room),
                     valueKey: const ValueKey('room-joined-count'),
                   ),
-                  if (widget.joinedMember) ...[
+                  if (_joinedMember) ...[
                     const SizedBox(height: AppSpacing.s1),
                     Text(
                       '每 15 秒自动向房主续期并同步最新人数，退出只释放名额。',
@@ -660,8 +1160,20 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                   ],
+                  if (!_isHostRoom && _hostSummary.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.s2),
+                    _InfoRow(
+                      label: '房主资料',
+                      value: _hostSummaryText,
+                      valueKey: const ValueKey('room-host-summary'),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.s2),
                   _InfoRow(label: '备注', value: room.note ?? '无'),
+                  if (_pending) ...[
+                    const SizedBox(height: AppSpacing.s3),
+                    _buildPendingPanel(c),
+                  ],
                   const SizedBox(height: AppSpacing.s3),
                   if (_showArrival) ...[
                     Text(
@@ -708,7 +1220,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                   if (_isHostRoom) ...[
                     Text(
                       room.isPool
-                          ? '匹配池只保存在本机；已自动通过同一 Wi-Fi 与蓝牙向附近广播，附近的人点「快速匹配」或「附近房间」即可直接加入，退出房间会解散匹配池。'
+                          ? '匹配池只保存在本机；已自动通过同一 Wi-Fi 与蓝牙向附近广播，附近的人点「快速匹配」或「附近房间」可查看房主资料摘要并申请加入，需你同意后才计入人数；退出房间会解散匹配池。'
                           : '房间只保存在本机；已自动通过同一 Wi-Fi 与蓝牙向附近广播，附近的人点「附近房间」即可直接加入。',
                       key: const ValueKey('room-storage-note'),
                       textAlign: TextAlign.center,
@@ -744,14 +1256,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     SecondaryButton(
                       key: const ValueKey('show-room-qr'),
                       label: '显示房间二维码',
-                      onPressed: () => Navigator.of(context).push(
-                        CupertinoPageRoute<void>(
-                          builder: (_) => RoomQrPage(
-                            room: _room,
-                            campusName: widget.campusName,
-                          ),
-                        ),
-                      ),
+                      onPressed: _openRoomQr,
                     ),
                     const SizedBox(height: AppSpacing.s1),
                     if (_sharing) ...[
@@ -809,6 +1314,16 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       ),
                     ],
                   ],
+                  if (_isHostRoom && _hostSummary.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.s3),
+                    _InfoRow(
+                      label: '我展示给附近跑友的资料',
+                      value: _hostSummaryText,
+                      valueKey: const ValueKey('host-self-summary'),
+                    ),
+                  ],
+                  if (_isHostRoom) ..._buildApplicantsPanel(c),
+                  ..._buildChatPanel(c),
                 ],
               ),
             ),
@@ -819,7 +1334,27 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                 AppSpacing.page,
                 AppSpacing.s2,
               ),
-              child: widget.joinedMember
+              child: _pending
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '已提交加入申请，等待房主同意；被拒绝或过期会在这里提示。',
+                          key: const ValueKey('pending-approval-note'),
+                          textAlign: TextAlign.center,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.s1),
+                        SecondaryButton(
+                          key: const ValueKey('cancel-pending-button'),
+                          label: '取消申请',
+                          onPressed: _leaving ? null : _cancelPending,
+                        ),
+                      ],
+                    )
+                  : _joinedMember
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -898,6 +1433,61 @@ class _InfoRow extends StatelessWidget {
           style: AppText.body.copyWith(color: c.textPrimary),
         ),
       ],
+    );
+  }
+}
+
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({super.key, required this.message});
+
+  final RoomChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Align(
+      alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.s1),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s2,
+          vertical: AppSpacing.s1,
+        ),
+        constraints: const BoxConstraints(maxWidth: 280),
+        decoration: BoxDecoration(
+          color: message.mine ? c.accent : c.glassFillSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.s),
+          border: Border.all(
+            color: message.mine ? c.glassAccentBorder : c.glassBorder,
+            width: 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message.mine ? '我' : message.from,
+              style: AppText.caption.copyWith(
+                color: message.mine ? c.onAccent : c.textSecondary,
+              ),
+            ),
+            Text(
+              message.text,
+              style: AppText.body.copyWith(
+                color: message.mine ? c.onAccent : c.textPrimary,
+              ),
+            ),
+            if (message.truncated && message.hint != null)
+              Text(
+                message.hint!,
+                style: AppText.caption.copyWith(
+                  color: message.mine ? c.onAccent : c.textSecondary,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

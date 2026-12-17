@@ -109,16 +109,18 @@ void main() {
       expect(result.candidates[3].edgeDistanceM, closeTo(858, 3)); // 华师
     });
 
-    test('广工中心：主候选广工，备选广美，其余超 1000m 不进候选', () {
+    test('广工中心：主候选广工，大学城相邻校区（中大东校园 / 华工 / 广美）为备选', () {
       final result = matcher.match(
         fix: _fixAt(gdut.center),
         campuses: campuses,
       );
 
-      expect(_ids(result), ['gdut-dxc', 'gafa-dxc']);
+      expect(_ids(result), ['gdut-dxc', 'sysu-dxc', 'scut-dxc', 'gafa-dxc']);
       expect(result.candidates.first.tier, CandidateTier.primary);
-      expect(result.candidates[1].tier, CandidateTier.alternate);
-      expect(result.candidates[1].edgeDistanceM, closeTo(783, 3));
+      for (final candidate in result.candidates.skip(1)) {
+        expect(candidate.tier, CandidateTier.alternate);
+      }
+      expect(result.candidates[3].edgeDistanceM, closeTo(783, 3));
     });
 
     test('华师中心：主候选华师，备选广大；广美、广工超 1000m 不进候选', () {

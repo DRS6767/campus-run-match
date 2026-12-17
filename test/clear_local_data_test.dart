@@ -16,6 +16,8 @@ import 'package:campus_run_match/features/run/data/run_goal_store.dart';
 import 'package:campus_run_match/features/run/data/run_repository.dart';
 import 'package:campus_run_match/features/run/data/weekly_goal_store.dart';
 import 'package:campus_run_match/features/settings/data/local_files_cleaner.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +47,9 @@ late CampusDataset _bundledDataset;
 
 const String _clearDialogText = '将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。';
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   setUpAll(() {
     _bundledRaw = File('assets/data/campuses.json').readAsStringSync();
@@ -52,7 +57,7 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
   });
 
   test('LocalFilesCleaner 只删 exports 目录，保留其它文件；目录不存在不报错', () async {

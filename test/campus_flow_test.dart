@@ -12,6 +12,8 @@ import 'package:campus_run_match/features/campus/domain/campus_selection.dart';
 import 'package:campus_run_match/features/campus/domain/location_fix.dart';
 import 'package:campus_run_match/features/campus/presentation/campus_search_page.dart';
 import 'package:campus_run_match/features/location/data/location_service.dart';
+import 'package:campus_run_match/features/profile/data/profile_store.dart';
+import 'package:campus_run_match/features/profile/domain/user_profile.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,6 +77,7 @@ CampusSelectionController _newController() =>
 
 void _seedSelection(String campusId) {
   SharedPreferences.setMockInitialValues({
+    ProfileStore.storageKey: _seededProfile,
     CampusSelectionStore.storageKey: jsonEncode(
       CampusSelection(
         campusId: campusId,
@@ -100,6 +103,9 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
 }
 
+
+final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+
 void main() {
   setUpAll(() {
     _dataset = CampusDataset.decode(
@@ -108,7 +114,7 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
   });
 
   testWidgets('候选 → 确认 sheet → 校区主页；重启后仍记住且不自动定位 / 不弹窗', (tester) async {

@@ -25,6 +25,9 @@ class NearbyJoinResult {
   final int? joinedCount;
   final int? maxMembers;
 
+  /// 是否进入待审批状态（房主开启审批流程时）。
+  bool get pending => !accepted && reason == 'pending';
+
   factory NearbyJoinResult.fromAck(LanJoinAck ack) => NearbyJoinResult(
     accepted: ack.accepted,
     reason: ack.reason,
@@ -35,7 +38,11 @@ class NearbyJoinResult {
 
 /// 附近房间加入通道：局域网单播 join / leave，蓝牙写 join 特征读 ack。
 abstract interface class NearbyRoomJoiner {
-  Future<NearbyJoinResult> join(LanRoom target, {required String token});
+  Future<NearbyJoinResult> join(
+    LanRoom target, {
+    required String token,
+    Map<String, String>? profile,
+  });
 
   /// 尽力通知房主释放名额（失败不影响本地退出）。
   Future<void> leave(LanRoom target, {required String token});
@@ -55,6 +62,7 @@ class LanRoomJoiner implements NearbyRoomJoiner {
   Future<NearbyJoinResult> join(
     LanRoom target, {
     required String token,
+    Map<String, String>? profile,
   }) async {
     final address = target.hostAddress;
     final port = target.hostPort;
@@ -82,7 +90,11 @@ class LanRoomJoiner implements NearbyRoomJoiner {
         },
         onError: (_) {},
       );
-      final request = encodeLanJoin(code: target.room.code, token: token);
+      final request = encodeLanJoin(
+        code: target.room.code,
+        token: token,
+        profile: profile,
+      );
       transport.send(request, address, port);
       // UDP 可能丢包：350ms 后补发一次。
       retryTimer = Timer(const Duration(milliseconds: 350), () {
@@ -148,6 +160,7 @@ class BleRoomJoiner implements NearbyRoomJoiner {
   Future<NearbyJoinResult> join(
     LanRoom target, {
     required String token,
+    Map<String, String>? profile,
   }) async {
     final id = target.blePeripheralId;
     if (id == null) return const NearbyJoinResult.rejected('unavailable');
@@ -155,7 +168,11 @@ class BleRoomJoiner implements NearbyRoomJoiner {
       final transport = _transportFactory();
       final response = await transport.exchange(
         id: id,
-        payload: encodeLanJoin(code: target.room.code, token: token),
+        payload: encodeLanJoin(
+          code: target.room.code,
+          token: token,
+          profile: profile,
+        ),
         timeout: timeout,
       );
       if (response == null) {
@@ -213,6 +230,7 @@ class CompositeNearbyRoomJoiner implements NearbyRoomJoiner {
   Future<NearbyJoinResult> join(
     LanRoom target, {
     required String token,
+    Map<String, String>? profile,
   }) async {
     final order = target.source == NearbyRoomSource.ble
         ? [
@@ -227,13 +245,13 @@ class CompositeNearbyRoomJoiner implements NearbyRoomJoiner {
     for (final joiner in order) {
       NearbyJoinResult result;
       try {
-        result = await joiner.join(target, token: token);
+        result = await joiner.join(target, token: token, profile: profile);
       } catch (_) {
         result = const NearbyJoinResult.rejected('unavailable');
       }
       last = result;
       if (result.accepted) return result;
-      // 房主明确拒绝（满员 / 过期 / 不存在）时换通道也一样，直接返回。
+      // 房主明确回复（待审批 / 拒绝 / 满员 / 过期 / 不存在）时换通道也一样，直接返回。
       if (result.reason != 'unavailable') return result;
     }
     return last ?? const NearbyJoinResult.rejected('unavailable');

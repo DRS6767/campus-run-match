@@ -33,18 +33,25 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses, hasLength(4));
-      expect(dataset.campuses.map((c) => c.id).toSet(), {
+      expect(dataset.campuses.length, greaterThanOrEqualTo(16));
+      expect(dataset.campuses.map((c) => c.id).toSet(), containsAll({
         'gzdx-dxc',
         'gafa-dxc',
         'scnu-dxc',
         'gdut-dxc',
-      });
+        'sysu-dxc',
+        'scut-dxc',
+        'gdufs-dxc',
+        'gzucm-dxc',
+        'gdpu-dxc',
+        'xhcm-dxc',
+        'gzhmu-panyu',
+      }));
       expect(dataset.note, contains('OpenStreetMap'));
 
       for (final campus in dataset.campuses) {
         expect(campus.status, CampusStatus.pending);
-        expect(campus.source.type, CampusSourceType.osm);
+        expect(campus.source.type, anyOf(CampusSourceType.osm, CampusSourceType.manual));
         expect(campus.center.isValid, isTrue);
         expect(campus.radiusM, greaterThan(0));
         expect(campus.displayName, contains(' · '));
@@ -52,7 +59,7 @@ void main() {
       }
     });
 
-    test('内置集合点：四个校区都有 OSM 待核验集合点', () async {
+    test('内置集合点：所有校区都有待核验集合点', () async {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.note, contains('Overpass'));

@@ -161,6 +161,8 @@ class _LocationPageState extends State<LocationPage>
         message: '仅用于给出附近校区候选，仅本机使用',
         primaryLabel: '获取定位',
         onPrimary: _locate,
+        secondaryLabel: '手动选择校区',
+        onSecondary: () => _openSearch(null),
       ),
       _Locating() => const _LocatingView(),
       _Failure(:final kind) => _buildFailure(kind),
@@ -195,12 +197,16 @@ class _LocationPageState extends State<LocationPage>
         title: '未开启定位权限',
         primaryLabel: '去设置',
         onPrimary: () => _service.openAppSettings(),
+        secondaryLabel: '手动选择校区',
+        onSecondary: () => _openSearch(null),
       ),
       LocationFailureKind.serviceDisabled => EmptyState(
         icon: CupertinoIcons.location_slash,
         title: '定位服务已关闭',
         primaryLabel: '打开设置',
         onPrimary: () => _service.openLocationSettings(),
+        secondaryLabel: '手动选择校区',
+        onSecondary: () => _openSearch(null),
       ),
       LocationFailureKind.timeout ||
       LocationFailureKind.unknown => EmptyState(

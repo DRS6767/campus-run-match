@@ -258,11 +258,13 @@ class _CampusHomePageState extends State<CampusHomePage> {
       matchmaker: repository as RoomMatchmaker,
     );
     if (result == null || !context.mounted) return;
-    final member = !result.isOwner;
+    final member = !result.isOwner && !result.pending;
     final room = result.room;
-    final notice = member
+    final notice = result.pending
+        ? '已向附近匹配池提交加入申请，等待房主审批；同意后自动进入房间，被拒绝或过期会提示。'
+        : member
         ? '已自动加入匹配池，当前 ${room.joinedCount} / ${room.maxMembers} 人。'
-        : '已创建匹配池并自动向附近（Wi-Fi / 蓝牙）广播：附近的人点「快速匹配」或「附近房间」可直接加入。';
+        : '已创建匹配池并自动向附近（Wi-Fi / 蓝牙）广播：附近的人搜索到后可看到你的备注与资料摘要并申请加入，需你同意。';
     await Navigator.of(context).push(
       CupertinoPageRoute<void>(
         builder: (_) => RoomDetailPage(
@@ -273,8 +275,10 @@ class _CampusHomePageState extends State<CampusHomePage> {
           clock: widget.clock,
           remote: false,
           joinedMember: member,
+          pendingApproval: result.pending,
+          hostSummary: result.hostSummary,
           matchNotice: notice,
-          spotCoordinate: member ? null : _spotCoordinateFor(room),
+          spotCoordinate: member || result.pending ? null : _spotCoordinateFor(room),
           locationService: widget.locationService,
         ),
       ),
@@ -413,7 +417,7 @@ class _CampusHomePageState extends State<CampusHomePage> {
                 Expanded(
                   child: SecondaryButton(
                     key: const ValueKey('create-room-button'),
-                    label: '创建房间',
+                    label: '我要当房主',
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.s1,
                     ),

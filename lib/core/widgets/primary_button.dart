@@ -5,10 +5,18 @@ import 'glass.dart';
 
 /// 主按钮：唯一使用强调色玻璃底的按钮，高度固定 44。
 class PrimaryButton extends StatelessWidget {
-  const PrimaryButton({super.key, required this.label, this.onPressed});
+  const PrimaryButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpacing.s3),
+  });
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// 按钮内边距，默认水平 24（[AppSpacing.s3]）。
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -25,8 +33,9 @@ class PrimaryButton extends StatelessWidget {
         borderColor: enabled ? c.glassAccentBorder : c.glassBorder,
         highlightColor: enabled ? c.glassAccentHighlight : c.glassHighlight,
         blurSigma: 14,
+        shadow: true,
         child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s3),
+          padding: padding,
           borderRadius: BorderRadius.circular(AppRadius.s),
           onPressed: onPressed,
           child: Text(

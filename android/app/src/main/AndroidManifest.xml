@@ -2,6 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- 地图底图（OSM 瓦片）需要联网 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- mDNS/DNS-SD 本地发现需要 MulticastLock（普通权限，安装即授予，不涉及定位） -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- 仅前台单次定位：给出附近校区候选，不做后台定位 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

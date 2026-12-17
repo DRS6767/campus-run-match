@@ -1,7 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../data/lan_room_finder.dart';
+import '../data/local_room_repository.dart';
+import '../data/room_repository.dart';
+import '../domain/lan_room_protocol.dart';
 import '../domain/room_qr.dart';
 import 'room_detail_page.dart';
 
@@ -12,7 +19,12 @@ typedef RoomQrScannerBuilder = Widget Function(
 
 /// 扫码加入：识别房间二维码，直接打开只读的房间详情（不落盘）。
 class ScanRoomQrPage extends StatefulWidget {
-  const ScanRoomQrPage({super.key, this.scannerBuilder, this.clock});
+  const ScanRoomQrPage({
+    super.key,
+    this.scannerBuilder,
+    this.clock,
+    this.repository,
+  });
 
   /// 测试注入假扫码区域；正常为 null（相机扫描）。
   final RoomQrScannerBuilder? scannerBuilder;
@@ -20,13 +32,118 @@ class ScanRoomQrPage extends StatefulWidget {
   /// 仅用于测试过期判断；正常为 null（取系统时间）。
   final DateTime Function()? clock;
 
+  /// 房间仓库；支持 [RoomNearbyJoinable] 且二维码带局域网地址时扫码直接申请加入。
+  final RoomRepository? repository;
+
   @override
   State<ScanRoomQrPage> createState() => _ScanRoomQrPageState();
 }
 
 class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
   bool _handled = false;
+  bool _joining = false;
   String? _error;
+
+  void _openRemote(LanOffer offer) {
+    Navigator.of(context).pushReplacement(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomDetailPage(
+          room: offer.room,
+          campusName: offer.campusName,
+          remote: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _joinFromQr(LanOffer offer) async {
+    final repository = widget.repository ?? LocalRoomRepository();
+    if (repository is! RoomNearbyJoinable ||
+        offer.hostAddress == null ||
+        offer.hostPort == null) {
+      _openRemote(offer);
+      return;
+    }
+    final address = InternetAddress.tryParse(offer.hostAddress!);
+    if (address == null) {
+      _openRemote(offer);
+      return;
+    }
+    setState(() {
+      _joining = true;
+      _error = null;
+    });
+    final RoomJoinOutcome outcome;
+    try {
+      outcome = await (repository as RoomNearbyJoinable).joinNearby(
+        LanRoom(
+          room: offer.room,
+          campusName: offer.campusName,
+          source: NearbyRoomSource.lan,
+          hostAddress: address,
+          hostPort: offer.hostPort,
+          hostSummary: offer.hostSummary,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _joining = false;
+        _handled = false;
+        _error = '扫码加入失败：请确认与房主在同一 Wi-Fi / 热点后重试，或改用附近房间。';
+      });
+      return;
+    }
+    if (!mounted) return;
+    final joined = outcome.room;
+    if (outcome.pending) {
+      Navigator.of(context).pushReplacement(
+        CupertinoPageRoute<void>(
+          builder: (_) => RoomDetailPage(
+            room: joined ?? offer.room,
+            campusName: offer.campusName,
+            repository: repository,
+            clock: widget.clock,
+            pendingApproval: true,
+            hostSummary: outcome.hostSummary.isNotEmpty
+                ? outcome.hostSummary
+                : offer.hostSummary,
+            matchNotice: '已通过扫码提交加入申请，等待房主审批；同意后自动进入房间。',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!outcome.ok || joined == null) {
+      final message = switch (outcome.reason) {
+        'full' => '房间已满员，无法加入。',
+        'expired' => '房间已过期或加入申请已过期。',
+        'rejected' => '房主拒绝了你的加入申请。',
+        _ => '没有收到房主确认：请确认与房主在同一 Wi-Fi / 热点后重试。',
+      };
+      setState(() {
+        _joining = false;
+        _handled = false;
+        _error = message;
+      });
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomDetailPage(
+          room: joined,
+          campusName: offer.campusName,
+          repository: repository,
+          clock: widget.clock,
+          joinedMember: true,
+          hostSummary: outcome.hostSummary.isNotEmpty
+              ? outcome.hostSummary
+              : offer.hostSummary,
+          matchNotice: '已通过扫码加入房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
+        ),
+      ),
+    );
+  }
 
   void _onCode(String raw) {
     if (_handled) return;
@@ -47,15 +164,13 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
       _handled = true;
       _error = null;
     });
-    Navigator.of(context).pushReplacement(
-      CupertinoPageRoute<void>(
-        builder: (_) => RoomDetailPage(
-          room: offer.room,
-          campusName: offer.campusName,
-          remote: true,
-        ),
-      ),
-    );
+    if (offer.hostAddress != null &&
+        offer.hostPort != null &&
+        widget.repository is RoomNearbyJoinable) {
+      unawaited(_joinFromQr(offer));
+      return;
+    }
+    _openRemote(offer);
   }
 
   @override
@@ -95,6 +210,16 @@ class _ScanRoomQrPageState extends State<ScanRoomQrPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_joining) ...[
+                    const CupertinoActivityIndicator(),
+                    const SizedBox(height: AppSpacing.s1),
+                    Text(
+                      '正在向房主申请加入…',
+                      textAlign: TextAlign.center,
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.s1),
+                  ],
                   if (_error != null) ...[
                     Text(
                       _error!,

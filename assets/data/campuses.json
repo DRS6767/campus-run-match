@@ -1,61 +1,668 @@
 {
   "schema_version": 1,
   "updated_at": "2026-12-17",
-  "note": "待核验示例数据：校区范围来自 OSM Nominatim，集合点来自 OSM Overpass（status=pending），未人工核验。© OpenStreetMap contributors (ODbL)",
+  "note": "待核验数据：校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
   "campuses": [
     {
       "id": "gzdx-dxc",
       "school": "广州大学",
       "campus": "大学城校区",
-      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
-      "center": {"lat": 23.044662, "lon": 113.367198},
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.044662,
+        "lon": 113.367198
+      },
       "radius_m": 650,
       "status": "pending",
-      "source": {"type": "osm", "ref": "nominatim: 广州大学(大学城校区)", "updated_at": "2026-12-17"},
+      "source": {
+        "type": "osm",
+        "ref": "nominatim: 广州大学(大学城校区)",
+        "updated_at": "2026-12-17"
+      },
       "spots": [
-        {"id": "gzdx-north-track", "name": "北区运动场主场", "lat": 23.0478252, "lon": 113.3649334, "status": "pending"},
-        {"id": "gzdx-library", "name": "广州大学图书馆 (总馆)", "lat": 23.0432925, "lon": 113.3649366, "status": "pending"}
+        {
+          "id": "gzdx-north-track",
+          "name": "北区运动场主场",
+          "lat": 23.0478252,
+          "lon": 113.3649334,
+          "status": "pending"
+        },
+        {
+          "id": "gzdx-library",
+          "name": "广州大学图书馆 (总馆)",
+          "lat": 23.0432925,
+          "lon": 113.3649366,
+          "status": "pending"
+        },
+        {
+          "id": "gzdx-track-ring",
+          "name": "北区运动场跑道（校园跑常用）",
+          "lat": 23.0479,
+          "lon": 113.3652,
+          "status": "pending"
+        }
       ]
     },
     {
       "id": "gafa-dxc",
       "school": "广州美术学院",
       "campus": "大学城校区",
-      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
-      "center": {"lat": 23.041452, "lon": 113.377235},
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.041452,
+        "lon": 113.377235
+      },
       "radius_m": 300,
       "status": "pending",
-      "source": {"type": "osm", "ref": "nominatim: 广州美术学院(大学城校区)", "updated_at": "2026-12-17"},
+      "source": {
+        "type": "osm",
+        "ref": "nominatim: 广州美术学院(大学城校区)",
+        "updated_at": "2026-12-17"
+      },
       "spots": [
-        {"id": "gafa-gate", "name": "广美正门", "lat": 23.0386186, "lon": 113.3763862, "status": "pending"}
+        {
+          "id": "gafa-gate",
+          "name": "广美正门",
+          "lat": 23.0386186,
+          "lon": 113.3763862,
+          "status": "pending"
+        }
       ]
     },
     {
       "id": "scnu-dxc",
       "school": "华南师范大学",
       "campus": "大学城校区",
-      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
-      "center": {"lat": 23.055293, "lon": 113.374845},
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.055293,
+        "lon": 113.374845
+      },
       "radius_m": 700,
       "status": "pending",
-      "source": {"type": "osm", "ref": "nominatim: 华南师范大学(广州校区大学城校园)", "updated_at": "2026-12-17"},
+      "source": {
+        "type": "osm",
+        "ref": "nominatim: 华南师范大学(广州校区大学城校园)",
+        "updated_at": "2026-12-17"
+      },
       "spots": [
-        {"id": "scnu-south-football", "name": "南区足球场", "lat": 23.052674, "lon": 113.3772267, "status": "pending"},
-        {"id": "scnu-library", "name": "华南师范大学图书馆(大学城校区分馆)", "lat": 23.0536746, "lon": 113.3749812, "status": "pending"}
+        {
+          "id": "scnu-south-football",
+          "name": "南区足球场",
+          "lat": 23.052674,
+          "lon": 113.3772267,
+          "status": "pending"
+        },
+        {
+          "id": "scnu-library",
+          "name": "华南师范大学图书馆(大学城校区分馆)",
+          "lat": 23.0536746,
+          "lon": 113.3749812,
+          "status": "pending"
+        }
       ]
     },
     {
       "id": "gdut-dxc",
       "school": "广东工业大学",
       "campus": "大学城校区",
-      "region": {"province": "广东省", "city": "广州市", "district": "番禺区"},
-      "center": {"lat": 23.041715, "lon": 113.387819},
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.041715,
+        "lon": 113.387819
+      },
       "radius_m": 850,
       "status": "pending",
-      "source": {"type": "osm", "ref": "nominatim: 广东工业大学(大学城校区)", "updated_at": "2026-12-17"},
+      "source": {
+        "type": "osm",
+        "ref": "nominatim: 广东工业大学(大学城校区)",
+        "updated_at": "2026-12-17"
+      },
       "spots": [
-        {"id": "gdut-stadium", "name": "广东工业大学大学城校区中心体育场", "lat": 23.0422839, "lon": 113.3859003, "status": "pending"},
-        {"id": "gdut-library", "name": "广东工业大学图书馆", "lat": 23.0401521, "lon": 113.3897539, "status": "pending"}
+        {
+          "id": "gdut-stadium",
+          "name": "广东工业大学大学城校区中心体育场",
+          "lat": 23.0422839,
+          "lon": 113.3859003,
+          "status": "pending"
+        },
+        {
+          "id": "gdut-library",
+          "name": "广东工业大学图书馆",
+          "lat": 23.0401521,
+          "lon": 113.3897539,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sysu-dxc",
+      "school": "中山大学",
+      "campus": "广州校区东校园（大学城）",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.0508,
+        "lon": 113.3932
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "sysu-dxc-track",
+          "name": "东校园田径场",
+          "lat": 23.0523,
+          "lon": 113.3915,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-dxc-gym",
+          "name": "东校园体育馆",
+          "lat": 23.0515,
+          "lon": 113.3938,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-dxc-loop",
+          "name": "东校园环校路",
+          "lat": 23.049,
+          "lon": 113.3945,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scut-dxc",
+      "school": "华南理工大学",
+      "campus": "大学城校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.0438,
+        "lon": 113.4008
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "scut-dxc-track",
+          "name": "大学城校区田径场",
+          "lat": 23.042,
+          "lon": 113.4025,
+          "status": "pending"
+        },
+        {
+          "id": "scut-dxc-gym",
+          "name": "大学城校区体育中心",
+          "lat": 23.0415,
+          "lon": 113.4,
+          "status": "pending"
+        },
+        {
+          "id": "scut-dxc-loop",
+          "name": "大学城校区环校路",
+          "lat": 23.0458,
+          "lon": 113.4015,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdufs-dxc",
+      "school": "广东外语外贸大学",
+      "campus": "大学城校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.0625,
+        "lon": 113.3955
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gdufs-dxc-track",
+          "name": "大学城校区田径场",
+          "lat": 23.0612,
+          "lon": 113.3948,
+          "status": "pending"
+        },
+        {
+          "id": "gdufs-dxc-library",
+          "name": "大学城校区图书馆",
+          "lat": 23.0632,
+          "lon": 113.3965,
+          "status": "pending"
+        },
+        {
+          "id": "gdufs-dxc-loop",
+          "name": "教学区环道",
+          "lat": 23.064,
+          "lon": 113.394,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gzucm-dxc",
+      "school": "广州中医药大学",
+      "campus": "大学城校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.0562,
+        "lon": 113.4068
+      },
+      "radius_m": 550,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gzucm-dxc-track",
+          "name": "大学城校区田径场",
+          "lat": 23.055,
+          "lon": 113.4058,
+          "status": "pending"
+        },
+        {
+          "id": "gzucm-dxc-plaza",
+          "name": "中医药博物馆前广场",
+          "lat": 23.057,
+          "lon": 113.4075,
+          "status": "pending"
+        },
+        {
+          "id": "gzucm-dxc-library",
+          "name": "大学城校区图书馆",
+          "lat": 23.0565,
+          "lon": 113.406,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdpu-dxc",
+      "school": "广东药科大学",
+      "campus": "大学城校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.052,
+        "lon": 113.3978
+      },
+      "radius_m": 500,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gdpu-dxc-track",
+          "name": "大学城校区田径场",
+          "lat": 23.0512,
+          "lon": 113.397,
+          "status": "pending"
+        },
+        {
+          "id": "gdpu-dxc-library",
+          "name": "大学城校区图书馆",
+          "lat": 23.0528,
+          "lon": 113.3985,
+          "status": "pending"
+        },
+        {
+          "id": "gdpu-dxc-loop",
+          "name": "大学城校区环校路",
+          "lat": 23.0532,
+          "lon": 113.3968,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "xhcm-dxc",
+      "school": "星海音乐学院",
+      "campus": "大学城校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.0603,
+        "lon": 113.3878
+      },
+      "radius_m": 350,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "xhcm-dxc-track",
+          "name": "大学城校区运动场",
+          "lat": 23.0594,
+          "lon": 113.3888,
+          "status": "pending"
+        },
+        {
+          "id": "xhcm-dxc-hall",
+          "name": "音乐厅广场",
+          "lat": 23.0608,
+          "lon": 113.387,
+          "status": "pending"
+        },
+        {
+          "id": "xhcm-dxc-loop",
+          "name": "大学城校区环校路",
+          "lat": 23.061,
+          "lon": 113.3885,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gzhmu-panyu",
+      "school": "广州医科大学",
+      "campus": "番禺校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.0355,
+        "lon": 113.4108
+      },
+      "radius_m": 650,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gzhmu-panyu-track",
+          "name": "番禺校区田径场",
+          "lat": 23.0365,
+          "lon": 113.4118,
+          "status": "pending"
+        },
+        {
+          "id": "gzhmu-panyu-gym",
+          "name": "番禺校区体育馆",
+          "lat": 23.0348,
+          "lon": 113.4095,
+          "status": "pending"
+        },
+        {
+          "id": "gzhmu-panyu-loop",
+          "name": "番禺校区环校路",
+          "lat": 23.0372,
+          "lon": 113.4098,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sysu-south",
+      "school": "中山大学",
+      "campus": "广州校区南校园",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.0955,
+        "lon": 113.298
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "sysu-south-track",
+          "name": "南校园田径场",
+          "lat": 23.094,
+          "lon": 113.2965,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-south-gate",
+          "name": "南校园北门广场",
+          "lat": 23.0975,
+          "lon": 113.299,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-south-loop",
+          "name": "逸仙路环线",
+          "lat": 23.095,
+          "lon": 113.2975,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scut-wushan",
+      "school": "华南理工大学",
+      "campus": "五山校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.154,
+        "lon": 113.3445
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "scut-wushan-track",
+          "name": "五山校区田径场",
+          "lat": 23.1528,
+          "lon": 113.3458,
+          "status": "pending"
+        },
+        {
+          "id": "scut-wushan-east",
+          "name": "东区体育场",
+          "lat": 23.1555,
+          "lon": 113.3465,
+          "status": "pending"
+        },
+        {
+          "id": "scut-wushan-plaza",
+          "name": "百步梯广场",
+          "lat": 23.1532,
+          "lon": 113.3432,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scnu-shipai",
+      "school": "华南师范大学",
+      "campus": "石牌校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.137,
+        "lon": 113.345
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "scnu-shipai-track",
+          "name": "石牌校区田径场",
+          "lat": 23.136,
+          "lon": 113.344,
+          "status": "pending"
+        },
+        {
+          "id": "scnu-shipai-gate",
+          "name": "石牌校区东南门广场",
+          "lat": 23.1352,
+          "lon": 113.346,
+          "status": "pending"
+        },
+        {
+          "id": "scnu-shipai-plaza",
+          "name": "文化广场",
+          "lat": 23.138,
+          "lon": 113.3455,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdut-dongfeng",
+      "school": "广东工业大学",
+      "campus": "东风路校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.131,
+        "lon": 113.293
+      },
+      "radius_m": 400,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gdut-dongfeng-track",
+          "name": "东风路校区田径场",
+          "lat": 23.1302,
+          "lon": 113.2922,
+          "status": "pending"
+        },
+        {
+          "id": "gdut-dongfeng-gym",
+          "name": "东风路校区体育馆",
+          "lat": 23.1318,
+          "lon": 113.294,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdufs-baiyun",
+      "school": "广东外语外贸大学",
+      "campus": "白云山校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "广州市"
+      },
+      "center": {
+        "lat": 23.2005,
+        "lon": 113.2955
+      },
+      "radius_m": 650,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算",
+        "updated_at": "2026-12-17"
+      },
+      "spots": [
+        {
+          "id": "gdufs-baiyun-track",
+          "name": "白云山校区田径场",
+          "lat": 23.1995,
+          "lon": 113.2945,
+          "status": "pending"
+        },
+        {
+          "id": "gdufs-baiyun-plaza",
+          "name": "图书馆前广场",
+          "lat": 23.2012,
+          "lon": 113.2962,
+          "status": "pending"
+        }
       ]
     }
   ]

@@ -18,32 +18,58 @@ const Duration bleScanTimeout = Duration(seconds: 4);
 List<int> encodeBleRoomOffer({
   required RunRoom room,
   required String campusName,
+  Map<String, String>? summary,
 }) {
-  final note = room.note;
-  if (note == null || note.isEmpty) {
+  final note = room.note ?? '';
+  final summaryMap = <String, String>{...?summary};
+
+  List<int>? tryFit(String noteText, Map<String, String> summaryText) {
     final bytes = encodeLanOffer(
-      room: room.copyWith(note: ''),
+      room: room.copyWith(note: noteText),
       campusName: campusName,
+      summary: summaryText.isEmpty ? null : summaryText,
     );
-    if (bytes.length <= bleMaxOfferBytes) return bytes;
-    throw ArgumentError('房间内容过长，无法通过蓝牙共享');
+    return bytes.length <= bleMaxOfferBytes ? bytes : null;
   }
 
-  final runes = note.runes.toList();
-  var length = runes.length;
+  // 先尝试用完整备注 + 摘要；放不下时优先保留备注，逐项裁短摘要。
+  final direct = tryFit(note, summaryMap);
+  if (direct != null) return direct;
+
+  final noteRunes = note.runes.toList();
+  var length = noteRunes.length;
   while (true) {
-    final candidate = length <= 0
+    final String candidate = length <= 0
         ? ''
-        : String.fromCharCodes(runes.take(length));
-    final bytes = encodeLanOffer(
-      room: room.copyWith(note: candidate),
-      campusName: campusName,
-    );
-    if (bytes.length <= bleMaxOfferBytes) return bytes;
+        : String.fromCharCodes(noteRunes.take(length));
+    // 摘要整体放不下时逐项去掉最短 / 截断，直到符合 480 字节上限。
+    final trimmedSummary = <String, String>{...summaryMap};
+    var summaryFit = tryFit(candidate, trimmedSummary);
+    while (summaryFit == null && trimmedSummary.isNotEmpty) {
+      final keys = trimmedSummary.keys.toList();
+      var drop = keys.last;
+      for (final key in keys) {
+        if (trimmedSummary[key]!.length < trimmedSummary[drop]!.length) {
+          drop = key;
+        }
+      }
+      final value = trimmedSummary[drop]!;
+      if (value.length <= 2) {
+        trimmedSummary.remove(drop);
+      } else {
+        trimmedSummary[drop] = value.substring(0, value.length - 1);
+      }
+      summaryFit = tryFit(candidate, trimmedSummary);
+    }
+    if (summaryFit != null) return summaryFit;
     if (length == 0) {
       throw ArgumentError('房间内容过长，无法通过蓝牙共享');
     }
-    final overflow = bytes.length - bleMaxOfferBytes;
+    final probe = encodeLanOffer(
+      room: room.copyWith(note: candidate),
+      campusName: campusName,
+    );
+    final overflow = probe.length - bleMaxOfferBytes;
     length = (length - (overflow ~/ 3 + 1)).clamp(0, length - 1);
   }
 }

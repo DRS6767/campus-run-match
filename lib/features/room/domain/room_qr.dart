@@ -6,9 +6,21 @@ import 'run_room.dart';
 /// 房间二维码文本：复用局域网 offer 的 JSON 字段与校验，不带设备 ID。
 const String roomQrPrefix = 'campusrun:room:1:';
 
-String encodeRoomQrText({required RunRoom room, required String campusName}) {
+String encodeRoomQrText({
+  required RunRoom room,
+  required String campusName,
+  Map<String, String>? hostSummary,
+  String? hostAddress,
+  int? hostPort,
+}) {
   final offerJson = utf8.decode(
-    encodeLanOffer(room: room, campusName: campusName),
+    encodeLanOffer(
+      room: room,
+      campusName: campusName,
+      summary: hostSummary,
+      hostAddress: hostAddress,
+      hostPort: hostPort,
+    ),
   );
   return '$roomQrPrefix$offerJson';
 }

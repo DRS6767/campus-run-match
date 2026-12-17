@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：v0.1 设计稿（2026-12-16）· 本轮只做设计，不写业务代码
+> 状态：M46 实现说明（2026-12-17）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -625,3 +625,47 @@ dev_dependencies:
 - M44 备注：`RunGoalStore.clear()` / `WeeklyGoalStore.clear()` / `AppearanceStore.clear()` + `AppearanceController.reset()` / `CampusDataCache.clear()` + `CampusDataUpdater.clearCache()` / `CampusSelectionController.clearLocalData()` / `LocalFilesCleaner` 各自捕获异常，任一项失败不影响其它清理；`SettingsPage` 新增可选 `filesCleaner` 便于测试，`_confirmClearLocalData` 先清校区与缓存，再并发清记录、房间、目标、外观与导出目录；不改变既有存储键名与数据格式。
 - M45 验收：快速匹配时附近无兼容池 → 本机创建匹配池（`startAt = now`、`matchUntil = now + timeWindow`、`expiresAt = now + 24h`、joinedCount 1）并自动开启局域网 UDP + 蓝牙 BLE 前台广播；附近存在兼容池（同校区、未过期、池未关闭、未满员、时间窗与距离 / 配速范围有交集）→ 自动发 join 并被房主接受后成为成员（只读、每 15 秒心跳续期、退出只释放名额不删房间）；附近房间页点一下直接加入并进入房间详情（显示成员人数、可退出；满员 / 过期 / 已解散 / 未收到确认弹窗说明），不是只读旁观；房主详情页成员加入 / 退出 / 租约过期时人数实时更新并落盘；纯本地离线可用，不新增任何权限，不部署 Worker、无云配置；液态玻璃：主 / 次按钮、空状态次操作、底部 tab 栏为玻璃质感且不引入新依赖，桌面 / 组件测试不破坏；只构建 arm64-v8a APK；`dart analyze` 0 issue、`flutter test --timeout 30s` 全过（新增 `local_room_match_test` 15 条，删除 cloud 测试并适配受影响测试）。
 - M45 备注：`joined_rooms_v1` 里只保存房间公开快照 + 随机成员令牌 + 房主地址 / 端口 / 蓝牙外设 id；成员令牌每设备随机生成，房主 `LocalRoomHostSession` 只保存活跃成员 token 与到期时间（45 秒租约，15 秒 sweep），不上传任何身份信息；`CompositeNearbyRoomJoiner` 仅当首选通道返回 `unavailable`（超时 / 发不出去）时尝试另一通道，房主明确拒绝（full / expired / not_found / invalid）不再重试；`RoomDetailPage` 退出页面或停止共享时释放 session 与定时器，无残留 timer；`GlassSurface` 背景层与高光层均包 `IgnorePointer`、`Stack(fit: StackFit.passthrough)` 保证按钮在紧约束下整块可点。
+
+
+---
+
+## M46：资料引导、审批流、房间聊天室、真正液态玻璃与大学城数据
+
+### 1. 首次启动资料引导（仅本机）
+- 新增 `lib/features/profile/`：`UserProfile`、`ProfileStore`（SharedPreferences `profile_v1`）、`ProfileController`、`ProfileSetupPage`。
+- 用户名必填（≤20 字）；选填：所属大学、学院、专业、班级、姓名/昵称、QQ、微信（各 ≤40 字）。
+- 整体开关 `showOverall` + 逐项开关 `fieldVisible`；`visibleSummary()` 只输出已授权且非空字段（用户名始终保留）。
+- 资料只存本机、不上传；设置页「我的资料」可再次编辑；加入申请只携带授权展示字段。
+- 定位页在权限拒绝 / 定位关闭 / 空闲时均提供「手动选择校区」，定位匹配按范围推荐候选，不卡死在「无法定位」。
+
+### 2. 广州大学城校区数据
+- `assets/data/campuses.json` 扩充为 16 个校区、42 个集合点（中大东校园、华工、华师、广大、广工、广外、广中医、广药、星海、广医番禺，以及中大南校园、华工五山、华师石牌、广工东风路、广外白云等），全部 `status = pending`、`source.type = manual`（公开地图估算，待核验）。
+- `dart run tool/validate_campus_data.dart` 校验 schema 通过；OSM 署名 © OpenStreetMap contributors (ODbL) 保留。
+
+### 3. 组队与审批
+- 入口：「快速匹配」与「我要当房主」。快速匹配第一个匹配到的人创建房间成为房主；后续搜索者看到房主备注与资料摘要，提交申请后进入待审批。
+- 房主端 `LocalRoomHostSession(requireApproval: true)` 维护 `pending` / `rejected` / `expired` 状态（`pendingTtl = 120s`），可同意 / 拒绝；同意后才计入人数，拒绝或过期通过 `LanJoinAck.reason` 回传并在成员端提示。
+- 房主修改备注通过 `updateRoom()` 立即生效并随下一次 offer 广播给搜索者。
+
+### 4. 房间内置聊天室（局域网 UDP + 蓝牙 BLE，无服务器）
+- 协议：`room_chat.dart` 定义 `ChatLimits.lan`（≤600 字、单帧 ≤900B）、`ChatLimits.ble`（≤20 字、单帧 ≤180B，超出截断并提示）；JSON 分片帧 `{app,v,type:'chat',code,token,id,from,i,n,p}`，`ChatReassembler` 按 `token:id` 重组、30s TTL 清理并带最近 256 条消息 id 去重。
+- 局域网：`UdpLanRoomAnnouncer` / `LanRoomChatService` 通过 UDP 单播与房主转发实现多成员广播；房主校验成员令牌并转发给其他成员端点。
+- 蓝牙：复用 join 特征，`BleRoomChatService` 每 1200ms 轮询携带最多 2 个分片（载荷 ≤460B），收到 ack 后清队列；待发队列上限 12 帧，失败保留待下轮重试；超长消息截断提示「蓝牙 BLE 单条最多 20 字，已截断后分段发送」。
+- 聊天消息只在会话内保留，不落盘上传；退出 / 解散 / 停止共享后停止通道并释放资源。
+- 借鉴开源方案（仅设计思路，不复制代码）：Google Nearby（Apache-2.0）、android-BluetoothChat（Apache-2.0）、OpenPeerChat-flutter（AGPL-3.0）、Simple LAN Chat（未声明许可证）、flutter_nearby_connections（BSD-2-Clause）、FlutterBluePlus / bluetooth_low_energy（MIT/自定义许可）。
+- 运行约束：不新增权限，不引入服务器 / 云依赖，继续沿用同一 Wi-Fi 与蓝牙 BLE 前台直连。
+
+### 5. iOS 26/27 液态玻璃 UI
+- 基于 Flutter 同架构开源项目调研（sdegenaar/liquid_glass_widgets、whynotmake-it/flutter_liquid_glass、berkaycatak/adaptive_platform_ui 等）重做 `lib/core/widgets/glass.dart`，以 `BackdropFilter` 模糊 + 渐变高光 + 折射风格描边 / 阴影实现玻璃质感，应用到 dock / 底部 tab 栏、导航栏、按钮、卡片与弹层；新增 `test/glass_ui_test.dart` 断言玻璃效果。
+- 保持原有设计约束：4 档字号、8 的倍数间距、唯一 accent、无红色。
+
+### 6. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 全过；只构建并交付 arm64-v8a APK。
+
+
+### 7. M46 追加：附近发现「能用的都加上」（纯本地，无服务器）
+- **mDNS / DNS-SD（Android + iOS 跨平台）**：新增纯 Dart `lib/features/room/data/mdns_discovery.dart`，服务类型 `_campusrun._udp.local`，发布 PTR / SRV / TXT(`code`、`v`) / A 记录，查询后对房主端口发单播 UDP probe 取 `LanOffer`；Android `MainActivity.kt` 提供 `campus_run_match/multicast` 的 `MulticastLock` 获取 / 释放，Manifest 仅新增普通权限 `CHANGE_WIFI_MULTICAST_STATE`（不涉及定位、无需运行时申请）；iOS `Info.plist` 增加 `NSBonjourServices = [_campusrun._udp, _campusrun._tcp]`（复用已有 `NSLocalNetworkUsageDescription`，首次自动弹本地网络授权）。组播被拦 / 无权限时静默降级，不影响 UDP 广播、BLE 或二维码。
+- **二维码 / 房间码直达**：`LanOffer` 增加可选 `host` / `port` 字段（局域网 IPv4 + 发现端口，不含设备 ID），房主二维码携带授权资料摘要与局域网直连信息；扫码页 `ScanRoomQrPage` 在二维码带地址且仓库支持 `RoomNearbyJoinable` 时直接走局域网 join（含待审批 / 已满 / 拒绝 / 过期提示），旧二维码（无地址）仍保持只读详情兼容；也可继续手输 6 位房间码或分享房间文字。
+- **统一发现与多通道选择**：`CompositeNearbyRoomFinder` 并行跑 UDP、mDNS、BLE，同一房间多通道只保留一个，优先可直连通道（UDP > mDNS > BLE）；结果继续按同校区 / 未过期 / 未满员过滤；房主 `UdpLanRoomAnnouncer` 同时开启 UDP、BLE 与 mDNS 广播；附近房间页标注「Wi-Fi / mDNS / 蓝牙」来源，搜不到时提示改用房间码、二维码或手机热点。
+- **Wi-Fi Direct（Android）评估**：Android 原生 `WifiP2pManager` DNS-SD 发现需要 `CHANGE_WIFI_STATE` / `ACCESS_WIFI_STATE` / `NEARBY_WIFI_DEVICES`（旧系统还需定位权限），且发现后必须再进行 P2P 建组 / GroupOwner 连接与自定义 socket 传输才能加入房间和聊天，工程量与机型差异大；为遵守「不申请无关定位权限、不新增多余权限」约束，本轮不启用，现由 UDP + mDNS + BLE + 二维码承担发现，后续可单独立项原生 P2P 通道并保留自动降级。
+- **Multipeer Connectivity（iOS）评估**：仅 Apple 设备互通，需要在 Xcode 工程加入 Swift 原生 `MCNearbyServiceAdvertiser` / `MCNearbyServiceBrowser` 通过 MethodChannel 桥接，并声明 `NSBonjourServices` 服务类型；当前构建环境为 Windows 无法编译验证 iOS 原生，本轮明确降级为 mDNS + UDP + BLE + 二维码（Info.plist 已配置 Bonjour 服务，可供后续接入）。

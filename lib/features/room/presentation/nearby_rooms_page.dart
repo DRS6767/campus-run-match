@@ -7,7 +7,9 @@ import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/secondary_button.dart';
 import '../data/ble_room_finder.dart';
 import '../data/composite_nearby_room_finder.dart';
+import '../data/mdns_discovery.dart';
 import '../data/lan_room_finder.dart';
+import '../../profile/domain/user_profile.dart';
 import '../data/room_repository.dart';
 import 'room_detail_page.dart';
 import 'room_text.dart';
@@ -57,6 +59,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
     if (campusId == null) return lan;
     return CompositeNearbyRoomFinder(
       lan: lan,
+      mdns: MdnsNearbyRoomFinder(),
       ble: BleNearbyRoomFinder(campusId: campusId),
     );
   }
@@ -109,7 +112,8 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
   String _joinFailureMessage(String? reason) {
     return switch (reason) {
       'full' => '房间已满员，换一个附近房间试试。',
-      'expired' => '房间已过期，换一个附近房间试试。',
+      'expired' => '房间已过期或加入申请已过期，换一个附近房间试试。',
+      'rejected' => '房主拒绝了你的加入申请，换一个附近房间试试。',
       'not_found' => '房主已解散房间，或已经不在附近了。',
       _ => '没有收到房主确认：请靠近对方（同一 Wi-Fi 或蓝牙 10–50 米）再试一次。',
     };
@@ -153,6 +157,26 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
     if (!mounted) return;
     setState(() => _joiningCode = null);
     final joined = outcome.room;
+    if (outcome.pending) {
+      final pendingRoom = joined ?? item.room;
+      final leftPending = await Navigator.of(context).push<Object?>(
+        CupertinoPageRoute<Object?>(
+          builder: (_) => RoomDetailPage(
+            room: pendingRoom,
+            campusName: item.campusName,
+            repository: repository,
+            clock: widget.clock,
+            pendingApproval: true,
+            hostSummary: outcome.hostSummary.isNotEmpty
+                ? outcome.hostSummary
+                : item.hostSummary,
+            matchNotice: '已提交加入申请，等待房主审批；同意后自动进入房间，被拒绝或过期会提示。',
+          ),
+        ),
+      );
+      if (leftPending == true && mounted) unawaited(_search());
+      return;
+    }
     if (!outcome.ok || joined == null) {
       await _showJoinFailure(outcome.reason);
       if (mounted) unawaited(_search());
@@ -166,6 +190,9 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
           repository: repository,
           clock: widget.clock,
           joinedMember: true,
+          hostSummary: outcome.hostSummary.isNotEmpty
+              ? outcome.hostSummary
+              : item.hostSummary,
           matchNotice: '已加入附近房间，当前 ${joined.joinedCount} / ${joined.maxMembers} 人。',
         ),
       ),
@@ -199,7 +226,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
             const CupertinoActivityIndicator(),
             const SizedBox(height: AppSpacing.s2),
             Text(
-              '正在搜索同一 Wi-Fi 与附近蓝牙房间…',
+              '正在并行搜索同一 Wi-Fi（UDP / mDNS）与附近蓝牙房间…',
               style: AppText.caption.copyWith(color: c.textSecondary),
             ),
           ],
@@ -266,13 +293,31 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
                           '${item.room.joinedCount}/${item.room.maxMembers}人 · '
                           '出发 ${formatRoomDateTime(item.room.startAt)} · '
                           '${roomDistancePaceText(item.room)} · '
-                          '${item.source == NearbyRoomSource.ble ? '蓝牙' : 'Wi-Fi'}',
+                          '${item.source == NearbyRoomSource.ble ? '蓝牙' : item.source == NearbyRoomSource.mdns ? 'mDNS' : 'Wi-Fi'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.caption.copyWith(
                             color: c.textSecondary,
                           ),
                         ),
+                        if ((item.room.note ?? '').trim().isNotEmpty)
+                          Text(
+                            '备注：${item.room.note}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        if (UserProfile.summaryRows(item.hostSummary).isNotEmpty)
+                          Text(
+                            '房主：${UserProfile.summaryRows(item.hostSummary).map((r) => '${r.label} ${r.value}').join(' · ')}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -299,7 +344,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
         ),
         const SizedBox(height: AppSpacing.s2),
         Text(
-          '点一下直接加入：房主确认名额后进入房间，退出只释放名额。仅同一 Wi-Fi 或蓝牙 10–50 米内（前台）可见；对方关闭共享或离开房间详情页后可能消失。',
+          '点一下直接加入：房主确认名额后进入房间，退出只释放名额。支持同一 Wi-Fi（UDP / mDNS）与蓝牙 10–50 米前台发现；同一房间多通道只显示一个。若搜不到，可改用房间码、扫房间二维码，或开手机热点重试。',
           textAlign: TextAlign.center,
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),

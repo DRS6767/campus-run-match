@@ -33,6 +33,7 @@ class BleNearbyRoomFinder implements NearbyRoomFinder {
         campusName: offer.campusName,
         source: NearbyRoomSource.ble,
         blePeripheralId: device.id,
+        hostSummary: offer.hostSummary,
       );
     }
     final rooms = results.values.toList()

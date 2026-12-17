@@ -23,12 +23,20 @@ class RoomQrPage extends StatefulWidget {
     super.key,
     required this.room,
     required this.campusName,
+    this.hostSummary,
+    this.hostAddress,
+    this.hostPort,
     this.exporter,
     this.pngRenderer,
   });
 
   final RunRoom room;
   final String campusName;
+
+  /// 可选：局域网直连信息（含在二维码里，绕开组播被拦的场景）。
+  final Map<String, String>? hostSummary;
+  final String? hostAddress;
+  final int? hostPort;
 
   /// 测试可注入假导出器；正常写成 PNG 并调系统分享。
   final RoomQrExporter? exporter;
@@ -70,6 +78,9 @@ class _RoomQrPageState extends State<RoomQrPage> {
         data: encodeRoomQrText(
           room: widget.room,
           campusName: widget.campusName,
+          hostSummary: widget.hostSummary,
+          hostAddress: widget.hostAddress,
+          hostPort: widget.hostPort,
         ),
         foreground: c.qrForeground,
         background: c.qrBackground,
@@ -99,7 +110,13 @@ class _RoomQrPageState extends State<RoomQrPage> {
     final c = AppColors.of(context);
     final room = widget.room;
     final campusName = widget.campusName;
-    final data = encodeRoomQrText(room: room, campusName: campusName);
+    final data = encodeRoomQrText(
+      room: room,
+      campusName: campusName,
+      hostSummary: widget.hostSummary,
+      hostAddress: widget.hostAddress,
+      hostPort: widget.hostPort,
+    );
     return CupertinoPageScaffold(
       backgroundColor: c.bg,
       navigationBar: CupertinoNavigationBar(
