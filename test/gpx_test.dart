@@ -141,6 +141,32 @@ void main() {
       expect(gpxFileName(_session(id: 'abc_123-OK')), 'run_abc_123-OK.gpx');
       expect(escapeXml('&<>"\''), '&amp;&lt;&gt;&quot;&apos;');
     });
+
+    test('GPX 文件写入：大轨迹点记录走后台 isolate 并完整写出所有 trkpt', () async {
+      final root = await Directory.systemTemp.createTemp('run_gpx_export_');
+      addTearDown(() async {
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+      final startedAt = DateTime.utc(2026, 12, 17, 0, 30);
+      final points = [
+        for (var i = 0; i < 200; i++)
+          RunPoint(
+            coordinate: Coordinate(23.0392 + i * 0.0001, 113.3845),
+            accuracyM: 8,
+            tMs: startedAt.millisecondsSinceEpoch + i * 5000,
+          ),
+      ];
+      final session = _session(id: 'run_gpx_big', points: points);
+      final file = await writeRunGpxExport(root, session);
+
+      expect(file.existsSync(), isTrue);
+      expect(file.path, contains('${Platform.pathSeparator}exports'));
+      expect(file.path.endsWith('run_run_gpx_big.gpx'), isTrue);
+      final xml = await file.readAsString();
+      expect('<trkpt '.allMatches(xml).length, 200);
+      expect(xml, startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'));
+      expect(xml.trimRight(), endsWith('</gpx>'));
+    });
   });
 
   testWidgets('详情页显示日期 / 三项数据 / 轨迹地图，点击导出调用导出器', (tester) async {

@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M83 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M84 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1238,3 +1238,13 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **309 条全部通过**（新增「轨迹点超过阈值时保存走后台 isolate，大记录仍完整落盘并可读回」）；构建并交付仅含 `arm64-v8a` 的 M83 APK。
+
+---
+
+## M84：GPX 导出拼接与写盘放入后台 Isolate
+
+### 1. 长轨迹 GPX 导出不阻塞 UI
+- 新增顶层 `writeRunGpxExport(root, session)` 统一 GPX 输出路径：轨迹点达到 128 时通过 `Isolate.run` 在后台执行 `buildRunGpx` XML 拼接与建目录 / flush 写盘，小记录直接写盘；`ShareGpxExporter` 改为复用该函数后再调用系统分享，行为与文件路径（`<documents>/exports/run_<id>.gpx`）保持不变。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **310 条全部通过**（新增「GPX 文件写入：大轨迹点记录走后台 isolate 并完整写出所有 trkpt」）；构建并交付仅含 `arm64-v8a` 的 M84 APK。
