@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M72 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M73 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1095,3 +1095,18 @@ dev_dependencies:
 
 ### 4. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **298 条全部通过**（新增 `test/room_chat_panel_test.dart` 2 条）；构建并交付仅含 `arm64-v8a` 的 M72 APK。
+
+---
+
+## M73：跑步追踪零重复分配与最新分段增量缓存
+
+### 1. 只读视图复用
+- `RunTrackingController.points` 由每次访问 `List.unmodifiable(_points)`（整表复制）改为复用同一个 `UnmodifiableListView<RunPoint>`；每秒计时刷新不再复制整份轨迹点列表。
+- `RunSplitAccumulator.splits` 同样复用 `UnmodifiableListView<RunSplit>`，控制器 `splits` 保持只读语义且零分配。
+
+### 2. 最新分段差值增量维护
+- `RunSplitAccumulator` 在完成新一公里时顺手记录 `latestComparison`（与 `compareSplits` 同样的忽略无效分段口径），跑步页状态栏直接读取，不再每秒获取分段列表并调用 `compareSplits` 排序计算。
+- 跑步地图 `_RunTrackMap.didUpdateWidget` 改用「上次绘制末点」身份判断新增轨迹点，兼容复用的只读视图，避免旧/新 widget 指向同一视图而漏掉自动跟随。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **300 条全部通过**（新增 `test/run_tracking_cache_test.dart` 2 条）；构建并交付仅含 `arm64-v8a` 的 M73 APK。

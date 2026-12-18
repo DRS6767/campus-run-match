@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -7,6 +8,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/geo/geo_utils.dart';
 import '../../campus/domain/location_fix.dart';
 import '../../location/data/location_service.dart';
+import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 import '../domain/run_split_accumulator.dart';
 import 'run_list_controller.dart';
@@ -31,6 +33,8 @@ class RunTrackingController extends ChangeNotifier {
   RunTrackingStatus _status = RunTrackingStatus.starting;
   LocationFailureKind? _failureKind;
   final List<RunPoint> _points = <RunPoint>[];
+  late final UnmodifiableListView<RunPoint> _pointsView =
+      UnmodifiableListView<RunPoint>(_points);
   double _distanceM = 0;
   int _durationS = 0;
   DateTime? _startedAt;
@@ -41,10 +45,12 @@ class RunTrackingController extends ChangeNotifier {
 
   RunTrackingStatus get status => _status;
   LocationFailureKind? get failureKind => _failureKind;
-  List<RunPoint> get points => List.unmodifiable(_points);
+  List<RunPoint> get points => _pointsView;
   double get distanceM => _distanceM;
   int get durationS => _durationS;
   List<RunSplit> get splits => _splitAccumulator.splits;
+  SplitComparison? get latestSplitComparison =>
+      _splitAccumulator.latestComparison;
 
   double get avgPaceSPerKm =>
       RunSession.paceSPerKm(distanceM: _distanceM, durationS: _durationS);

@@ -1,3 +1,6 @@
+import 'dart:collection';
+
+import 'run_insights.dart';
 import 'run_session.dart';
 
 /// 按累计距离切出完整 1 公里分段：每次传入一段新增距离与该点累计有效用时，
@@ -8,11 +11,18 @@ class RunSplitAccumulator {
 
   final double kmMeters;
   final List<RunSplit> _splits = <RunSplit>[];
+  late final UnmodifiableListView<RunSplit> _splitsView =
+      UnmodifiableListView<RunSplit>(_splits);
   double _distanceM = 0;
   double _lastElapsedS = 0;
   double _lastBoundaryElapsedS = 0;
+  int? _lastValidSplitDurationS;
+  SplitComparison? _latestComparison;
 
-  List<RunSplit> get splits => List.unmodifiable(_splits);
+  List<RunSplit> get splits => _splitsView;
+
+  /// 最新一公里的分段与相对上一有效分段的差值，只在完成新分段时更新。
+  SplitComparison? get latestComparison => _latestComparison;
 
   double get distanceM => _distanceM;
 
@@ -39,12 +49,23 @@ class RunSplitAccumulator {
       final boundaryElapsed =
           startElapsed + (endElapsed - startElapsed) * fraction;
       final duration = (boundaryElapsed - _lastBoundaryElapsedS).round();
-      _splits.add(
-        RunSplit(
-          index: _splits.length + 1,
-          durationS: duration < 0 ? 0 : duration,
-        ),
+      final normalizedDuration = duration < 0 ? 0 : duration;
+      final split = RunSplit(
+        index: _splits.length + 1,
+        durationS: normalizedDuration,
       );
+      _splits.add(split);
+      int? deltaFromPreviousS;
+      if (normalizedDuration > 0 && _lastValidSplitDurationS != null) {
+        deltaFromPreviousS = normalizedDuration - _lastValidSplitDurationS!;
+      }
+      _latestComparison = SplitComparison(
+        split: split,
+        deltaFromPreviousS: deltaFromPreviousS,
+      );
+      if (normalizedDuration > 0) {
+        _lastValidSplitDurationS = normalizedDuration;
+      }
       _lastBoundaryElapsedS = boundaryElapsed;
     }
     _distanceM = nextDistance;

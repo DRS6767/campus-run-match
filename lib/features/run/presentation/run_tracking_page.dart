@@ -18,7 +18,6 @@ import '../application/run_list_controller.dart';
 import '../application/run_tracking_controller.dart';
 import '../data/run_goal_store.dart';
 import '../domain/run_goal.dart';
-import '../domain/run_insights.dart';
 import '../domain/run_session.dart';
 
 /// 跑步页：三列大数字（距离 / 时长 / 配速）+ 轨迹小地图 + 暂停 / 结束。
@@ -529,12 +528,7 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                               ),
                             );
                           }
-                          final splitComparisons = compareSplits(
-                            _tracking.splits,
-                          );
-                          final latestSplit = splitComparisons.isEmpty
-                              ? null
-                              : splitComparisons.last;
+                          final latestSplit = _tracking.latestSplitComparison;
                           if (latestSplit == null) {
                             return const SizedBox.shrink();
                           }
@@ -740,8 +734,10 @@ class _RunTrackMapState extends State<_RunTrackMap> {
   @override
   void didUpdateWidget(covariant _RunTrackMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.points.length != oldWidget.points.length &&
-        widget.points.isNotEmpty) {
+    final points = widget.points;
+    // points 是控制器复用的只读视图，旧 widget 持有的也是同一个视图，
+    // 不能比较新旧长度；改用上次实际绘制的末点判断是否新增了轨迹点。
+    if (points.isNotEmpty && !identical(points.last, _cachedLastPoint)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fitToPoints();
       });
