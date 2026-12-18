@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M75 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M76 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1136,3 +1136,14 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **301 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M75 APK。
+
+---
+
+## M76：历史记录后台 Isolate 解析
+
+### 1. 不阻塞 UI 线程加载记录
+- `RunRepository.list()` 在发现的 `.json` 记录文件超过 4 个时，通过 `Isolate.run` 把文件读取、JSON 解码与 `RunSession.fromJson` 放到后台 isolate 执行，完成后返回按 `startedAt` 倒序排列的记录列表；少量文件（≤4）仍在当前 isolate 直接读取，避免无谓的 isolate 启动开销。
+- 后台解析继续按每批最多 8 个文件并发读取，并跳过损坏 JSON、非文件条目与非 `.json` 文件；M75 新增的 20 条记录跨批次回归测试同时覆盖该 isolate 路径。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **301 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M76 APK。
