@@ -136,7 +136,10 @@ class CampusSelectionController extends ChangeNotifier {
     _isRefreshing = true;
     _notify();
     try {
-      final result = await updater.refresh(knownEtag: _currentEtag);
+      final result = await updater.refresh(
+        knownEtag: _currentEtag,
+        minimumUpdatedAt: _dataUpdatedAt,
+      );
       switch (result) {
         case CampusRemoteNotModified():
           return CampusRefreshOutcome.upToDate;

@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M98 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M99 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1435,3 +1435,15 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` 全部通过；`dart run tool/validate_campus_data.dart` 输出「131 个校区、361 个集合点」；构建并交付仅含 `arm64-v8a` 的 M98 APK。
+
+---
+
+## M99：远程旧版本校区数据不降级本机新数据
+
+### 1. 问题与修复
+- 背景：M97 只处理了本地缓存与内置数据的优先级；但后台刷新 / 手动检查更新收到远程 200 时，`CampusDataUpdater.refresh` 会无条件写缓存并让控制器切到远程数据。如果远程 CDN / Workers 仍停留在旧版本（`updated_at` 早于随包内置或本地已缓存版本），就会把 131 个校区的新数据降级回旧数据并覆盖缓存。
+- 修复：`CampusDataUpdater.refresh` 增加可选参数 `minimumUpdatedAt`，解码远程响应后若 `dataset.updatedAt.compareTo(minimumUpdatedAt) < 0`，直接返回 `CampusRemoteNotModified`（不写缓存、不覆盖已有 ETag）；`CampusSelectionController._refreshRemote` 传入当前 `_dataUpdatedAt`。相同日期或更新的远程数据仍按原逻辑应用。
+- 不新增依赖、权限与存储键；不清缓存、不改变 M97 的启动优先级与 ETag 条件请求流程。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **438 条全部通过**（`campus_remote_data_test` 新增「远程旧版本 200 不降级本机新数据，也不污染缓存」：远程返回 `2026-12-17` 旧数据时来源保持 bundled、版本保持 `2026-12-18`、首校与数量仍为内置数据、缓存未被写入，随后手动刷新仍返回 upToDate）；构建并交付仅含 `arm64-v8a` 的 M99 APK。

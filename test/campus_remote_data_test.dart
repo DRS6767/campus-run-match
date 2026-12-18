@@ -209,6 +209,33 @@ void main() {
     expect(fetcher.etags, ['"stale"']);
   });
 
+  test('远程旧版本 200 不降级本机新数据，也不污染缓存', () async {
+    final staleRemote = _remoteRaw(updatedAt: '2026-12-17', school: '旧远程大学');
+    final fetcher = _FakeRemoteFetcher(
+      (etag, call) async =>
+          CampusFetchUpdated(body: staleRemote, etag: '"old"'),
+    );
+    final controller = CampusSelectionController(
+      repository: _FakeCampusRepository(_bundledDataset),
+      updater: CampusDataUpdater(fetcher: fetcher),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.ensureLoaded();
+    await _waitForRefresh(controller);
+
+    expect(controller.dataOrigin, CampusDataOrigin.bundled);
+    expect(controller.dataUpdatedAt, '2026-12-18');
+    expect(
+      controller.campuses.first.school,
+      _bundledDataset.campuses.first.school,
+    );
+    expect(controller.campuses, hasLength(_bundledDataset.campuses.length));
+    final cached = await const CampusDataCache().read();
+    expect(cached, isNull);
+    expect(await controller.refreshCampusData(), CampusRefreshOutcome.upToDate);
+  });
+
   test('远程 200：校验通过后应用并写缓存；下次带新 ETag 收到 304', () async {
     final remote = _remoteRaw();
     final fetcher = _FakeRemoteFetcher((etag, call) async {

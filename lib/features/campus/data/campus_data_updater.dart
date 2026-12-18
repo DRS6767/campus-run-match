@@ -48,7 +48,12 @@ class CampusDataUpdater {
     }
   }
 
-  Future<CampusRemoteUpdateResult> refresh({String? knownEtag}) async {
+  /// [minimumUpdatedAt] 用于防止旧版本远程数据把本机更新的数据降级：
+  /// 远程 `updated_at` 严格早于该值时视为无需更新，不写缓存。
+  Future<CampusRemoteUpdateResult> refresh({
+    String? knownEtag,
+    String? minimumUpdatedAt,
+  }) async {
     try {
       final fetched = await fetcher.fetch(etag: knownEtag);
       switch (fetched) {
@@ -56,6 +61,11 @@ class CampusDataUpdater {
           return const CampusRemoteNotModified();
         case CampusFetchUpdated(:final body, :final etag):
           final dataset = CampusDataset.decode(body);
+          if (minimumUpdatedAt != null &&
+              minimumUpdatedAt.isNotEmpty &&
+              dataset.updatedAt.compareTo(minimumUpdatedAt) < 0) {
+            return const CampusRemoteNotModified();
+          }
           await cache.write(body: body, etag: etag);
           return CampusRemoteUpdated(dataset: dataset, etag: etag);
       }
