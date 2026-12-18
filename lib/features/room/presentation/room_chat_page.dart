@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -155,6 +156,13 @@ class RoomChatPage extends StatefulWidget {
 
 enum _ChatPanel { emoji, actions }
 
+class _JumpToLatestState {
+  const _JumpToLatestState({this.unread = 0, this.visible = false});
+
+  final int unread;
+  final bool visible;
+}
+
 const List<String> _emojis = <String>[
   '😀',
   '😄',
@@ -202,16 +210,16 @@ class _RoomChatPageState extends State<RoomChatPage> {
   final TextEditingController _input = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
+  final ValueNotifier<_ChatPanel?> _panel = ValueNotifier<_ChatPanel?>(null);
+  final ValueNotifier<String?> _toast = ValueNotifier<String?>(null);
+  final ValueNotifier<String?> _systemNotice = ValueNotifier<String?>(null);
+  final ValueNotifier<_JumpToLatestState> _jump =
+      ValueNotifier<_JumpToLatestState>(const _JumpToLatestState());
 
-  _ChatPanel? _panel;
-  String? _toast;
   Timer? _toastTimer;
-  String? _systemNotice;
   Timer? _systemNoticeTimer;
   int _lastMessageCount = 0;
   int _lastJoinedCount = 0;
-  int _unreadWhileAway = 0;
-  bool _showJumpToLatest = false;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -241,6 +249,10 @@ class _RoomChatPageState extends State<RoomChatPage> {
     _scroll.dispose();
     _inputFocus.dispose();
     _input.dispose();
+    _panel.dispose();
+    _toast.dispose();
+    _systemNotice.dispose();
+    _jump.dispose();
     super.dispose();
   }
 
@@ -255,9 +267,9 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   void _showSystemNotice(String message) {
     _systemNoticeTimer?.cancel();
-    setState(() => _systemNotice = message);
+    _systemNotice.value = message;
     _systemNoticeTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _systemNotice = null);
+      if (mounted) _systemNotice.value = null;
     });
   }
 
@@ -271,32 +283,36 @@ class _RoomChatPageState extends State<RoomChatPage> {
       if (atBottom) {
         _jumpToLatest(animate: true);
       } else {
-        setState(() {
-          _unreadWhileAway += grew;
-          _showJumpToLatest = true;
-        });
+        _jump.value = _JumpToLatestState(
+          unread: _jump.value.unread + grew,
+          visible: true,
+        );
       }
     } else if (count < _lastMessageCount) {
       _lastMessageCount = count;
     }
   }
 
+  void _resetJump() {
+    if (_jump.value.unread != 0 || _jump.value.visible) {
+      _jump.value = const _JumpToLatestState();
+    }
+  }
+
   void _onScroll() {
     if (!_scroll.hasClients || !mounted) return;
+    final jump = _jump.value;
     final atBottom = _scroll.offset <= 80;
-    if (atBottom && (_unreadWhileAway > 0 || _showJumpToLatest)) {
-      setState(() {
-        _unreadWhileAway = 0;
-        _showJumpToLatest = false;
-      });
-    } else if (!atBottom && !_showJumpToLatest && _scroll.offset > 160) {
-      setState(() => _showJumpToLatest = true);
+    if (atBottom && (jump.unread > 0 || jump.visible)) {
+      _resetJump();
+    } else if (!atBottom && !jump.visible && _scroll.offset > 160) {
+      _jump.value = _JumpToLatestState(unread: jump.unread, visible: true);
     }
   }
 
   void _onFocusChanged() {
-    if (_inputFocus.hasFocus && _panel != null && mounted) {
-      setState(() => _panel = null);
+    if (_inputFocus.hasFocus && _panel.value != null && mounted) {
+      _panel.value = null;
     }
   }
 
@@ -315,32 +331,25 @@ class _RoomChatPageState extends State<RoomChatPage> {
     } else {
       _scroll.jumpTo(0);
     }
-    if (_unreadWhileAway > 0 || _showJumpToLatest) {
-      setState(() {
-        _unreadWhileAway = 0;
-        _showJumpToLatest = false;
-      });
-    }
+    _resetJump();
   }
 
   void _dismissPanelsAndKeyboard() {
     if (_inputFocus.hasFocus) _inputFocus.unfocus();
-    if (_panel != null) setState(() => _panel = null);
+    if (_panel.value != null) _panel.value = null;
   }
 
   void _flash(String message) {
     _toastTimer?.cancel();
-    if (mounted) setState(() => _toast = message);
+    if (mounted) _toast.value = message;
     _toastTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) setState(() => _toast = null);
+      if (mounted) _toast.value = null;
     });
   }
 
   void _toggleEmojiPanel() {
     _inputFocus.unfocus();
-    setState(() {
-      _panel = _panel == _ChatPanel.emoji ? null : _ChatPanel.emoji;
-    });
+    _panel.value = _panel.value == _ChatPanel.emoji ? null : _ChatPanel.emoji;
   }
 
   void _toggleActionPanel() {
@@ -349,9 +358,9 @@ class _RoomChatPageState extends State<RoomChatPage> {
       _flash(widget.disconnectedHint ?? '等待聊天通道连接…');
       return;
     }
-    setState(() {
-      _panel = _panel == _ChatPanel.actions ? null : _ChatPanel.actions;
-    });
+    _panel.value = _panel.value == _ChatPanel.actions
+        ? null
+        : _ChatPanel.actions;
   }
 
   void _onVoiceTap() {
@@ -562,6 +571,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final controller = widget.controller;
     return CupertinoPageScaffold(
       backgroundColor: c.chatBg,
       child: Stack(
@@ -573,49 +583,80 @@ class _RoomChatPageState extends State<RoomChatPage> {
                 builder: (context, room, _) => _buildNavBar(context, c, room),
               ),
               Expanded(
-                child: ValueListenableBuilder<RunRoom>(
-                  valueListenable: widget.roomListenable,
-                  builder: (context, room, _) => ListenableBuilder(
-                    listenable: widget.controller,
-                    builder: (context, _) => _buildBody(context, c, room),
-                  ),
+                child: Column(
+                  children: <Widget>[
+                    ValueListenableBuilder<RunRoom>(
+                      valueListenable: widget.roomListenable,
+                      builder: (context, room, _) => ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (controller.connected) _buildNoticeBar(c, room),
+                            if (!controller.connected) _buildDisconnectedBar(c),
+                            if (controller.hint != null)
+                              _buildHintBar(c, controller.hint!),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge(<Listenable>[
+                          controller.messagesRevision,
+                          widget.roomListenable,
+                        ]),
+                        builder: (context, _) =>
+                            _buildMessageArea(c, widget.roomListenable.value),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              ValueListenableBuilder<int>(
-                valueListenable: widget.controller.connectionRevision,
-                builder: (context, _, _) => _buildComposer(context, c),
+              ListenableBuilder(
+                listenable: Listenable.merge(<Listenable>[
+                  controller.connectionRevision,
+                  _panel,
+                ]),
+                builder: (context, _) => _buildComposer(context, c),
               ),
             ],
           ),
-          if (_toast != null)
-            Positioned(
-              left: 24,
-              right: 24,
-              bottom: _panel != null ? 264 : 96,
-              child: IgnorePointer(
-                child: Center(
-                  child: Container(
-                    key: const ValueKey('chat-toast'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.toastBackground,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      _toast!,
-                      textAlign: TextAlign.center,
-                      style: AppText.caption.copyWith(
-                        color: c.toastForeground,
-                        fontWeight: FontWeight.w500,
+          ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[_toast, _panel]),
+            builder: (context, _) {
+              final toast = _toast.value;
+              if (toast == null) return const SizedBox.shrink();
+              return Positioned(
+                left: 24,
+                right: 24,
+                bottom: _panel.value != null ? 264 : 96,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      key: const ValueKey('chat-toast'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.toastBackground,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        toast,
+                        textAlign: TextAlign.center,
+                        style: AppText.caption.copyWith(
+                          color: c.toastForeground,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -695,18 +736,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildBody(BuildContext context, AppColors c, RunRoom room) {
-    final controller = widget.controller;
-    return Column(
-      children: <Widget>[
-        if (controller.connected) _buildNoticeBar(c, room),
-        if (!controller.connected) _buildDisconnectedBar(c),
-        if (controller.hint != null) _buildHintBar(c, controller.hint!),
-        Expanded(child: _buildMessageArea(c, room)),
-      ],
     );
   }
 
@@ -848,6 +877,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                   reverse: true,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
+                  scrollCacheExtent: ScrollCacheExtent.pixels(600),
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
@@ -871,83 +901,94 @@ class _RoomChatPageState extends State<RoomChatPage> {
                   },
                 ),
         ),
-        if (_systemNotice != null)
-          Positioned(
-            top: 8,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  key: const ValueKey('chat-system-notice'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.bgSecondary.withValues(alpha: 0.86),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: c.separator.withValues(alpha: 0.6),
-                      width: 0.5,
+        ListenableBuilder(
+          listenable: _systemNotice,
+          builder: (context, _) {
+            final notice = _systemNotice.value;
+            if (notice == null) return const SizedBox.shrink();
+            return Positioned(
+              top: 8,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    key: const ValueKey('chat-system-notice'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
                     ),
-                  ),
-                  child: Text(
-                    _systemNotice!,
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (_showJumpToLatest)
-          Positioned(
-            right: 12,
-            bottom: 10,
-            child: GestureDetector(
-              key: const ValueKey('chat-jump-latest'),
-              onTap: () => _jumpToLatest(animate: true),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: c.bgSecondary,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: c.separator.withValues(alpha: 0.8),
-                    width: 0.5,
-                  ),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: c.glassShadow,
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
-                      CupertinoIcons.arrow_down,
-                      size: 14,
-                      color: c.chatSend,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _unreadWhileAway > 0 ? '$_unreadWhileAway 条新消息' : '回到最新',
-                      style: AppText.caption.copyWith(
-                        color: c.textPrimary,
-                        fontWeight: FontWeight.w600,
+                    decoration: BoxDecoration(
+                      color: c.bgSecondary.withValues(alpha: 0.86),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: c.separator.withValues(alpha: 0.6),
+                        width: 0.5,
                       ),
                     ),
-                  ],
+                    child: Text(
+                      notice,
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
+        ),
+        ValueListenableBuilder<_JumpToLatestState>(
+          valueListenable: _jump,
+          builder: (context, jump, _) {
+            if (!jump.visible) return const SizedBox.shrink();
+            return Positioned(
+              right: 12,
+              bottom: 10,
+              child: GestureDetector(
+                key: const ValueKey('chat-jump-latest'),
+                onTap: () => _jumpToLatest(animate: true),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.bgSecondary,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: c.separator.withValues(alpha: 0.8),
+                      width: 0.5,
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: c.glassShadow,
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        CupertinoIcons.arrow_down,
+                        size: 14,
+                        color: c.chatSend,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        jump.unread > 0 ? '${jump.unread} 条新消息' : '回到最新',
+                        style: AppText.caption.copyWith(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -1129,6 +1170,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   Widget _buildComposer(BuildContext context, AppColors c) {
     final controller = widget.controller;
+    final panel = _panel.value;
     final connected = controller.connected;
     final placeholder = connected
         ? '发消息…'
@@ -1186,9 +1228,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _sendFromInput(),
                             onTap: () {
-                              if (_panel != null) {
-                                setState(() => _panel = null);
-                              }
+                              if (_panel.value != null) _panel.value = null;
                             },
                           ),
                         ),
@@ -1196,7 +1236,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                       const SizedBox(width: 4),
                       _ComposerIconButton(
                         key: const ValueKey('chat-emoji'),
-                        icon: _panel == _ChatPanel.emoji
+                        icon: panel == _ChatPanel.emoji
                             ? CupertinoIcons.keyboard
                             : CupertinoIcons.smiley,
                         color: c.textPrimary,
@@ -1210,7 +1250,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                           if (!hasText || !connected) {
                             return _ComposerIconButton(
                               key: const ValueKey('chat-plus'),
-                              icon: _panel == _ChatPanel.actions
+                              icon: panel == _ChatPanel.actions
                                   ? CupertinoIcons.keyboard
                                   : CupertinoIcons.plus_circle,
                               color: c.textPrimary,
@@ -1261,8 +1301,8 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     ],
                   ),
                 ),
-                if (_panel == _ChatPanel.emoji) _buildEmojiPanel(c),
-                if (_panel == _ChatPanel.actions) _buildActionPanel(c),
+                if (panel == _ChatPanel.emoji) _buildEmojiPanel(c),
+                if (panel == _ChatPanel.actions) _buildActionPanel(c),
               ],
             ),
           ),
@@ -1385,7 +1425,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
           HapticFeedback.selectionClick();
           if (action.key != 'chat-action-info' &&
               action.key != 'chat-action-code') {
-            setState(() => _panel = null);
+            _panel.value = null;
           }
           action.onTap();
         },

@@ -310,9 +310,29 @@ void main() {
     await _openChatPage(tester);
 
     // 表情面板：点选表情写入输入框，退格删除。
+    final titleBeforePanel = tester.widget<Text>(
+      find.byKey(const ValueKey('chat-title')),
+    );
+    final bubbleBeforePanel = tester.widget(
+      find.byKey(const ValueKey('chat-message-0')),
+    );
     await tester.tap(find.byKey(const ValueKey('chat-emoji')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-emoji-panel')), findsOneWidget);
+    expect(
+      identical(
+        tester.widget<Text>(find.byKey(const ValueKey('chat-title'))),
+        titleBeforePanel,
+      ),
+      isTrue,
+    );
+    expect(
+      identical(
+        tester.widget(find.byKey(const ValueKey('chat-message-0'))),
+        bubbleBeforePanel,
+      ),
+      isTrue,
+    );
     await tester.tap(find.byKey(const ValueKey('chat-emoji-0')));
     await tester.pump();
     expect(
@@ -510,6 +530,72 @@ void main() {
 
     await tester.pump(const Duration(seconds: 4));
     expect(find.byKey(const ValueKey('chat-system-notice')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    roomNotifier.dispose();
+    controller.dispose();
+  });
+
+  testWidgets('上翻历史时新消息显示回到最新与未读数，点击回到底部', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final roomNotifier = ValueNotifier<RunRoom>(_room());
+    final controller = RoomChatController();
+    final channel = _FakeChatChannel();
+    for (var i = 0; i < 30; i++) {
+      channel.receive(
+        RoomChatMessage(
+          id: 'history-$i',
+          from: i.isEven ? '小明' : '房主',
+          text: '历史消息 $i',
+          at: _now.add(Duration(minutes: i)),
+        ),
+      );
+    }
+    controller.attach(channel);
+    controller.setSelfName('阿升');
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: RoomChatPage(
+          roomListenable: roomNotifier,
+          campusName: '广州大学 · 大学城校区',
+          controller: controller,
+          isHost: false,
+          hostName: '房主',
+          selfName: '阿升',
+          clock: () => _now.add(const Duration(hours: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('chat-message-list')),
+      const Offset(0, 500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-jump-latest')), findsOneWidget);
+
+    channel.receive(
+      RoomChatMessage(
+        id: 'new-1',
+        from: '小明',
+        text: '我先到田径场了',
+        at: _now.add(const Duration(hours: 1)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-jump-latest')), findsOneWidget);
+    expect(find.text('1 条新消息'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chat-jump-latest')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-jump-latest')), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

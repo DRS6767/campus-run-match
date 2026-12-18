@@ -23,6 +23,7 @@ class RoomChatController extends ChangeNotifier {
   String? _hint;
   String _selfName = '我';
   final ValueNotifier<int> _connectionRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> _messagesRevision = ValueNotifier<int>(0);
 
   RoomChatChannel? get channel => _channel;
 
@@ -38,6 +39,9 @@ class RoomChatController extends ChangeNotifier {
 
   /// 通道连接 / 启动 / 发送状态版本：输入区只监听它，不随新消息重建。
   ValueListenable<int> get connectionRevision => _connectionRevision;
+
+  /// 消息列表版本：消息区只监听它，提示条变化不重建消息列表。
+  ValueListenable<int> get messagesRevision => _messagesRevision;
 
   /// 全屏群聊关闭期间收到的未读消息数。
   int get unread => _unread;
@@ -84,6 +88,7 @@ class RoomChatController extends ChangeNotifier {
       }
     }
     _subscription = channel.messages.listen(_onMessage);
+    _bumpMessages();
     _bumpConnection();
     _notify();
   }
@@ -93,6 +98,7 @@ class RoomChatController extends ChangeNotifier {
     _messages.add(message);
     _messagesView = null;
     if (!_viewing && !message.mine) _unread++;
+    _bumpMessages();
     _notify();
   }
 
@@ -156,6 +162,10 @@ class RoomChatController extends ChangeNotifier {
     if (!_disposed) _connectionRevision.value++;
   }
 
+  void _bumpMessages() {
+    if (!_disposed) _messagesRevision.value++;
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -169,6 +179,7 @@ class RoomChatController extends ChangeNotifier {
     _channel = null;
     if (channel != null) unawaited(_stopSilently(channel));
     _connectionRevision.dispose();
+    _messagesRevision.dispose();
     super.dispose();
   }
 }
