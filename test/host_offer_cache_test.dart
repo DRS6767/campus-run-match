@@ -89,4 +89,66 @@ void main() {
     expect(view.single.text, '出发啦');
     expect(() => view.add(view.first), throwsA(isA<UnsupportedError>()));
   });
+
+  test('申请列表复用已排序只读缓存，申请状态变化时失效重算', () {
+    var now = DateTime.utc(2026, 12, 18, 10);
+    final session = LocalRoomHostSession(
+      room: _room(),
+      campusName: '广州大学',
+      clock: () => now,
+      requireApproval: true,
+      pendingTtl: const Duration(seconds: 30),
+    );
+    addTearDown(session.dispose);
+
+    final empty = session.applicants;
+    expect(session.applicants, same(empty));
+    expect(empty, isEmpty);
+
+    session.handleJoin('token-bbbb', profile: {'nickname': '小红'});
+    final withFirst = session.applicants;
+    expect(withFirst, isNot(same(empty)));
+    expect(session.applicants, same(withFirst));
+    expect(withFirst.single.token, 'token-bbbb');
+    expect(
+      () => withFirst.add(withFirst.first),
+      throwsA(isA<UnsupportedError>()),
+    );
+
+    now = now.add(const Duration(seconds: 1));
+    session.handleJoin('token-cccc', profile: {'nickname': '小刚'});
+    final withBoth = session.applicants;
+    expect(withBoth, isNot(same(withFirst)));
+    expect(withBoth.map((a) => a.token).toList(), ['token-cccc', 'token-bbbb']);
+
+    // 同意移除申请、拒绝更新状态都会立即失效缓存。
+    expect(session.approve('token-bbbb'), isTrue);
+    final afterApprove = session.applicants;
+    expect(afterApprove, isNot(same(withBoth)));
+    expect(afterApprove.single.token, 'token-cccc');
+
+    expect(session.reject('token-cccc'), isTrue);
+    final afterReject = session.applicants;
+    expect(afterReject, isNot(same(afterApprove)));
+    expect(afterReject.single.status, 'rejected');
+
+    // 待审批申请超过 TTL 后 sweep 置为过期，再过 2 倍 TTL 被清理并通知刷新。
+    now = now.add(const Duration(seconds: 1));
+    session.handleJoin('token-dddd', profile: {'nickname': '小刚'});
+    final withPending = session.applicants;
+    expect(withPending.first.token, 'token-dddd');
+    now = now.add(const Duration(seconds: 31));
+    session.sweep();
+    final afterExpire = session.applicants;
+    expect(afterExpire, isNot(same(withPending)));
+    expect(afterExpire.first.status, 'expired');
+    now = now.add(const Duration(seconds: 31));
+    session.sweep();
+    final afterClean = session.applicants;
+    expect(afterClean, isNot(same(afterExpire)));
+    expect(afterClean.single.token, 'token-cccc');
+
+    session.handleLeave('token-cccc');
+    expect(session.applicants, isEmpty);
+  });
 }

@@ -166,6 +166,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   final Set<String> _chatMessageIds = <String>{};
   final ValueNotifier<int> _chatMessagesRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> _chatComposerRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> _applicantsRevision = ValueNotifier<int>(0);
   final TextEditingController _chatInput = TextEditingController();
   bool _chatSending = false;
   String? _chatHint;
@@ -502,6 +503,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _chatInput.dispose();
     _chatMessagesRevision.dispose();
     _chatComposerRevision.dispose();
+    _applicantsRevision.dispose();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
@@ -555,7 +557,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       hostSummary: hostSummary,
       onRoomChanged: _onHostRoomChanged,
       onApplicantsChanged: () {
-        if (mounted) setState(() {});
+        if (mounted) _applicantsRevision.value++;
       },
     );
     _session = session;
@@ -885,76 +887,89 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     );
   }
 
-  List<Widget> _buildApplicantsPanel(AppColors c) {
+  Widget _buildApplicantsPanel(AppColors c) {
     final session = _session;
     if (session == null) {
-      return <Widget>[
-        const SizedBox(height: AppSpacing.s3),
-        Text(
-          '加入申请',
-          key: const ValueKey('applicants-title'),
-          style: AppText.title.copyWith(color: c.textPrimary),
-        ),
-        const SizedBox(height: AppSpacing.s1),
-        Text(
-          '正在开启附近共享，稍后即可在这里查看并审批加入申请。',
-          key: const ValueKey('applicants-empty'),
-          style: AppText.caption.copyWith(color: c.textSecondary),
-        ),
-      ];
-    }
-    final applicants = session.applicants;
-    final pendingCount = applicants
-        .where((item) => item.status == 'pending')
-        .length;
-    return <Widget>[
-      const SizedBox(height: AppSpacing.s3),
-      Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              '加入申请',
-              key: const ValueKey('applicants-title'),
-              style: AppText.title.copyWith(color: c.textPrimary),
-            ),
-          ),
+          const SizedBox(height: AppSpacing.s3),
           Text(
-            pendingCount > 0 ? '待审批 $pendingCount 人' : '暂无申请',
-            key: const ValueKey('applicants-count'),
-            style: AppText.caption.copyWith(
-              color: pendingCount > 0 ? c.accent : c.textSecondary,
-            ),
+            '加入申请',
+            key: const ValueKey('applicants-title'),
+            style: AppText.title.copyWith(color: c.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          Text(
+            '正在开启附近共享，稍后即可在这里查看并审批加入申请。',
+            key: const ValueKey('applicants-empty'),
+            style: AppText.caption.copyWith(color: c.textSecondary),
           ),
         ],
-      ),
-      const SizedBox(height: AppSpacing.s1),
-      Text(
-        pendingCount > 0
-            ? '有附近跑友申请加入，请查看对方授权展示的资料后选择同意或拒绝；同意后才计入人数。'
-            : '附近跑友申请加入后会显示在这里；房主同意后才进入房间和聊天室。',
-        key: const ValueKey('applicants-hint'),
-        style: AppText.caption.copyWith(color: c.textSecondary),
-      ),
-      const SizedBox(height: AppSpacing.s1),
-      if (applicants.isNotEmpty)
-        GlassCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < applicants.length; i++) ...[
-                if (i > 0) const IosFormSeparator(),
-                _ApplicantBlock(
-                  key: ValueKey('applicant-${applicants[i].token}'),
-                  applicant: applicants[i],
-                  onApprove: () => _approveApplicant(applicants[i].token),
-                  onReject: () => _rejectApplicant(applicants[i].token),
+      );
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: _applicantsRevision,
+      builder: (context, _, _) {
+        final session = _session;
+        if (session == null) return const SizedBox.shrink();
+        final applicants = session.applicants;
+        final pendingCount = applicants
+            .where((item) => item.status == 'pending')
+            .length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: AppSpacing.s3),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '加入申请',
+                    key: const ValueKey('applicants-title'),
+                    style: AppText.title.copyWith(color: c.textPrimary),
+                  ),
+                ),
+                Text(
+                  pendingCount > 0 ? '待审批 $pendingCount 人' : '暂无申请',
+                  key: const ValueKey('applicants-count'),
+                  style: AppText.caption.copyWith(
+                    color: pendingCount > 0 ? c.accent : c.textSecondary,
+                  ),
                 ),
               ],
-            ],
-          ),
-        ),
-    ];
+            ),
+            const SizedBox(height: AppSpacing.s1),
+            Text(
+              pendingCount > 0
+                  ? '有附近跑友申请加入，请查看对方授权展示的资料后选择同意或拒绝；同意后才计入人数。'
+                  : '附近跑友申请加入后会显示在这里；房主同意后才进入房间和聊天室。',
+              key: const ValueKey('applicants-hint'),
+              style: AppText.caption.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s1),
+            if (applicants.isNotEmpty)
+              GlassCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < applicants.length; i++) ...[
+                      if (i > 0) const IosFormSeparator(),
+                      _ApplicantBlock(
+                        key: ValueKey('applicant-${applicants[i].token}'),
+                        applicant: applicants[i],
+                        onApprove: () => _approveApplicant(applicants[i].token),
+                        onReject: () => _rejectApplicant(applicants[i].token),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   void _approveApplicant(String token) {
@@ -1301,7 +1316,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                     const SizedBox(height: AppSpacing.s3),
                     _buildPendingPanel(c),
                   ],
-                  if (_isHostRoom) ..._buildApplicantsPanel(c),
+                  if (_isHostRoom) _buildApplicantsPanel(c),
                   ..._buildChatPanel(c),
                   const SizedBox(height: AppSpacing.s3),
                   if (_showArrival) ...[

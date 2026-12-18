@@ -257,6 +257,7 @@ class LocalRoomHostSession {
   final int _baseCount;
   final Map<String, _Member> _members = <String, _Member>{};
   final Map<String, _ApplicantState> _applicants = <String, _ApplicantState>{};
+  List<RoomApplicant>? _applicantsCache;
   Timer? _sweepTimer;
   bool _disposed = false;
   bool _started = false;
@@ -281,7 +282,12 @@ class LocalRoomHostSession {
       (_baseCount + _members.length).clamp(1, _room.maxMembers);
 
   /// 当前待审批 / 最近被拒绝或过期的申请人列表（供房主界面展示）。
+  ///
+  /// 申请状态变化时失效重算；页面因其它状态（房间编辑、复制房间码等）重建
+  /// 时复用同一份已排序只读列表，避免重复构造与排序。
   List<RoomApplicant> get applicants {
+    final cached = _applicantsCache;
+    if (cached != null) return cached;
     final list = _applicants.values
         .map(
           (item) => RoomApplicant(
@@ -293,7 +299,9 @@ class LocalRoomHostSession {
         )
         .toList();
     list.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
-    return list;
+    final result = List<RoomApplicant>.unmodifiable(list);
+    _applicantsCache = result;
+    return result;
   }
 
   List<RoomApplicant> get pendingApplicants =>
@@ -420,6 +428,7 @@ class LocalRoomHostSession {
     if (applicant != null && applicant.status == 'rejected') {
       if (now.difference(applicant.requestedAt) > pendingTtl) {
         _applicants.remove(token);
+        _applicantsCache = null;
       } else {
         return _ack(accepted: false, reason: 'rejected');
       }
@@ -461,6 +470,7 @@ class LocalRoomHostSession {
     }
     if (memberCount >= _room.maxMembers) return false;
     _applicants.remove(token);
+    _applicantsCache = null;
     _members[token] = _Member(
       token: token,
       lastSeen: _clock(),
@@ -519,16 +529,20 @@ class LocalRoomHostSession {
         // 过期的拒绝记录交由下次 handleJoin 清理。
       }
     });
+    final applicantCountBefore = _applicants.length;
     _applicants.removeWhere(
       (_, applicant) =>
           applicant.status == 'expired' &&
           now.difference(applicant.lastSeen) > pendingTtl * 2,
     );
     if (expiredMembers.isNotEmpty) _syncCount();
-    if (applicantsChanged) _notifyApplicants();
+    if (applicantsChanged || _applicants.length != applicantCountBefore) {
+      _notifyApplicants();
+    }
   }
 
   void _notifyApplicants() {
+    _applicantsCache = null;
     if (!_disposed) onApplicantsChanged?.call();
   }
 

@@ -414,8 +414,7 @@ void main() {
           repository: _FakeRoomRepository(),
           clock: () => _now,
           announcerFactory: (_) => fake,
-          bleAnnouncerFactory: (_) =>
-              _FakeBleAnnouncer(throwsOnStart: true),
+          bleAnnouncerFactory: (_) => _FakeBleAnnouncer(throwsOnStart: true),
         ),
       ),
     );
@@ -469,10 +468,7 @@ void main() {
     expect(find.byKey(const ValueKey('lan-share-status')), findsOneWidget);
 
     await tester.pumpWidget(
-      CupertinoApp(
-        theme: AppTheme.light(),
-        home: const SizedBox.shrink(),
-      ),
+      CupertinoApp(theme: AppTheme.light(), home: const SizedBox.shrink()),
     );
     await tester.pumpAndSettle();
     expect(fake.stops, 2, reason: '退出页面停止共享');
@@ -490,7 +486,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_textOf(tester, 'nearby-rooms-count'), '附近发现 1 个房间 · 点开看备注，申请后等房主同意');
+    expect(
+      _textOf(tester, 'nearby-rooms-count'),
+      '附近发现 1 个房间 · 点开看备注，申请后等房主同意',
+    );
     expect(find.byKey(const ValueKey('nearby-room-123456')), findsOneWidget);
     expect(find.text('广州大学 · 大学城校区 · 田径场'), findsOneWidget);
 
@@ -585,5 +584,54 @@ void main() {
     expect(find.text('附近房间'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-room-654321')), findsOneWidget);
     expect(finder.calls, 1);
+  });
+
+  testWidgets('房主收到新申请只局部刷新申请区，不重建房间头部', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    LocalRoomHostSession? captured;
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: RoomDetailPage(
+          room: _room(),
+          campusName: '广州大学 · 大学城校区',
+          repository: _FakeRoomRepository(),
+          clock: () => _now,
+          hostSummary: const <String, String>{'username': '房主'},
+          announcerFactory: (session) {
+            captured = session;
+            return _FakeAnnouncer();
+          },
+          bleAnnouncerFactory: (_) => _FakeBleAnnouncer(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(captured, isNotNull);
+    expect(find.byKey(const ValueKey('applicants-count')), findsOneWidget);
+
+    final codeBefore = tester.widget<Text>(
+      find.byKey(const ValueKey('room-code')),
+    );
+    final ack = captured!.handleJoin(
+      'token-dddd',
+      profile: const <String, String>{'nickname': '小红'},
+    );
+    expect(ack.reason, 'pending');
+    await tester.pump();
+
+    expect(find.text('待审批 1 人'), findsOneWidget);
+    expect(find.byKey(const ValueKey('applicant-token-dddd')), findsOneWidget);
+    expect(
+      identical(
+        codeBefore,
+        tester.widget<Text>(find.byKey(const ValueKey('room-code'))),
+      ),
+      isTrue,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 }
