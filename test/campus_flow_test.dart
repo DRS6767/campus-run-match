@@ -103,8 +103,9 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
 }
 
-
-final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+final String _seededProfile = ProfileStore.encode(
+  const UserProfile(username: '测试跑友'),
+);
 
 void main() {
   setUpAll(() {
@@ -114,7 +115,9 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
+    SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
+    });
   });
 
   testWidgets('候选 → 确认 sheet → 校区主页；重启后仍记住且不自动定位 / 不弹窗', (tester) async {
@@ -292,6 +295,43 @@ void main() {
     expect(find.text('没有找到这个校区'), findsNothing);
   });
 
+  testWidgets('搜索页城市筛选：点深圳只看深圳校区，叠加关键词继续收窄', (tester) async {
+    final controller = _newController();
+    addTearDown(controller.dispose);
+    await controller.ensureLoaded();
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: CampusSearchPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('city-filter-all')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('city-filter-深圳市')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('search-result-szu-yuehai')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
+
+    await tester.enterText(find.byType(CupertinoSearchTextField), '南方科技');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-result-sustech')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-result-szu-yuehai')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('city-filter-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('search-result-sustech')), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
+  });
+
   testWidgets('设置：重置校区后回到未定位状态', (tester) async {
     _seedSelection('gzdx-dxc');
     final fake = _FakeLocationService([_fixAt(_gzdxCenter)]);
@@ -333,7 +373,10 @@ void main() {
 
     await tester.tap(find.text('清除本地数据'));
     await tester.pumpAndSettle();
-    expect(find.text('将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。'), findsOneWidget);
+    expect(
+      find.text('将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();

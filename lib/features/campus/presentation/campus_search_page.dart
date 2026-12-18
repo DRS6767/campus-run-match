@@ -30,6 +30,7 @@ class CampusSearchPage extends StatefulWidget {
 class _CampusSearchPageState extends State<CampusSearchPage> {
   final TextEditingController _queryController = TextEditingController();
   String _query = '';
+  String? _city;
 
   @override
   void dispose() {
@@ -37,23 +38,40 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
     super.dispose();
   }
 
-  List<Campus> _results() {
+  List<Campus> _visibleCampuses() => widget.controller.campuses
+      .where((campus) => campus.status != CampusStatus.rejected)
+      .toList(growable: false);
+
+  List<String> _cities() {
+    final cities = <String>[];
+    for (final campus in _visibleCampuses()) {
+      if (campus.city.isNotEmpty && !cities.contains(campus.city)) {
+        cities.add(campus.city);
+      }
+    }
+    return cities;
+  }
+
+  List<Campus> _results(String? activeCity) {
     final q = _query.trim().toLowerCase();
-    final all = widget.controller.campuses.where(
-      (campus) => campus.status != CampusStatus.rejected,
-    );
-    if (q.isEmpty) return all.toList();
-    return all.where((campus) {
-      final haystack = [
-        campus.school,
-        campus.campusName,
-        campus.city,
-        campus.district,
-        campus.province,
-        campus.displayName,
-      ].join(' ').toLowerCase();
-      return haystack.contains(q);
-    }).toList();
+    final all = _visibleCampuses();
+    final scoped = activeCity == null
+        ? all
+        : all.where((campus) => campus.city == activeCity);
+    if (q.isEmpty) return scoped.toList(growable: false);
+    return scoped
+        .where((campus) {
+          final haystack = [
+            campus.school,
+            campus.campusName,
+            campus.city,
+            campus.district,
+            campus.province,
+            campus.displayName,
+          ].join(' ').toLowerCase();
+          return haystack.contains(q);
+        })
+        .toList(growable: false);
   }
 
   Future<void> _pick(Campus campus) async {
@@ -80,7 +98,9 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final results = _results();
+    final cities = _cities();
+    final activeCity = _city != null && cities.contains(_city) ? _city : null;
+    final results = _results(activeCity);
     return LiquidGlassPage(
       title: '搜索校区',
       child: SafeArea(
@@ -97,13 +117,18 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
                 controller: _queryController,
                 autofocus: true,
                 onChanged: (value) => setState(() => _query = value),
-                placeholder: '搜索学校或校区',
+                placeholder: '搜索学校、校区或城市',
                 style: AppText.body.copyWith(color: c.textPrimary),
                 placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
                 itemColor: c.textTertiary,
                 backgroundColor: c.bgSecondary,
                 borderRadius: BorderRadius.circular(AppRadius.s),
               ),
+            ),
+            _CityFilterBar(
+              cities: cities,
+              activeCity: activeCity,
+              onChanged: (city) => setState(() => _city = city),
             ),
             Expanded(
               child: results.isEmpty
@@ -137,6 +162,96 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CityFilterBar extends StatelessWidget {
+  const _CityFilterBar({
+    required this.cities,
+    required this.activeCity,
+    required this.onChanged,
+  });
+
+  final List<String> cities;
+  final String? activeCity;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <(String?, String)>[
+      (null, '全部'),
+      for (final city in cities) (city, city),
+    ];
+    return SizedBox(
+      height: AppSpacing.minTouch,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+        itemCount: entries.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s1),
+        itemBuilder: (context, index) {
+          final (value, label) = entries[index];
+          return _CityChip(
+            key: ValueKey('city-filter-${value ?? 'all'}'),
+            label: label,
+            selected: value == activeCity,
+            onTap: () => onChanged(value),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CityChip extends StatelessWidget {
+  const _CityChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, AppSpacing.minTouch),
+      pressedOpacity: 0.6,
+      onPressed: () {
+        if (selected) return;
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? c.accent : c.bgSecondary,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: selected ? c.accent : c.separator,
+              width: 0.5,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: AppText.caption.copyWith(
+              color: selected ? c.onAccent : c.textSecondary,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
         ),
       ),
     );
