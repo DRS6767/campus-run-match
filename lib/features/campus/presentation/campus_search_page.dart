@@ -31,6 +31,7 @@ class CampusSearchPage extends StatefulWidget {
 class _CampusSearchPageState extends State<CampusSearchPage> {
   final TextEditingController _queryController = TextEditingController();
   String _query = '';
+  String? _province;
   String? _city;
   CampusSearchIndex? _index;
 
@@ -74,9 +75,17 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final index = _ensureIndex();
-    final cities = index.cities;
+    final activeProvince =
+        _province != null && index.provinces.contains(_province)
+        ? _province
+        : null;
+    final cities = index.citiesIn(activeProvince);
     final activeCity = _city != null && cities.contains(_city) ? _city : null;
-    final results = index.search(query: _query, city: activeCity);
+    final results = index.search(
+      query: _query,
+      province: activeProvince,
+      city: activeCity,
+    );
     return LiquidGlassPage(
       title: '搜索校区',
       child: SafeArea(
@@ -101,9 +110,24 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
                 borderRadius: BorderRadius.circular(AppRadius.s),
               ),
             ),
-            _CityFilterBar(
-              cities: cities,
-              activeCity: activeCity,
+            _FilterBar(
+              keyPrefix: 'province-filter',
+              entries: [
+                (null, '全部'),
+                for (final province in index.provinces)
+                  (province, CampusSearchIndex.provinceShortName(province)),
+              ],
+              active: activeProvince,
+              onChanged: (province) => setState(() {
+                _province = province;
+                _city = null;
+              }),
+            ),
+            _FilterBar(
+              keyPrefix: 'city-filter',
+              listKey: ValueKey('city-filter-list-${activeProvince ?? 'all'}'),
+              entries: [(null, '全部'), for (final city in cities) (city, city)],
+              active: activeCity,
               onChanged: (city) => setState(() => _city = city),
             ),
             Expanded(
@@ -144,36 +168,37 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   }
 }
 
-class _CityFilterBar extends StatelessWidget {
-  const _CityFilterBar({
-    required this.cities,
-    required this.activeCity,
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({
+    required this.keyPrefix,
+    required this.entries,
+    required this.active,
     required this.onChanged,
+    this.listKey,
   });
 
-  final List<String> cities;
-  final String? activeCity;
+  final String keyPrefix;
+  final Key? listKey;
+  final List<(String?, String)> entries;
+  final String? active;
   final ValueChanged<String?> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final entries = <(String?, String)>[
-      (null, '全部'),
-      for (final city in cities) (city, city),
-    ];
     return SizedBox(
       height: AppSpacing.minTouch,
       child: ListView.separated(
+        key: listKey,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
         itemCount: entries.length,
         separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s1),
         itemBuilder: (context, index) {
           final (value, label) = entries[index];
-          return _CityChip(
-            key: ValueKey('city-filter-${value ?? 'all'}'),
+          return _FilterChip(
+            key: ValueKey('$keyPrefix-${value ?? 'all'}'),
             label: label,
-            selected: value == activeCity,
+            selected: value == active,
             onTap: () => onChanged(value),
           );
         },
@@ -182,8 +207,8 @@ class _CityFilterBar extends StatelessWidget {
   }
 }
 
-class _CityChip extends StatelessWidget {
-  const _CityChip({
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
     super.key,
     required this.label,
     required this.selected,

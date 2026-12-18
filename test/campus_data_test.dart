@@ -34,7 +34,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses.length, greaterThanOrEqualTo(62));
+      expect(dataset.campuses.length, greaterThanOrEqualTo(78));
       expect(
         dataset.campuses.map((c) => c.id).toSet(),
         containsAll({
@@ -95,6 +95,22 @@ void main() {
           'gduf-qingyuan',
           'hstc-xiangqiao',
           'gdufe-foshan',
+          'gxu-main',
+          'gxnu-yanshan',
+          'guet-huajiang',
+          'hainu-haidian',
+          'hainnu-longkunnan',
+          'csu-yuelushan',
+          'hnu-nan',
+          'hunnu-erliban',
+          'xtu-main',
+          'ncu-qianhu',
+          'jxnu-yaohu',
+          'jxufe-jiaoqiao',
+          'xmu-siming',
+          'fzu-qishan',
+          'fjnu-qishan',
+          'hqu-xiamen',
         }),
       );
       expect(dataset.note, contains('OpenStreetMap'));
@@ -122,6 +138,7 @@ void main() {
         '清远市',
         '潮州市',
       };
+      final provinces = <String>{};
       final cities = <String>{};
       for (final campus in dataset.campuses) {
         expect(campus.status, CampusStatus.pending);
@@ -129,14 +146,31 @@ void main() {
           campus.source.type,
           anyOf(CampusSourceType.osm, CampusSourceType.manual),
         );
-        expect(campus.province, '广东省');
         expect(campus.center.isValid, isTrue);
         expect(campus.radiusM, greaterThan(0));
         expect(campus.displayName, contains(' · '));
         expect(campus.city, isNotEmpty);
+        provinces.add(campus.province);
         cities.add(campus.city);
       }
-      expect(cities, containsAll(guangdongCities));
+      expect(
+        provinces,
+        containsAll({'广东省', '广西壮族自治区', '海南省', '湖南省', '江西省', '福建省'}),
+      );
+      expect(
+        cities,
+        containsAll({
+          ...guangdongCities,
+          '南宁市',
+          '桂林市',
+          '海口市',
+          '长沙市',
+          '湘潭市',
+          '南昌市',
+          '厦门市',
+          '福州市',
+        }),
+      );
     });
 
     test('内置资产解码结果在进程内复用', () async {
@@ -327,7 +361,10 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
       final index = CampusSearchIndex(dataset.campuses);
 
-      expect(index.cities, hasLength(21));
+      expect(index.cities, hasLength(29));
+      expect(index.provinces, hasLength(6));
+      expect(CampusSearchIndex.provinceShortName('广西壮族自治区'), '广西');
+      expect(CampusSearchIndex.provinceShortName('湖南省'), '湖南');
       expect(index.search(query: '华农').single.id, 'scau-wushan');
       expect(
         index.search(query: '深大').map((c) => c.id),
@@ -338,8 +375,24 @@ void main() {
       expect(index.search(query: '广财佛山').single.id, 'gdufe-foshan');
       expect(index.search(query: 'scau').single.id, 'scau-wushan');
       expect(index.search(city: '揭阳市').single.id, 'gdut-jieyang');
+      expect(index.search(query: '桂电').single.id, 'guet-huajiang');
+      expect(index.search(query: '厦大').single.id, 'xmu-siming');
+      expect(index.search(query: '江西师大').single.id, 'jxnu-yaohu');
       expect(index.search(query: '不存在的学校'), isEmpty);
       expect(index.search(city: '揭阳市', query: '华农'), isEmpty);
+
+      expect(index.search(province: '湖南省'), hasLength(4));
+      expect(index.citiesIn('湖南省'), ['长沙市', '湘潭市']);
+      expect(index.citiesIn('福建省'), ['厦门市', '福州市']);
+      expect(
+        index.search(province: '福建省', city: '厦门市').map((c) => c.id),
+        containsAll(['xmu-siming', 'hqu-xiamen']),
+      );
+      expect(
+        index.search(province: '广西壮族自治区', query: '师范').single.id,
+        'gxnu-yanshan',
+      );
+      expect(index.search(province: '广东省', query: '厦大'), isEmpty);
     });
 
     test('索引按原始校区列表复用', () async {

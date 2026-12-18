@@ -15,7 +15,9 @@ class CampusSearchIndex {
             .where((campus) => campus.status != CampusStatus.rejected)
             .map(_buildEntry),
       ),
-      cities = List<String>.unmodifiable(_collectCities(campuses));
+      cities = List<String>.unmodifiable(_collectCities(campuses)),
+      provinces = List<String>.unmodifiable(_collectProvinces(campuses)),
+      _citiesByProvince = _groupCitiesByProvince(campuses);
 
   /// 原始校区列表引用，用来判断远程数据刷新后是否需要重建索引。
   final List<Campus> source;
@@ -24,6 +26,16 @@ class CampusSearchIndex {
 
   /// 按数据出现顺序去重的城市列表。
   final List<String> cities;
+
+  /// 按数据出现顺序去重的省份列表。
+  final List<String> provinces;
+
+  final Map<String, List<String>> _citiesByProvince;
+
+  /// 某省下属城市；传 null 返回全部城市。
+  List<String> citiesIn(String? province) => province == null
+      ? cities
+      : (_citiesByProvince[province] ?? const <String>[]);
 
   static final RegExp _whitespace = RegExp(r'\s+');
 
@@ -73,7 +85,40 @@ class CampusSearchIndex {
     '广东石油化工学院': ['广油', 'gdupt'],
     '广东金融学院': ['广金', 'gduf'],
     '韩山师范学院': ['韩师', 'hstc'],
+    '广西大学': ['西大', 'gxu'],
+    '广西师范大学': ['广西师大', 'gxnu'],
+    '桂林电子科技大学': ['桂电', 'guet'],
+    '海南大学': ['海大', 'hnu'],
+    '海南师范大学': ['海师', 'hainnu'],
+    '中南大学': ['中南', 'csu'],
+    '湖南大学': ['湖大', 'hnu'],
+    '湖南师范大学': ['湖南师大', 'hunnu'],
+    '湘潭大学': ['湘大', 'xtu'],
+    '南昌大学': ['昌大', 'ncu'],
+    '江西师范大学': ['江西师大', 'jxnu'],
+    '江西财经大学': ['江财', 'jxufe'],
+    '厦门大学': ['厦大', 'xmu'],
+    '福州大学': ['福大', 'fzu'],
+    '福建师范大学': ['福建师大', 'fjnu'],
+    '华侨大学': ['华大', 'hqu'],
   };
+
+  /// 省份筛选胶囊用的短名，未收录的省份自动去掉行政区划后缀。
+  static String provinceShortName(String province) {
+    const known = <String, String>{
+      '广东省': '广东',
+      '广西壮族自治区': '广西',
+      '海南省': '海南',
+      '湖南省': '湖南',
+      '江西省': '江西',
+      '福建省': '福建',
+    };
+    return known[province] ??
+        province.replaceFirst(
+          RegExp(r'(壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|省|市)$'),
+          '',
+        );
+  }
 
   static String normalize(String value) =>
       value.toLowerCase().replaceAll(_whitespace, '').trim();
@@ -87,6 +132,33 @@ class CampusSearchIndex {
       }
     }
     return result;
+  }
+
+  static List<String> _collectProvinces(Iterable<Campus> campuses) {
+    final result = <String>[];
+    for (final campus in campuses) {
+      if (campus.status == CampusStatus.rejected) continue;
+      if (campus.province.isNotEmpty && !result.contains(campus.province)) {
+        result.add(campus.province);
+      }
+    }
+    return result;
+  }
+
+  static Map<String, List<String>> _groupCitiesByProvince(
+    Iterable<Campus> campuses,
+  ) {
+    final grouped = <String, List<String>>{};
+    for (final campus in campuses) {
+      if (campus.status == CampusStatus.rejected) continue;
+      if (campus.province.isEmpty || campus.city.isEmpty) continue;
+      final list = grouped.putIfAbsent(campus.province, () => <String>[]);
+      if (!list.contains(campus.city)) list.add(campus.city);
+    }
+    return {
+      for (final entry in grouped.entries)
+        entry.key: List<String>.unmodifiable(entry.value),
+    };
   }
 
   static CampusSearchEntry _buildEntry(Campus campus) {
@@ -110,11 +182,14 @@ class CampusSearchIndex {
     );
   }
 
-  /// 按城市 + 关键词过滤；关键词为空时返回该城市全部校区。
-  List<Campus> search({String query = '', String? city}) {
+  /// 按省份 + 城市 + 关键词过滤；关键词为空时返回该范围内的全部校区。
+  List<Campus> search({String query = '', String? province, String? city}) {
     final q = normalize(query);
     return entries
         .where((entry) {
+          if (province != null && entry.campus.province != province) {
+            return false;
+          }
           if (city != null && entry.campus.city != city) return false;
           return q.isEmpty || entry.haystack.contains(q);
         })

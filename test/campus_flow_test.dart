@@ -332,6 +332,69 @@ void main() {
     expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
   });
 
+  testWidgets('搜索页省份筛选：切换省份会重置城市并联动城市胶囊', (tester) async {
+    final controller = _newController();
+    addTearDown(controller.dispose);
+    await controller.ensureLoaded();
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: CampusSearchPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('province-filter-all')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('province-filter-广西壮族自治区')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('city-filter-南宁市')), findsOneWidget);
+    expect(find.byKey(const ValueKey('city-filter-桂林市')), findsOneWidget);
+    expect(find.byKey(const ValueKey('city-filter-广州市')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('search-result-gxu-main')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('city-filter-桂林市')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('search-result-gxnu-yanshan')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('search-result-guet-huajiang')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('search-result-gxu-main')), findsNothing);
+
+    // 切换到海南：旧的城市筛选应自动清空，只看海南两个校区。
+    await tester.tap(find.byKey(const ValueKey('province-filter-海南省')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('search-result-hainu-haidian')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('search-result-hainnu-longkunnan')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('search-result-gxnu-yanshan')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('province-filter-all')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('search-result-gzdx-dxc')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('city-filter-all')), findsOneWidget);
+  });
+
   testWidgets('搜索页支持高校简称与简称 + 校区组合搜索', (tester) async {
     final controller = _newController();
     addTearDown(controller.dispose);
