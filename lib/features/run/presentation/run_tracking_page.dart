@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -724,8 +726,14 @@ class _RunTrackMap extends StatefulWidget {
 class _RunTrackMapState extends State<_RunTrackMap> {
   final MapController _mapController = MapController();
   late final TileProvider _fallbackTileProvider = NetworkTileProvider();
-  int _seenPointCount = 0;
-  RunPoint? _seenLastPoint;
+
+  /// 轨迹点对应的 LatLng，只增量追加；重试 / 清空时整份重建。
+  final List<LatLng> _latLngs = <LatLng>[];
+  late final UnmodifiableListView<LatLng> _latLngsView =
+      UnmodifiableListView<LatLng>(_latLngs);
+  int _syncedPointCount = 0;
+  RunPoint? _syncedLastPoint;
+  bool _fitScheduled = false;
   int? _cachedPointCount;
   RunPoint? _cachedLastPoint;
   Coordinate? _cachedInitialCenter;
@@ -737,25 +745,44 @@ class _RunTrackMapState extends State<_RunTrackMap> {
   @override
   void initState() {
     super.initState();
-    final points = widget.tracking.points;
-    _seenPointCount = points.length;
-    _seenLastPoint = points.isEmpty ? null : points.last;
+    _syncLatLngs();
     widget.tracking.addListener(_onTrackingChanged);
+  }
+
+  /// 把新增轨迹点增量同步成 LatLng，避免每个点都重新构造整段坐标对象。
+  void _syncLatLngs() {
+    final points = widget.tracking.points;
+    final samePrefix =
+        points.length >= _syncedPointCount &&
+        (_syncedPointCount == 0 ||
+            identical(points[_syncedPointCount - 1], _syncedLastPoint));
+    if (!samePrefix) {
+      _latLngs.clear();
+      _syncedPointCount = 0;
+      _syncedLastPoint = null;
+    }
+    for (var i = _syncedPointCount; i < points.length; i++) {
+      final coordinate = points[i].coordinate;
+      _latLngs.add(LatLng(coordinate.lat, coordinate.lon));
+    }
+    _syncedPointCount = points.length;
+    _syncedLastPoint = points.isEmpty ? null : points.last;
   }
 
   void _onTrackingChanged() {
     final points = widget.tracking.points;
     final lastPoint = points.isEmpty ? null : points.last;
-    if (points.length == _seenPointCount &&
-        identical(lastPoint, _seenLastPoint)) {
+    if (points.length == _syncedPointCount &&
+        identical(lastPoint, _syncedLastPoint)) {
       return;
     }
-    _seenPointCount = points.length;
-    _seenLastPoint = lastPoint;
+    _syncLatLngs();
     if (!mounted) return;
     setState(() {});
-    if (lastPoint != null) {
+    if (lastPoint != null && !_fitScheduled) {
+      _fitScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        _fitScheduled = false;
         if (mounted) _fitToPoints();
       });
     }
@@ -767,24 +794,18 @@ class _RunTrackMapState extends State<_RunTrackMap> {
     if (!identical(oldWidget.tracking, widget.tracking)) {
       oldWidget.tracking.removeListener(_onTrackingChanged);
       widget.tracking.addListener(_onTrackingChanged);
-      final points = widget.tracking.points;
-      _seenPointCount = points.length;
-      _seenLastPoint = points.isEmpty ? null : points.last;
+      _syncLatLngs();
     }
   }
 
   void _fitToPoints() {
-    final latLngs = [
-      for (final p in widget.tracking.points)
-        LatLng(p.coordinate.lat, p.coordinate.lon),
-    ];
-    if (latLngs.isEmpty) return;
-    if (latLngs.length == 1) {
-      _mapController.move(latLngs.first, 16);
+    if (_latLngs.isEmpty) return;
+    if (_latLngs.length == 1) {
+      _mapController.move(_latLngs.first, 16);
     } else {
       _mapController.fitCamera(
         CameraFit.coordinates(
-          coordinates: latLngs,
+          coordinates: _latLngsView,
           padding: const EdgeInsets.all(AppSpacing.s4),
           maxZoom: AppConfig.mapFitMaxZoom,
         ),
@@ -841,9 +862,7 @@ class _RunTrackMapState extends State<_RunTrackMap> {
       );
       _cachedTileProvider = provider;
     }
-    final latLngs = [
-      for (final p in points) LatLng(p.coordinate.lat, p.coordinate.lon),
-    ];
+    final latLngs = _latLngsView;
 
     final startCenter = latLngs.isNotEmpty
         ? latLngs.first

@@ -243,5 +243,56 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets('跑步页新增轨迹点增量复用已有点的 LatLng，不重建整段坐标', (tester) async {
+      final runController = RunListController(
+        repository: _MemoryRunRepository(),
+      );
+      addTearDown(runController.dispose);
+      final service = _FakeLocationService();
+      addTearDown(service.close);
+      final tileProvider = _FakeTileProvider();
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          theme: AppTheme.light(),
+          home: RunTrackingPage(
+            runController: runController,
+            locationService: service,
+            tileProvider: tileProvider,
+            initialCenter: const Coordinate(23.041452, 113.377235),
+          ),
+        ),
+      );
+      await tester.pump();
+      service.controller.add(_fixAt(const Coordinate(23.041452, 113.377235)));
+      await tester.pump();
+      service.controller.add(_fixAt(const Coordinate(23.042352, 113.377235)));
+      await tester.pump();
+      await tester.pump();
+
+      final pointsBefore = tester
+          .widget<PolylineLayer>(find.byKey(const ValueKey('run-map-polyline')))
+          .polylines
+          .first
+          .points;
+      expect(pointsBefore, hasLength(2));
+      final firstBefore = pointsBefore[0];
+      final secondBefore = pointsBefore[1];
+
+      service.controller.add(_fixAt(const Coordinate(23.043252, 113.377235)));
+      await tester.pump();
+      await tester.pump();
+      final pointsAfter = tester
+          .widget<PolylineLayer>(find.byKey(const ValueKey('run-map-polyline')))
+          .polylines
+          .first
+          .points;
+      expect(pointsAfter, hasLength(3));
+      expect(identical(pointsAfter, pointsBefore), isTrue);
+      expect(identical(pointsAfter[0], firstBefore), isTrue);
+      expect(identical(pointsAfter[1], secondBefore), isTrue);
+      expect(pointsAfter[2], isNot(same(secondBefore)));
+    });
   });
 }
