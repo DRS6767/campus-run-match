@@ -46,13 +46,6 @@ class RunDetailPage extends StatefulWidget {
 }
 
 class _RunDetailPageState extends State<RunDetailPage> {
-  final GlobalKey _exportButtonKey = GlobalKey();
-  final GlobalKey _summaryButtonKey = GlobalKey();
-  bool _exporting = false;
-  bool _sharingSummary = false;
-  bool _summaryShared = false;
-  bool _summaryFailed = false;
-  bool _deleting = false;
   late SplitAnalysis _splitAnalysis;
   late List<SplitComparison> _splitComparisons;
 
@@ -75,95 +68,6 @@ class _RunDetailPageState extends State<RunDetailPage> {
     // 不再重复排序分析整个分段列表。
     _splitAnalysis = analyzeSplits(widget.session.splits);
     _splitComparisons = compareSplits(widget.session.splits);
-  }
-
-  Future<void> _confirmDelete() async {
-    final onDelete = widget.onDelete;
-    if (_deleting || onDelete == null) return;
-    final session = widget.session;
-    final confirmed = await showGlassConfirm(
-      context,
-      title: '删除这条记录？',
-      message:
-          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
-      confirmLabel: '删除',
-      destructive: true,
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _deleting = true);
-    bool removed;
-    try {
-      removed = await onDelete();
-    } catch (_) {
-      removed = false;
-    }
-    if (!mounted) return;
-    if (removed) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    setState(() => _deleting = false);
-    await showGlassAlert(
-      context,
-      title: '删除失败',
-      message: '没有删除这条记录，请再试一次。',
-      actionLabel: '知道了',
-    );
-  }
-
-  Future<void> _shareSummary() async {
-    if (_sharingSummary) return;
-    setState(() {
-      _sharingSummary = true;
-      _summaryShared = false;
-      _summaryFailed = false;
-    });
-    try {
-      final box =
-          _summaryButtonKey.currentContext?.findRenderObject() as RenderBox?;
-      final origin = box == null
-          ? null
-          : box.localToGlobal(Offset.zero) & box.size;
-      final sharer = widget.summarySharer ?? const ShareRunSummarySharer();
-      final date = _formatDetailDate(widget.session.startedAt);
-      await sharer.share(
-        text: buildRunSummaryText(widget.session),
-        subject: '校园跑记录 · $date',
-        sharePositionOrigin: origin,
-      );
-      if (!mounted) return;
-      setState(() => _summaryShared = true);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _summaryFailed = true);
-    } finally {
-      if (mounted) setState(() => _sharingSummary = false);
-    }
-  }
-
-  Future<void> _export() async {
-    if (_exporting || widget.session.points.isEmpty) return;
-    setState(() => _exporting = true);
-    try {
-      Rect? origin;
-      final box =
-          _exportButtonKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) {
-        origin = box.localToGlobal(Offset.zero) & box.size;
-      }
-      await widget.exporter.export(widget.session, sharePositionOrigin: origin);
-      if (!mounted) return;
-      setState(() => _exporting = false);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _exporting = false);
-      await showGlassAlert(
-        context,
-        title: '导出失败',
-        message: '没有生成 GPX，请再试一次。',
-        actionLabel: '知道了',
-      );
-    }
   }
 
   @override
@@ -353,70 +257,219 @@ class _RunDetailPageState extends State<RunDetailPage> {
               ),
             ],
             const SizedBox(height: AppSpacing.s3),
-            SizedBox(
-              key: _exportButtonKey,
-              child: PrimaryButton(
-                key: const ValueKey('export-gpx-button'),
-                label: _exporting ? '导出中…' : '导出 GPX',
-                onPressed: _exporting || !hasTrack ? null : _export,
-              ),
+            _RunDetailActions(
+              session: session,
+              hasTrack: hasTrack,
+              exporter: widget.exporter,
+              summarySharer: widget.summarySharer,
+              onDelete: widget.onDelete,
             ),
-            const SizedBox(height: AppSpacing.s2),
-            Text(
-              hasTrack
-                  ? '导出为 GPX 1.1 文件，可通过系统分享发送或保存；仅包含本机记录的轨迹点。'
-                  : '没有轨迹点，无法导出 GPX。',
-              key: const ValueKey('run-detail-export-hint'),
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: c.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s2),
-            SizedBox(
-              key: _summaryButtonKey,
-              child: SecondaryButton(
-                key: const ValueKey('share-run-summary'),
-                label: _sharingSummary ? '处理中…' : '分享文字摘要',
-                onPressed: _sharingSummary ? null : _shareSummary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s1),
-            Text(
-              _summaryFailed
-                  ? '分享失败，请重试。'
-                  : _summaryShared
-                  ? '已生成跑步摘要文字，可通过系统分享发送。'
-                  : '只分享文字摘要（日期 / 距离 / 时长 / 配速 / 分段），不含轨迹坐标。',
-              key: ValueKey(
-                _summaryFailed
-                    ? 'run-summary-error'
-                    : _summaryShared
-                    ? 'run-summary-hint'
-                    : 'run-summary-default',
-              ),
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(
-                color: _summaryFailed ? c.danger : c.textSecondary,
-                fontWeight: _summaryFailed ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-            if (widget.onDelete != null) ...[
-              const SizedBox(height: AppSpacing.s3),
-              SecondaryButton(
-                key: const ValueKey('delete-run-button'),
-                label: _deleting ? '删除中…' : '删除记录',
-                destructive: true,
-                onPressed: _deleting ? null : _confirmDelete,
-              ),
-              const SizedBox(height: AppSpacing.s1),
-              Text(
-                '删除后本机记录文件一并移除，不可恢复。',
-                textAlign: TextAlign.center,
-                style: AppText.caption.copyWith(color: c.textSecondary),
-              ),
-            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 详情页底部操作区（导出 / 分享 / 删除）。
+///
+/// 独立持有按钮状态，导出中 / 分享中的局部 setState 只重建这组按钮与提示，
+/// 不触发上方汇总卡片、轨迹地图与公里分段列表重建。
+class _RunDetailActions extends StatefulWidget {
+  const _RunDetailActions({
+    required this.session,
+    required this.hasTrack,
+    required this.exporter,
+    required this.summarySharer,
+    required this.onDelete,
+  });
+
+  final RunSession session;
+  final bool hasTrack;
+  final GpxExporter exporter;
+  final RunSummarySharer? summarySharer;
+  final Future<bool> Function()? onDelete;
+
+  @override
+  State<_RunDetailActions> createState() => _RunDetailActionsState();
+}
+
+class _RunDetailActionsState extends State<_RunDetailActions> {
+  final GlobalKey _exportButtonKey = GlobalKey();
+  final GlobalKey _summaryButtonKey = GlobalKey();
+  bool _exporting = false;
+  bool _sharingSummary = false;
+  bool _summaryShared = false;
+  bool _summaryFailed = false;
+  bool _deleting = false;
+
+  @override
+  void didUpdateWidget(covariant _RunDetailActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session)) {
+      _summaryShared = false;
+      _summaryFailed = false;
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    final onDelete = widget.onDelete;
+    if (_deleting || onDelete == null) return;
+    final session = widget.session;
+    final confirmed = await showGlassConfirm(
+      context,
+      title: '删除这条记录？',
+      message:
+          '${session.formattedDistance} · ${session.formattedDuration}，删除后不可恢复。',
+      confirmLabel: '删除',
+      destructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    bool removed;
+    try {
+      removed = await onDelete();
+    } catch (_) {
+      removed = false;
+    }
+    if (!mounted) return;
+    if (removed) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() => _deleting = false);
+    await showGlassAlert(
+      context,
+      title: '删除失败',
+      message: '没有删除这条记录，请再试一次。',
+      actionLabel: '知道了',
+    );
+  }
+
+  Future<void> _shareSummary() async {
+    if (_sharingSummary) return;
+    setState(() {
+      _sharingSummary = true;
+      _summaryShared = false;
+      _summaryFailed = false;
+    });
+    try {
+      final box =
+          _summaryButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      final sharer = widget.summarySharer ?? const ShareRunSummarySharer();
+      final date = _formatDetailDate(widget.session.startedAt);
+      await sharer.share(
+        text: buildRunSummaryText(widget.session),
+        subject: '校园跑记录 · $date',
+        sharePositionOrigin: origin,
+      );
+      if (!mounted) return;
+      setState(() => _summaryShared = true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _summaryFailed = true);
+    } finally {
+      if (mounted) setState(() => _sharingSummary = false);
+    }
+  }
+
+  Future<void> _export() async {
+    if (_exporting || !widget.hasTrack) return;
+    setState(() => _exporting = true);
+    try {
+      Rect? origin;
+      final box =
+          _exportButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        origin = box.localToGlobal(Offset.zero) & box.size;
+      }
+      await widget.exporter.export(widget.session, sharePositionOrigin: origin);
+      if (!mounted) return;
+      setState(() => _exporting = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exporting = false);
+      await showGlassAlert(
+        context,
+        title: '导出失败',
+        message: '没有生成 GPX，请再试一次。',
+        actionLabel: '知道了',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final hasTrack = widget.hasTrack;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          key: _exportButtonKey,
+          child: PrimaryButton(
+            key: const ValueKey('export-gpx-button'),
+            label: _exporting ? '导出中…' : '导出 GPX',
+            onPressed: _exporting || !hasTrack ? null : _export,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s2),
+        Text(
+          hasTrack
+              ? '导出为 GPX 1.1 文件，可通过系统分享发送或保存；仅包含本机记录的轨迹点。'
+              : '没有轨迹点，无法导出 GPX。',
+          key: const ValueKey('run-detail-export-hint'),
+          textAlign: TextAlign.center,
+          style: AppText.caption.copyWith(color: c.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.s2),
+        SizedBox(
+          key: _summaryButtonKey,
+          child: SecondaryButton(
+            key: const ValueKey('share-run-summary'),
+            label: _sharingSummary ? '处理中…' : '分享文字摘要',
+            onPressed: _sharingSummary ? null : _shareSummary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s1),
+        Text(
+          _summaryFailed
+              ? '分享失败，请重试。'
+              : _summaryShared
+              ? '已生成跑步摘要文字，可通过系统分享发送。'
+              : '只分享文字摘要（日期 / 距离 / 时长 / 配速 / 分段），不含轨迹坐标。',
+          key: ValueKey(
+            _summaryFailed
+                ? 'run-summary-error'
+                : _summaryShared
+                ? 'run-summary-hint'
+                : 'run-summary-default',
+          ),
+          textAlign: TextAlign.center,
+          style: AppText.caption.copyWith(
+            color: _summaryFailed ? c.danger : c.textSecondary,
+            fontWeight: _summaryFailed ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+        if (widget.onDelete != null) ...[
+          const SizedBox(height: AppSpacing.s3),
+          SecondaryButton(
+            key: const ValueKey('delete-run-button'),
+            label: _deleting ? '删除中…' : '删除记录',
+            destructive: true,
+            onPressed: _deleting ? null : _confirmDelete,
+          ),
+          const SizedBox(height: AppSpacing.s1),
+          Text(
+            '删除后本机记录文件一并移除，不可恢复。',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(color: c.textSecondary),
+          ),
+        ],
+      ],
     );
   }
 }

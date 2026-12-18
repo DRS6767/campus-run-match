@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_run_match/core/theme/app_theme.dart';
 import 'package:campus_run_match/core/widgets/secondary_button.dart';
 import 'package:campus_run_match/features/run/data/run_summary_sharer.dart';
@@ -37,6 +39,19 @@ class _FakeSummarySharer implements RunSummarySharer {
     calls.add((text: text, subject: subject, origin: sharePositionOrigin));
     if (throws) throw StateError('share failed');
   }
+}
+
+class _PendingSummarySharer implements RunSummarySharer {
+  _PendingSummarySharer(this.completer);
+
+  final Completer<void> completer;
+
+  @override
+  Future<void> share({
+    required String text,
+    required String subject,
+    Rect? sharePositionOrigin,
+  }) => completer.future;
 }
 
 Future<void> _pumpDetail(
@@ -140,5 +155,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(sharer.calls, hasLength(2));
     expect(find.byKey(const ValueKey('run-summary-hint')), findsNothing);
+  });
+
+  testWidgets('分享中局部重建不重建上方汇总与公里分段', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final completer = Completer<void>();
+    final session = _session(
+      splits: const [RunSplit(index: 1, durationS: 300)],
+    );
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: RunDetailPage(
+          session: session,
+          summarySharer: _PendingSummarySharer(completer),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final distanceBefore = tester.widget<Text>(
+      find.byKey(const ValueKey('run-detail-distance')),
+    );
+    final splitBefore = tester.widget(
+      find.byKey(const ValueKey('run-split-1')),
+    );
+    final button = find.byKey(const ValueKey('share-run-summary'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(find.text('处理中…'), findsOneWidget);
+    expect(
+      identical(
+        distanceBefore,
+        tester.widget<Text>(find.byKey(const ValueKey('run-detail-distance'))),
+      ),
+      isTrue,
+    );
+    expect(
+      identical(
+        splitBefore,
+        tester.widget(find.byKey(const ValueKey('run-split-1'))),
+      ),
+      isTrue,
+    );
+
+    completer.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('run-summary-hint')), findsOneWidget);
   });
 }

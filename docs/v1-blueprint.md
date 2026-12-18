@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M78 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M79 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1175,3 +1175,17 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **303 条全部通过**（新增「统计缓存按自然日失效：跨到下周一后本周统计归零」）；构建并交付仅含 `arm64-v8a` 的 M78 APK。
+
+---
+
+## M79：跑步详情操作区隔离重建 + 记录列表行按压反馈
+
+### 1. 详情页导出 / 分享 / 删除只重建操作区
+- 将导出 GPX、分享文字摘要、删除记录及其提示拆分为独立的 `_RunDetailActions` StatefulWidget，由它持有 `_exporting` / `_sharingSummary` / `_summaryShared` / `_summaryFailed` / `_deleting` 与按钮锚点 GlobalKey；这些状态变化只重建操作区，不再触发上方汇总卡片、轨迹地图与公里分段列表重建。
+- `RunDetailPage` State 只保留记录本身的分段分析与对比结果，会话变化时仍按需重算。
+
+### 2. 记录列表行 iOS 按压反馈
+- `_RunRow` 点击区域由 `GestureDetector` 改为 `CupertinoButton`（`pressedOpacity: 0.55`、`HapticFeedback.selectionClick()`），保留左滑删除 `Dismissible` 与全部行内信息布局。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **304 条全部通过**（新增「分享中局部重建不重建上方汇总与公里分段」）；构建并交付仅含 `arm64-v8a` 的 M79 APK。

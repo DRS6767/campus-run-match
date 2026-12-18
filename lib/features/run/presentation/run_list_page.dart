@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/theme/app_tokens.dart';
@@ -348,61 +349,68 @@ class _RunRow extends StatelessWidget {
       ),
       confirmDismiss: (_) => confirmDismiss(),
       onDismissed: (_) => onDismissed(),
-      child: GestureDetector(
+      child: CupertinoButton(
         key: ValueKey('run-detail-open-${session.id}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, 56),
+        pressedOpacity: 0.55,
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.page,
-            vertical: AppSpacing.s1,
-          ),
-          child: Row(
-            children: [
-              const IosIconTile(CupertinoIcons.location_fill),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.page,
+              vertical: AppSpacing.s1,
+            ),
+            child: Row(
+              children: [
+                const IosIconTile(CupertinoIcons.location_fill),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatRunDate(session.startedAt),
+                        style: AppText.body.copyWith(color: c.textPrimary),
+                      ),
+                      Text(
+                        "配速 ${session.formattedPace}/km",
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s2),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _formatRunDate(session.startedAt),
-                      style: AppText.body.copyWith(color: c.textPrimary),
+                      session.formattedDistance,
+                      style: AppText.body.copyWith(
+                        color: c.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     Text(
-                      "配速 ${session.formattedPace}/km",
+                      session.formattedDuration,
                       style: AppText.caption.copyWith(color: c.textSecondary),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s2),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    session.formattedDistance,
-                    style: AppText.body.copyWith(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    session.formattedDuration,
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(width: AppSpacing.s1),
-              Icon(
-                CupertinoIcons.chevron_forward,
-                size: 18,
-                color: c.textTertiary,
-              ),
-            ],
+                const SizedBox(width: AppSpacing.s1),
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
           ),
         ),
       ),
