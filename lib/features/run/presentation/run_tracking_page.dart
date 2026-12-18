@@ -490,13 +490,10 @@ class _RunTrackingPageState extends State<RunTrackingPage> {
                     ),
                     const SizedBox(height: AppSpacing.s2),
                   ],
-                  ListenableBuilder(
-                    listenable: _tracking,
-                    builder: (context, _) => _RunTrackMap(
-                      points: _tracking.points,
-                      initialCenter: widget.initialCenter,
-                      tileProvider: widget.tileProvider,
-                    ),
+                  _RunTrackMap(
+                    tracking: _tracking,
+                    initialCenter: widget.initialCenter,
+                    tileProvider: widget.tileProvider,
                   ),
                   const SizedBox(height: AppSpacing.s2),
                   SizedBox(
@@ -706,14 +703,17 @@ class _StatColumn extends StatelessWidget {
 }
 
 /// 轨迹小地图：等待定位时显示占位；有轨迹后画 polyline + 当前点。
+///
+/// 直接监听 [RunTrackingController]，只有新增轨迹点时才重建地图，
+/// 每秒计时刷新不再触发地图 widget 的更新流程。
 class _RunTrackMap extends StatefulWidget {
   const _RunTrackMap({
-    required this.points,
+    required this.tracking,
     required this.initialCenter,
     required this.tileProvider,
   });
 
-  final List<RunPoint> points;
+  final RunTrackingController tracking;
   final Coordinate? initialCenter;
   final TileProvider? tileProvider;
 
@@ -724,29 +724,59 @@ class _RunTrackMap extends StatefulWidget {
 class _RunTrackMapState extends State<_RunTrackMap> {
   final MapController _mapController = MapController();
   late final TileProvider _fallbackTileProvider = NetworkTileProvider();
+  int _seenPointCount = 0;
+  RunPoint? _seenLastPoint;
   int? _cachedPointCount;
   RunPoint? _cachedLastPoint;
   Coordinate? _cachedInitialCenter;
   TileProvider? _cachedTileProvider;
+  TileLayer? _cachedTileLayer;
   AppColors? _cachedColors;
   Widget? _cachedMap;
 
   @override
-  void didUpdateWidget(covariant _RunTrackMap oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final points = widget.points;
-    // points 是控制器复用的只读视图，旧 widget 持有的也是同一个视图，
-    // 不能比较新旧长度；改用上次实际绘制的末点判断是否新增了轨迹点。
-    if (points.isNotEmpty && !identical(points.last, _cachedLastPoint)) {
+  void initState() {
+    super.initState();
+    final points = widget.tracking.points;
+    _seenPointCount = points.length;
+    _seenLastPoint = points.isEmpty ? null : points.last;
+    widget.tracking.addListener(_onTrackingChanged);
+  }
+
+  void _onTrackingChanged() {
+    final points = widget.tracking.points;
+    final lastPoint = points.isEmpty ? null : points.last;
+    if (points.length == _seenPointCount &&
+        identical(lastPoint, _seenLastPoint)) {
+      return;
+    }
+    _seenPointCount = points.length;
+    _seenLastPoint = lastPoint;
+    if (!mounted) return;
+    setState(() {});
+    if (lastPoint != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fitToPoints();
       });
     }
   }
 
+  @override
+  void didUpdateWidget(covariant _RunTrackMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.tracking, widget.tracking)) {
+      oldWidget.tracking.removeListener(_onTrackingChanged);
+      widget.tracking.addListener(_onTrackingChanged);
+      final points = widget.tracking.points;
+      _seenPointCount = points.length;
+      _seenLastPoint = points.isEmpty ? null : points.last;
+    }
+  }
+
   void _fitToPoints() {
     final latLngs = [
-      for (final p in widget.points) LatLng(p.coordinate.lat, p.coordinate.lon),
+      for (final p in widget.tracking.points)
+        LatLng(p.coordinate.lat, p.coordinate.lon),
     ];
     if (latLngs.isEmpty) return;
     if (latLngs.length == 1) {
@@ -764,6 +794,7 @@ class _RunTrackMapState extends State<_RunTrackMap> {
 
   @override
   void dispose() {
+    widget.tracking.removeListener(_onTrackingChanged);
     _mapController.dispose();
     super.dispose();
   }
@@ -771,7 +802,7 @@ class _RunTrackMapState extends State<_RunTrackMap> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final points = widget.points;
+    final points = widget.tracking.points;
     if (points.isEmpty && widget.initialCenter == null) {
       return Container(
         height: AppConfig.runMapHeight,
@@ -797,6 +828,18 @@ class _RunTrackMapState extends State<_RunTrackMap> {
         identical(_cachedTileProvider, provider) &&
         identical(_cachedColors, c)) {
       return _cachedMap!;
+    }
+    // 瓦片层只依赖瓦片源，不随轨迹点变化；复用同一个 TileLayer 实例让
+    // Flutter 跳过瓦片层子树的 update/rebuild，避免新轨迹点导致瓦片重新加载。
+    if (_cachedTileLayer == null || !identical(_cachedTileProvider, provider)) {
+      _cachedTileLayer = TileLayer(
+        key: const ValueKey('run-map-tiles'),
+        urlTemplate: AppConfig.osmTileUrlTemplate,
+        userAgentPackageName: AppConfig.userAgentPackageName,
+        tileProvider: provider,
+        maxNativeZoom: AppConfig.osmMaxNativeZoom,
+      );
+      _cachedTileProvider = provider;
     }
     final latLngs = [
       for (final p in points) LatLng(p.coordinate.lat, p.coordinate.lon),
@@ -837,13 +880,7 @@ class _RunTrackMapState extends State<_RunTrackMap> {
                 ),
               ),
               children: [
-                TileLayer(
-                  key: const ValueKey('run-map-tiles'),
-                  urlTemplate: AppConfig.osmTileUrlTemplate,
-                  userAgentPackageName: AppConfig.userAgentPackageName,
-                  tileProvider: provider,
-                  maxNativeZoom: AppConfig.osmMaxNativeZoom,
-                ),
+                _cachedTileLayer!,
                 if (latLngs.length >= 2)
                   PolylineLayer(
                     key: const ValueKey('run-map-polyline'),

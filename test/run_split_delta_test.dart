@@ -191,5 +191,57 @@ void main() {
       }
       expect(_textOf(tester, 'run-latest-split'), "第 2 公里 · 6'00\" · 慢 60 秒");
     });
+
+    testWidgets('跑步页新增轨迹点重建地图时复用瓦片层实例', (tester) async {
+      final runController = RunListController(
+        repository: _MemoryRunRepository(),
+      );
+      addTearDown(runController.dispose);
+      final service = _FakeLocationService();
+      addTearDown(service.close);
+      final tileProvider = _FakeTileProvider();
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          theme: AppTheme.light(),
+          home: RunTrackingPage(
+            runController: runController,
+            locationService: service,
+            tileProvider: tileProvider,
+            initialCenter: const Coordinate(23.041452, 113.377235),
+          ),
+        ),
+      );
+      await tester.pump();
+      final tileBefore = tester.widget<TileLayer>(
+        find.byKey(const ValueKey('run-map-tiles')),
+      );
+
+      service.controller.add(_fixAt(const Coordinate(23.041452, 113.377235)));
+      await tester.pump();
+      expect(
+        identical(
+          tileBefore,
+          tester.widget<TileLayer>(find.byKey(const ValueKey('run-map-tiles'))),
+        ),
+        isTrue,
+      );
+      expect(find.byKey(const ValueKey('run-map-polyline')), findsNothing);
+
+      // 计时刷新不重建瓦片层；第二个点出现后才新增折线，瓦片层仍是同一实例。
+      await tester.pump(const Duration(seconds: 1));
+      service.controller.add(_fixAt(const Coordinate(23.042352, 113.377235)));
+      await tester.pump();
+      await tester.pump();
+      expect(_textOf(tester, 'run-distance'), '0.10 km');
+      expect(find.byKey(const ValueKey('run-map-polyline')), findsOneWidget);
+      expect(
+        identical(
+          tileBefore,
+          tester.widget<TileLayer>(find.byKey(const ValueKey('run-map-tiles'))),
+        ),
+        isTrue,
+      );
+    });
   });
 }

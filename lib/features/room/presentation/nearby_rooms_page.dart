@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' hide GlassCard;
 
 import '../../../core/theme/app_tokens.dart';
@@ -482,75 +483,89 @@ class _NearbyRoomRow extends StatelessWidget {
         : item.source == NearbyRoomSource.mdns
         ? 'mDNS'
         : 'Wi-Fi';
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.s2,
-              vertical: 12,
-            ),
-            child: Row(
-              children: [
-                IosIconTile(
-                  item.source == NearbyRoomSource.ble
-                      ? CupertinoIcons.house_fill
-                      : CupertinoIcons.wifi,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${item.campusName} · ${room.spotName}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body.copyWith(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        '${room.joinedCount}/${room.maxMembers}人 · '
-                        '出发 ${formatRoomDateTime(room.startAt)} · '
-                        '${roomDistancePaceText(room)} · '
-                        '$sourceLabel',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                      if ((room.note ?? '').trim().isNotEmpty)
-                        Text(
-                          '备注：${room.note}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      if (hostRows.isNotEmpty)
-                        Text(
-                          '房主：${hostRows.map((r) => '${r.label} ${r.value}').join(' · ')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                    ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Row(
+        children: [
+          Expanded(
+            child: CupertinoButton(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s2,
+                vertical: 12,
+              ),
+              minimumSize: const Size(0, 56),
+              pressedOpacity: 0.55,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              child: Row(
+                children: [
+                  IosIconTile(
+                    item.source == NearbyRoomSource.ble
+                        ? CupertinoIcons.house_fill
+                        : CupertinoIcons.wifi,
                   ),
-                ),
-                const SizedBox(width: AppSpacing.s1),
-                if (joining)
-                  const CupertinoActivityIndicator()
-                else if (showJoin)
-                  SizedBox(
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${item.campusName} · ${room.spotName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body.copyWith(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${room.joinedCount}/${room.maxMembers}人 · '
+                          '出发 ${formatRoomDateTime(room.startAt)} · '
+                          '${roomDistancePaceText(room)} · '
+                          '$sourceLabel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        if ((room.note ?? '').trim().isNotEmpty)
+                          Text(
+                            '备注：${room.note}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        if (hostRows.isNotEmpty)
+                          Text(
+                            '房主：${hostRows.map((r) => '${r.label} ${r.value}').join(' · ')}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.s1,
+              right: AppSpacing.s2,
+            ),
+            child: joining
+                ? const CupertinoActivityIndicator()
+                : showJoin
+                ? SizedBox(
                     width: 88,
                     child: SecondaryButton(
                       key: ValueKey('nearby-join-${room.code}'),
@@ -561,16 +576,13 @@ class _NearbyRoomRow extends StatelessWidget {
                       onPressed: joinEnabled ? onJoin : null,
                     ),
                   )
-                else
-                  Icon(
+                : Icon(
                     CupertinoIcons.chevron_forward,
                     size: 18,
                     color: c.textTertiary,
                   ),
-              ],
-            ),
           ),
-        ),
+        ],
       ),
     );
   }

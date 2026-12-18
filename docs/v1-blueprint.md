@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M76 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M77 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1147,3 +1147,17 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **301 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M76 APK。
+
+---
+
+## M77：跑步小地图按轨迹点增量更新与附近房间行按压反馈
+
+### 1. 跑步小地图只在新轨迹点到达时重建
+- `_RunTrackMap` 改为直接监听 `RunTrackingController`，记录已绘制的轨迹点数量与末点身份；每秒计时刷新或同一点通知时直接返回，不再触发地图 `State.setState` 与父级 `ListenableBuilder` 重建，只有新增轨迹点（或重试清空）时才重建并自动跟随视野。
+- 瓦片层 `TileLayer` 按瓦片源缓存并复用同一 widget 实例，新轨迹点重建折线层 / 当前点标记时 Flutter 跳过瓦片层子树更新，避免瓦片重新加载。
+
+### 2. 附近房间列表行 iOS 按压反馈
+- `_NearbyRoomRow` 的整行点击区域由 `GestureDetector` 改为 `CupertinoButton`（`pressedOpacity: 0.55`、`HapticFeedback.selectionClick()`），保留「申请加入」独立按钮、加入中指示器与只读箭头布局。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **302 条全部通过**（新增「跑步页新增轨迹点重建地图时复用瓦片层实例」）；构建并交付仅含 `arm64-v8a` 的 M77 APK。
