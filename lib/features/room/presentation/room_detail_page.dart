@@ -164,6 +164,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   final List<RoomChatMessage> _chatMessages = <RoomChatMessage>[];
   final Set<String> _chatMessageIds = <String>{};
   final ValueNotifier<int> _chatMessagesRevision = ValueNotifier<int>(0);
+  final ValueNotifier<int> _chatComposerRevision = ValueNotifier<int>(0);
   final TextEditingController _chatInput = TextEditingController();
   bool _chatSending = false;
   String? _chatHint;
@@ -406,27 +407,25 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     final text = _chatInput.text;
     if (channel == null) return;
     if (text.trim().isEmpty) {
-      setState(() => _chatHint = '消息不能为空');
+      _chatHint = '消息不能为空';
+      _chatComposerRevision.value++;
       return;
     }
-    setState(() {
-      _chatSending = true;
-      _chatHint = null;
-    });
+    _chatSending = true;
+    _chatHint = null;
+    _chatComposerRevision.value++;
     try {
       final result = await channel.send(text);
       if (!mounted) return;
-      setState(() {
-        _chatSending = false;
-        _chatHint = result.hint;
-        if (result.ok) _chatInput.clear();
-      });
+      _chatSending = false;
+      _chatHint = result.hint;
+      if (result.ok) _chatInput.clear();
+      _chatComposerRevision.value++;
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _chatSending = false;
-        _chatHint = '发送失败，请确认仍在同一 Wi-Fi 或蓝牙范围内。';
-      });
+      _chatSending = false;
+      _chatHint = '发送失败，请确认仍在同一 Wi-Fi 或蓝牙范围内。';
+      _chatComposerRevision.value++;
     }
   }
 
@@ -501,6 +500,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _detachChat();
     _chatInput.dispose();
     _chatMessagesRevision.dispose();
+    _chatComposerRevision.dispose();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
@@ -1050,56 +1050,72 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           },
         ),
       ),
-      if (_chatHint != null) ...[
-        const SizedBox(height: AppSpacing.s1),
-        Text(
-          _chatHint!,
-          key: const ValueKey('chat-hint'),
-          style: AppText.caption.copyWith(color: c.accent),
-        ),
-      ],
-      const SizedBox(height: AppSpacing.s1),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: GlassSurface(
-              level: GlassLevel.subtle,
-              borderRadius: 18,
-              padding: EdgeInsets.zero,
-              child: CupertinoTextField(
-                key: const ValueKey('chat-input'),
-                controller: _chatInput,
-                enabled: channel != null && !_chatSending,
-                placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
-                textInputAction: TextInputAction.send,
-                minLines: 1,
-                maxLines: 3,
-                onSubmitted: (_) {
-                  if (channel != null && !_chatSending) {
-                    unawaited(_sendChat());
-                  }
-                },
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s2,
-                  vertical: 10,
+      ValueListenableBuilder<int>(
+        valueListenable: _chatComposerRevision,
+        builder: (context, revision, child) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_chatHint != null) ...[
+                const SizedBox(height: AppSpacing.s1),
+                Text(
+                  _chatHint!,
+                  key: const ValueKey('chat-hint'),
+                  style: AppText.caption.copyWith(color: c.accent),
                 ),
-                style: AppText.body.copyWith(color: c.textPrimary),
-                placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
+              ],
+              const SizedBox(height: AppSpacing.s1),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: GlassSurface(
+                      level: GlassLevel.subtle,
+                      borderRadius: 18,
+                      padding: EdgeInsets.zero,
+                      child: CupertinoTextField(
+                        key: const ValueKey('chat-input'),
+                        controller: _chatInput,
+                        enabled: channel != null && !_chatSending,
+                        placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
+                        textInputAction: TextInputAction.send,
+                        minLines: 1,
+                        maxLines: 3,
+                        onSubmitted: (_) {
+                          if (channel != null && !_chatSending) {
+                            unawaited(_sendChat());
+                          }
+                        },
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s2,
+                          vertical: 10,
+                        ),
+                        style: AppText.body.copyWith(color: c.textPrimary),
+                        placeholderStyle: AppText.body.copyWith(
+                          color: c.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.s1),
+                  SizedBox(
+                    width: 72,
+                    child: SecondaryButton(
+                      key: const ValueKey('chat-send'),
+                      label: _chatSending ? '…' : '发送',
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s1,
+                      ),
+                      onPressed: channel == null || _chatSending
+                          ? null
+                          : _sendChat,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.s1),
-          SizedBox(
-            width: 72,
-            child: SecondaryButton(
-              key: const ValueKey('chat-send'),
-              label: _chatSending ? '…' : '发送',
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s1),
-              onPressed: channel == null || _chatSending ? null : _sendChat,
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
       if (channel == null) ...[
         const SizedBox(height: AppSpacing.s1),

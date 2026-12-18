@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M73 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M74 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1110,3 +1110,15 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **300 条全部通过**（新增 `test/run_tracking_cache_test.dart` 2 条）；构建并交付仅含 `arm64-v8a` 的 M73 APK。
+
+---
+
+## M74：聊天室输入区局部刷新
+
+### 1. 发送状态与提示不再整页重建
+- `RoomDetailPage` 新增独立 `_chatComposerRevision`（`ValueNotifier<int>`），把「空消息提示 / 发送中禁用 / 发送按钮文案 / 输入框占位」所在输入区包进 `ValueListenableBuilder`。
+- `_sendChat` 中设置 `_chatSending`、`_chatHint`、清空输入框后改为 `_chatComposerRevision.value++`，不再调用整页 `setState`，因此发送每条消息不会重算、重绘房间信息 / 成员 / 到场确认等其它区域。
+- `room_chat_panel_test` 增加断言：空消息提示与发送消息后，静态标题 widget 仍保持同一实例（页面未整页重建）。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **300 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M74 APK。

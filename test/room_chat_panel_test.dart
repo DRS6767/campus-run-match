@@ -168,12 +168,39 @@ void main() {
       '本地直连',
     );
 
+    final titleBeforeComposer = tester.widget<Text>(
+      find.byKey(const ValueKey('room-chat-title')),
+    );
+
+    // 空消息只刷新输入区提示，不重建整页。
+    await tester.tap(find.byKey(const ValueKey('chat-send')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('chat-hint'))).data,
+      '消息不能为空',
+    );
+    expect(
+      identical(
+        titleBeforeComposer,
+        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
+      ),
+      isTrue,
+    );
+
     await tester.enterText(find.byKey(const ValueKey('chat-input')), '一起跑');
     await tester.tap(find.byKey(const ValueKey('chat-send')));
     await tester.pumpAndSettle();
     expect(channel.sent, ['一起跑']);
+    expect(find.byKey(const ValueKey('chat-hint')), findsNothing);
     expect(find.byKey(const ValueKey('chat-message-0')), findsOneWidget);
     expect(find.text('一起跑'), findsOneWidget);
+    expect(
+      identical(
+        titleBeforeComposer,
+        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
+      ),
+      isTrue,
+    );
 
     // 捕获静态标题 widget 实例：新消息只触发气泡区域的局部重建，
     // 页面其它部分不重新构建。
