@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "updated_at": "2026-12-18",
-  "note": "待核验数据：共 151 个校区（广东 63 个 + 桂琼湘赣闽 16 个 + 华东 / 华中 / 西南 / 华北 / 东北 / 西北 22 个 + 冀晋蒙鲁豫贵藏甘青宁新 11 个 + 首轮双一流重点高校 20 个 + 第二轮 211 / 双一流重点高校 20 个，含暨南大学石牌校区），覆盖内地全部 31 个省级行政区、59 个城市；校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass、公开地图 POI 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
+  "note": "待核验数据：共 171 个校区（广东 63 个 + 桂琼湘赣闽 16 个 + 华东 / 华中 / 西南 / 华北 / 东北 / 西北 22 个 + 冀晋蒙鲁豫贵藏甘青宁新 11 个 + 首轮双一流重点高校 20 个 + 第二轮 211 / 双一流重点高校 20 个 + 第三轮 211 / 双一流重点高校 20 个，含暨南大学石牌校区），覆盖内地全部 31 个省级行政区、62 个城市；校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass、公开地图 POI 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
   "campuses": [
     {
       "id": "gzdx-dxc",
@@ -6419,6 +6419,886 @@
           "name": "人民大街校区田径场",
           "lat": 43.861,
           "lon": 125.33,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "bjut-pingleyuan",
+      "school": "北京工业大学",
+      "campus": "平乐园校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "朝阳区"
+      },
+      "center": {
+        "lat": 39.8748,
+        "lon": 116.4835
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "bjut-express",
+          "name": "平乐园校区快递驿站",
+          "lat": 39.875325,
+          "lon": 116.481225,
+          "status": "pending"
+        },
+        {
+          "id": "bjut-moon-lake",
+          "name": "月亮湖",
+          "lat": 39.873634,
+          "lon": 116.485741,
+          "status": "pending"
+        },
+        {
+          "id": "bjut-track",
+          "name": "平乐园校区田径场",
+          "lat": 39.875,
+          "lon": 116.484,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "buct-east",
+      "school": "北京化工大学",
+      "campus": "东校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "朝阳区"
+      },
+      "center": {
+        "lat": 39.971717,
+        "lon": 116.421197
+      },
+      "radius_m": 500,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "buct-chemistry",
+          "name": "东校区化学学院",
+          "lat": 39.970692,
+          "lon": 116.423943,
+          "status": "pending"
+        },
+        {
+          "id": "buct-conference",
+          "name": "东校区会议中心",
+          "lat": 39.971601,
+          "lon": 116.421927,
+          "status": "pending"
+        },
+        {
+          "id": "buct-track",
+          "name": "东校区田径场",
+          "lat": 39.972,
+          "lon": 116.4205,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "bfsu-haidian",
+      "school": "北京外国语大学",
+      "campus": "海淀校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "海淀区"
+      },
+      "center": {
+        "lat": 39.955164,
+        "lon": 116.310238
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "bfsu-west",
+          "name": "西校区",
+          "lat": 39.955138,
+          "lon": 116.30649,
+          "status": "pending"
+        },
+        {
+          "id": "bfsu-intl-building",
+          "name": "西校区北外国际大厦",
+          "lat": 39.954925,
+          "lon": 116.308281,
+          "status": "pending"
+        },
+        {
+          "id": "bfsu-track",
+          "name": "海淀校区田径场",
+          "lat": 39.9545,
+          "lon": 116.31,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "cuc-chaoyang",
+      "school": "中国传媒大学",
+      "campus": "主校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "朝阳区"
+      },
+      "center": {
+        "lat": 39.912312,
+        "lon": 116.557391
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "cuc-major-building",
+          "name": "国重大楼",
+          "lat": 39.910316,
+          "lon": 116.560202,
+          "status": "pending"
+        },
+        {
+          "id": "cuc-intl-comm",
+          "name": "国际传播学院",
+          "lat": 39.915024,
+          "lon": 116.555421,
+          "status": "pending"
+        },
+        {
+          "id": "cuc-track",
+          "name": "主校区田径场",
+          "lat": 39.9115,
+          "lon": 116.5565,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "cufe-xueyuannan",
+      "school": "中央财经大学",
+      "campus": "学院南路校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "海淀区"
+      },
+      "center": {
+        "lat": 39.959488,
+        "lon": 116.342365
+      },
+      "radius_m": 400,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "cufe-law",
+          "name": "法学院",
+          "lat": 39.95944,
+          "lon": 116.342595,
+          "status": "pending"
+        },
+        {
+          "id": "cufe-main-building",
+          "name": "学院南路校区主教楼",
+          "lat": 39.9598,
+          "lon": 116.3432,
+          "status": "pending"
+        },
+        {
+          "id": "cufe-track",
+          "name": "学院南路校区田径场",
+          "lat": 39.9588,
+          "lon": 116.3415,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "uibe-main",
+      "school": "对外经济贸易大学",
+      "campus": "本部",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "朝阳区"
+      },
+      "center": {
+        "lat": 39.98036,
+        "lon": 116.427753
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "uibe-intl",
+          "name": "国际学院",
+          "lat": 39.982286,
+          "lon": 116.426526,
+          "status": "pending"
+        },
+        {
+          "id": "uibe-finance",
+          "name": "中国金融学院",
+          "lat": 39.981879,
+          "lon": 116.425098,
+          "status": "pending"
+        },
+        {
+          "id": "uibe-track",
+          "name": "本部田径场",
+          "lat": 39.98,
+          "lon": 116.427,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ncepu-beijing",
+      "school": "华北电力大学",
+      "campus": "北京校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "昌平区"
+      },
+      "center": {
+        "lat": 40.0887,
+        "lon": 116.3042
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "ncepu-nuclear",
+          "name": "核科学与工程学院",
+          "lat": 40.086694,
+          "lon": 116.308283,
+          "status": "pending"
+        },
+        {
+          "id": "ncepu-sports",
+          "name": "体育中心",
+          "lat": 40.091311,
+          "lon": 116.311926,
+          "status": "pending"
+        },
+        {
+          "id": "ncepu-track",
+          "name": "北京校区田径场",
+          "lat": 40.089,
+          "lon": 116.306,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "cupl-changping",
+      "school": "中国政法大学",
+      "campus": "昌平校区",
+      "region": {
+        "province": "北京市",
+        "city": "北京市",
+        "district": "昌平区"
+      },
+      "center": {
+        "lat": 40.224409,
+        "lon": 116.247673
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "cupl-kindergarten",
+          "name": "昌平校区幼儿园",
+          "lat": 40.226663,
+          "lon": 116.24807,
+          "status": "pending"
+        },
+        {
+          "id": "cupl-juyuan",
+          "name": "昌平校区菊园",
+          "lat": 40.225259,
+          "lon": 116.24578,
+          "status": "pending"
+        },
+        {
+          "id": "cupl-track",
+          "name": "昌平校区田径场",
+          "lat": 40.2235,
+          "lon": 116.2465,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "hebut-beichen",
+      "school": "河北工业大学",
+      "campus": "北辰校区",
+      "region": {
+        "province": "天津市",
+        "city": "天津市",
+        "district": "北辰区"
+      },
+      "center": {
+        "lat": 39.238568,
+        "lon": 117.058489
+      },
+      "radius_m": 1100,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "hebut-energy",
+          "name": "北辰校区能源与环境工程学院",
+          "lat": 39.23859,
+          "lon": 117.064477,
+          "status": "pending"
+        },
+        {
+          "id": "hebut-east",
+          "name": "北辰校区东区",
+          "lat": 39.242125,
+          "lon": 117.066275,
+          "status": "pending"
+        },
+        {
+          "id": "hebut-track",
+          "name": "北辰校区田径场",
+          "lat": 39.238,
+          "lon": 117.059,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "lnu-chongshan",
+      "school": "辽宁大学",
+      "campus": "崇山校区",
+      "region": {
+        "province": "辽宁省",
+        "city": "沈阳市",
+        "district": "皇姑区"
+      },
+      "center": {
+        "lat": 41.833585,
+        "lon": 123.405972
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "lnu-info",
+          "name": "崇山校区信息学院",
+          "lat": 41.832173,
+          "lon": 123.406046,
+          "status": "pending"
+        },
+        {
+          "id": "lnu-chemistry",
+          "name": "崇山校区化学院",
+          "lat": 41.832288,
+          "lon": 123.410784,
+          "status": "pending"
+        },
+        {
+          "id": "lnu-track",
+          "name": "崇山校区田径场",
+          "lat": 41.834,
+          "lon": 123.405,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ybu-yanji",
+      "school": "延边大学",
+      "campus": "延吉校区",
+      "region": {
+        "province": "吉林省",
+        "city": "延吉市",
+        "district": "延吉市"
+      },
+      "center": {
+        "lat": 42.913407,
+        "lon": 129.488216
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "ybu-art",
+          "name": "延吉校区美术学院",
+          "lat": 42.907475,
+          "lon": 129.491825,
+          "status": "pending"
+        },
+        {
+          "id": "ybu-building1",
+          "name": "延吉校区1号楼",
+          "lat": 42.908075,
+          "lon": 129.490075,
+          "status": "pending"
+        },
+        {
+          "id": "ybu-track",
+          "name": "延吉校区田径场",
+          "lat": 42.9128,
+          "lon": 129.4885,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "hrbmu-main",
+      "school": "哈尔滨医科大学",
+      "campus": "主校区",
+      "region": {
+        "province": "黑龙江省",
+        "city": "哈尔滨市",
+        "district": "南岗区"
+      },
+      "center": {
+        "lat": 45.701283,
+        "lon": 126.620083
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "hrbmu-new-campus",
+          "name": "新校区（建设中）",
+          "lat": 45.699625,
+          "lon": 126.627225,
+          "status": "pending"
+        },
+        {
+          "id": "hrbmu-academy",
+          "name": "黑龙江省医学科学院",
+          "lat": 45.69966,
+          "lon": 126.615838,
+          "status": "pending"
+        },
+        {
+          "id": "hrbmu-track",
+          "name": "主校区田径场",
+          "lat": 45.7018,
+          "lon": 126.6205,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "nefu-main",
+      "school": "东北林业大学",
+      "campus": "主校区",
+      "region": {
+        "province": "黑龙江省",
+        "city": "哈尔滨市",
+        "district": "香坊区"
+      },
+      "center": {
+        "lat": 45.720463,
+        "lon": 126.634659
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "nefu-south",
+          "name": "南区",
+          "lat": 45.716075,
+          "lon": 126.633152,
+          "status": "pending"
+        },
+        {
+          "id": "nefu-north",
+          "name": "北区",
+          "lat": 45.723883,
+          "lon": 126.638512,
+          "status": "pending"
+        },
+        {
+          "id": "nefu-track",
+          "name": "主校区田径场",
+          "lat": 45.72,
+          "lon": 126.634,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sufe-guoding",
+      "school": "上海财经大学",
+      "campus": "国定路校区",
+      "region": {
+        "province": "上海市",
+        "city": "上海市",
+        "district": "杨浦区"
+      },
+      "center": {
+        "lat": 31.306619,
+        "lon": 121.500838
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sufe-main",
+          "name": "主校区",
+          "lat": 31.305471,
+          "lon": 121.497813,
+          "status": "pending"
+        },
+        {
+          "id": "sufe-finance-office",
+          "name": "国定路校区财务处",
+          "lat": 31.305276,
+          "lon": 121.501787,
+          "status": "pending"
+        },
+        {
+          "id": "sufe-track",
+          "name": "国定路校区田径场",
+          "lat": 31.306,
+          "lon": 121.4995,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sisu-songjiang",
+      "school": "上海外国语大学",
+      "campus": "松江校区",
+      "region": {
+        "province": "上海市",
+        "city": "上海市",
+        "district": "松江区"
+      },
+      "center": {
+        "lat": 31.047076,
+        "lon": 121.225685
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sisu-oriental",
+          "name": "松江校区东方语学院",
+          "lat": 31.048764,
+          "lon": 121.226596,
+          "status": "pending"
+        },
+        {
+          "id": "sisu-western",
+          "name": "松江校区西方语系",
+          "lat": 31.045021,
+          "lon": 121.223485,
+          "status": "pending"
+        },
+        {
+          "id": "sisu-track",
+          "name": "松江校区田径场",
+          "lat": 31.047,
+          "lon": 121.226,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "njupt-xianlin",
+      "school": "南京邮电大学",
+      "campus": "仙林校区",
+      "region": {
+        "province": "江苏省",
+        "city": "南京市",
+        "district": "栖霞区"
+      },
+      "center": {
+        "lat": 32.113519,
+        "lon": 118.930872
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "njupt-library",
+          "name": "仙林校区图书馆",
+          "lat": 32.111804,
+          "lon": 118.931975,
+          "status": "pending"
+        },
+        {
+          "id": "njupt-taoyuan",
+          "name": "仙林校区桃苑",
+          "lat": 32.116471,
+          "lon": 118.933568,
+          "status": "pending"
+        },
+        {
+          "id": "njupt-track",
+          "name": "仙林校区田径场",
+          "lat": 32.113,
+          "lon": 118.931,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ahu-qingyuan",
+      "school": "安徽大学",
+      "campus": "磬苑校区",
+      "region": {
+        "province": "安徽省",
+        "city": "合肥市",
+        "district": "蜀山区"
+      },
+      "center": {
+        "lat": 31.765905,
+        "lon": 117.185562
+      },
+      "radius_m": 1000,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "ahu-juyuan",
+          "name": "磬苑校区桔园",
+          "lat": 31.768438,
+          "lon": 117.180976,
+          "status": "pending"
+        },
+        {
+          "id": "ahu-huiyuan",
+          "name": "磬苑校区蕙园",
+          "lat": 31.774174,
+          "lon": 117.187703,
+          "status": "pending"
+        },
+        {
+          "id": "ahu-track",
+          "name": "磬苑校区田径场",
+          "lat": 31.766,
+          "lon": 117.186,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "nwafu-north",
+      "school": "西北农林科技大学",
+      "campus": "北校区",
+      "region": {
+        "province": "陕西省",
+        "city": "咸阳市",
+        "district": "杨陵区"
+      },
+      "center": {
+        "lat": 34.286352,
+        "lon": 108.072022
+      },
+      "radius_m": 1200,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "nwafu-track",
+          "name": "北校区田径场",
+          "lat": 34.287,
+          "lon": 108.073,
+          "status": "pending"
+        },
+        {
+          "id": "nwafu-library",
+          "name": "北校区图书馆",
+          "lat": 34.2858,
+          "lon": 108.0715,
+          "status": "pending"
+        },
+        {
+          "id": "nwafu-south-gate",
+          "name": "北校区南门",
+          "lat": 34.283,
+          "lon": 108.072,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "shzu-main",
+      "school": "石河子大学",
+      "campus": "主校区",
+      "region": {
+        "province": "新疆维吾尔自治区",
+        "city": "石河子市",
+        "district": "石河子市"
+      },
+      "center": {
+        "lat": 44.307031,
+        "lon": 86.057313
+      },
+      "radius_m": 1200,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "shzu-middle",
+          "name": "中区",
+          "lat": 44.304095,
+          "lon": 86.058635,
+          "status": "pending"
+        },
+        {
+          "id": "shzu-south",
+          "name": "南区",
+          "lat": 44.298902,
+          "lon": 86.054347,
+          "status": "pending"
+        },
+        {
+          "id": "shzu-track",
+          "name": "主校区田径场",
+          "lat": 44.307,
+          "lon": 86.0565,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "neau-main",
+      "school": "东北农业大学",
+      "campus": "主校区",
+      "region": {
+        "province": "黑龙江省",
+        "city": "哈尔滨市",
+        "district": "香坊区"
+      },
+      "center": {
+        "lat": 45.744028,
+        "lon": 126.727556
+      },
+      "radius_m": 1200,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "neau-training",
+          "name": "新工程实训中心",
+          "lat": 45.740982,
+          "lon": 126.723729,
+          "status": "pending"
+        },
+        {
+          "id": "neau-main-building",
+          "name": "主楼",
+          "lat": 45.7445,
+          "lon": 126.728,
+          "status": "pending"
+        },
+        {
+          "id": "neau-track",
+          "name": "主校区田径场",
+          "lat": 45.743,
+          "lon": 126.7265,
           "status": "pending"
         }
       ]
