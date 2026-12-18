@@ -33,7 +33,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses.length, greaterThanOrEqualTo(16));
+      expect(dataset.campuses.length, greaterThanOrEqualTo(42));
       expect(
         dataset.campuses.map((c) => c.id).toSet(),
         containsAll({
@@ -48,21 +48,67 @@ void main() {
           'gdpu-dxc',
           'xhcm-dxc',
           'gzhmu-panyu',
+          'szu-yuehai',
+          'sustech',
+          'hitsz',
+          'cuhksz',
+          'sztu',
+          'sysu-zhuhai',
+          'bnu-zhuhai',
+          'jnu-zhuhai',
+          'bit-zhuhai',
+          'fosu-xianxi',
+          'scnu-nanhai',
+          'fosu-jiangwan',
+          'dgut-songshanhu',
+          'gdmu-dongguan',
+          'gdou-huguang',
+          'gdmu-zhanjiang',
+          'lnu-zhanjiang',
+          'stu',
+          'gtiit',
+          'hzu',
+          'uestc-zs',
+          'wyu',
+          'zqu',
+          'sgu',
+          'jyu',
+          'gdupt-guandu',
         }),
       );
       expect(dataset.note, contains('OpenStreetMap'));
 
+      const guangdongCities = {
+        '广州市',
+        '深圳市',
+        '珠海市',
+        '佛山市',
+        '东莞市',
+        '湛江市',
+        '汕头市',
+        '惠州市',
+        '中山市',
+        '江门市',
+        '肇庆市',
+        '韶关市',
+        '梅州市',
+        '茂名市',
+      };
+      final cities = <String>{};
       for (final campus in dataset.campuses) {
         expect(campus.status, CampusStatus.pending);
         expect(
           campus.source.type,
           anyOf(CampusSourceType.osm, CampusSourceType.manual),
         );
+        expect(campus.province, '广东省');
         expect(campus.center.isValid, isTrue);
         expect(campus.radiusM, greaterThan(0));
         expect(campus.displayName, contains(' · '));
-        expect(campus.city, '广州市');
+        expect(campus.city, isNotEmpty);
+        cities.add(campus.city);
       }
+      expect(cities, containsAll(guangdongCities));
     });
 
     test('内置资产解码结果在进程内复用', () async {

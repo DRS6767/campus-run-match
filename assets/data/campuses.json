@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17",
-  "note": "待核验数据：校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
+  "updated_at": "2026-12-18",
+  "note": "待核验数据：共 42 个广东省内校区（广州 16 个 + 深圳 / 珠海 / 佛山 / 东莞 / 湛江 / 汕头 / 惠州 / 中山 / 江门 / 肇庆 / 韶关 / 梅州 / 茂名等 26 个），校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
   "campuses": [
     {
       "id": "gzdx-dxc",
@@ -661,6 +661,1073 @@
           "name": "图书馆前广场",
           "lat": 23.2012,
           "lon": 113.2962,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "szu-yuehai",
+      "school": "深圳大学",
+      "campus": "粤海校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "南山区"
+      },
+      "center": {
+        "lat": 22.5332,
+        "lon": 113.9303
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "szu-yuehai-track",
+          "name": "元平田径场",
+          "lat": 22.5322,
+          "lon": 113.9288,
+          "status": "pending"
+        },
+        {
+          "id": "szu-yuehai-library",
+          "name": "深圳大学图书馆南馆",
+          "lat": 22.5318,
+          "lon": 113.9315,
+          "status": "pending"
+        },
+        {
+          "id": "szu-yuehai-lake",
+          "name": "文山湖环湖道",
+          "lat": 22.5358,
+          "lon": 113.9272,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sustech",
+      "school": "南方科技大学",
+      "campus": "主校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "南山区"
+      },
+      "center": {
+        "lat": 22.594,
+        "lon": 113.994
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sustech-track",
+          "name": "湖畔田径场",
+          "lat": 22.5932,
+          "lon": 113.9915,
+          "status": "pending"
+        },
+        {
+          "id": "sustech-library",
+          "name": "琳恩图书馆",
+          "lat": 22.5928,
+          "lon": 113.9948,
+          "status": "pending"
+        },
+        {
+          "id": "sustech-plaza",
+          "name": "大榕树广场",
+          "lat": 22.5952,
+          "lon": 113.9926,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "hitsz",
+      "school": "哈尔滨工业大学",
+      "campus": "深圳校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "南山区"
+      },
+      "center": {
+        "lat": 22.592,
+        "lon": 113.976
+      },
+      "radius_m": 650,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "hitsz-plaza",
+          "name": "主楼前广场",
+          "lat": 22.5925,
+          "lon": 113.9756,
+          "status": "pending"
+        },
+        {
+          "id": "hitsz-track",
+          "name": "大学城体育中心田径场",
+          "lat": 22.5902,
+          "lon": 113.9748,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "cuhksz",
+      "school": "香港中文大学",
+      "campus": "深圳校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "龙岗区"
+      },
+      "center": {
+        "lat": 22.695,
+        "lon": 114.21
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "cuhksz-track",
+          "name": "大学田径场",
+          "lat": 22.694,
+          "lon": 114.2112,
+          "status": "pending"
+        },
+        {
+          "id": "cuhksz-library",
+          "name": "大学图书馆",
+          "lat": 22.696,
+          "lon": 114.2088,
+          "status": "pending"
+        },
+        {
+          "id": "cuhksz-lake",
+          "name": "神仙湖环湖路",
+          "lat": 22.698,
+          "lon": 114.2055,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sztu",
+      "school": "深圳技术大学",
+      "campus": "主校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "坪山区"
+      },
+      "center": {
+        "lat": 22.698,
+        "lon": 114.336
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sztu-track",
+          "name": "坪山校区田径场",
+          "lat": 22.697,
+          "lon": 114.335,
+          "status": "pending"
+        },
+        {
+          "id": "sztu-library",
+          "name": "深圳技术大学图书馆",
+          "lat": 22.699,
+          "lon": 114.337,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sysu-zhuhai",
+      "school": "中山大学",
+      "campus": "珠海校区",
+      "region": {
+        "province": "广东省",
+        "city": "珠海市",
+        "district": "香洲区"
+      },
+      "center": {
+        "lat": 22.3485,
+        "lon": 113.5855
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sysu-zhuhai-track",
+          "name": "珠海校区田径场",
+          "lat": 22.3495,
+          "lon": 113.587,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-zhuhai-library",
+          "name": "珠海校区图书馆",
+          "lat": 22.3475,
+          "lon": 113.5845,
+          "status": "pending"
+        },
+        {
+          "id": "sysu-zhuhai-lake",
+          "name": "沕水湖环湖路",
+          "lat": 22.3505,
+          "lon": 113.5835,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "bnu-zhuhai",
+      "school": "北京师范大学",
+      "campus": "珠海校区",
+      "region": {
+        "province": "广东省",
+        "city": "珠海市",
+        "district": "香洲区"
+      },
+      "center": {
+        "lat": 22.358,
+        "lon": 113.566
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "bnu-zhuhai-track",
+          "name": "珠海校区田径场",
+          "lat": 22.357,
+          "lon": 113.567,
+          "status": "pending"
+        },
+        {
+          "id": "bnu-zhuhai-library",
+          "name": "珠海校区图书馆",
+          "lat": 22.359,
+          "lon": 113.5645,
+          "status": "pending"
+        },
+        {
+          "id": "bnu-zhuhai-plaza",
+          "name": "立德广场",
+          "lat": 22.3562,
+          "lon": 113.5655,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "jnu-zhuhai",
+      "school": "暨南大学",
+      "campus": "珠海校区",
+      "region": {
+        "province": "广东省",
+        "city": "珠海市",
+        "district": "香洲区"
+      },
+      "center": {
+        "lat": 22.252,
+        "lon": 113.541
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "jnu-zhuhai-track",
+          "name": "珠海校区田径场",
+          "lat": 22.253,
+          "lon": 113.542,
+          "status": "pending"
+        },
+        {
+          "id": "jnu-zhuhai-library",
+          "name": "珠海校区图书馆",
+          "lat": 22.2512,
+          "lon": 113.5398,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "bit-zhuhai",
+      "school": "北京理工大学",
+      "campus": "珠海校区",
+      "region": {
+        "province": "广东省",
+        "city": "珠海市",
+        "district": "香洲区"
+      },
+      "center": {
+        "lat": 22.365,
+        "lon": 113.56
+      },
+      "radius_m": 750,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "bit-zhuhai-track",
+          "name": "珠海校区田径场",
+          "lat": 22.364,
+          "lon": 113.561,
+          "status": "pending"
+        },
+        {
+          "id": "bit-zhuhai-library",
+          "name": "珠海校区图书馆",
+          "lat": 22.366,
+          "lon": 113.5585,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "fosu-xianxi",
+      "school": "佛山大学",
+      "campus": "仙溪校区",
+      "region": {
+        "province": "广东省",
+        "city": "佛山市",
+        "district": "南海区"
+      },
+      "center": {
+        "lat": 23.083,
+        "lon": 113.022
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "fosu-xianxi-track",
+          "name": "仙溪校区田径场",
+          "lat": 23.082,
+          "lon": 113.021,
+          "status": "pending"
+        },
+        {
+          "id": "fosu-xianxi-library",
+          "name": "仙溪校区图书馆",
+          "lat": 23.084,
+          "lon": 113.023,
+          "status": "pending"
+        },
+        {
+          "id": "fosu-xianxi-lake",
+          "name": "仙溪湖环湖路",
+          "lat": 23.085,
+          "lon": 113.02,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scnu-nanhai",
+      "school": "华南师范大学",
+      "campus": "南海校区",
+      "region": {
+        "province": "广东省",
+        "city": "佛山市",
+        "district": "南海区"
+      },
+      "center": {
+        "lat": 23.088,
+        "lon": 113.01
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "scnu-nanhai-track",
+          "name": "南海校区田径场",
+          "lat": 23.087,
+          "lon": 113.009,
+          "status": "pending"
+        },
+        {
+          "id": "scnu-nanhai-library",
+          "name": "南海校区图书馆",
+          "lat": 23.089,
+          "lon": 113.011,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "fosu-jiangwan",
+      "school": "佛山大学",
+      "campus": "江湾校区",
+      "region": {
+        "province": "广东省",
+        "city": "佛山市",
+        "district": "禅城区"
+      },
+      "center": {
+        "lat": 23.018,
+        "lon": 113.105
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "fosu-jiangwan-track",
+          "name": "江湾校区田径场",
+          "lat": 23.017,
+          "lon": 113.104,
+          "status": "pending"
+        },
+        {
+          "id": "fosu-jiangwan-library",
+          "name": "江湾校区图书馆",
+          "lat": 23.019,
+          "lon": 113.106,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "dgut-songshanhu",
+      "school": "东莞理工学院",
+      "campus": "松山湖校区",
+      "region": {
+        "province": "广东省",
+        "city": "东莞市",
+        "district": "松山湖"
+      },
+      "center": {
+        "lat": 22.9065,
+        "lon": 113.8795
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "dgut-songshanhu-track",
+          "name": "松山湖校区田径场",
+          "lat": 22.9055,
+          "lon": 113.8785,
+          "status": "pending"
+        },
+        {
+          "id": "dgut-songshanhu-library",
+          "name": "松山湖校区图书馆",
+          "lat": 22.9075,
+          "lon": 113.8805,
+          "status": "pending"
+        },
+        {
+          "id": "dgut-songshanhu-trail",
+          "name": "松湖烟雨绿道入口",
+          "lat": 22.9085,
+          "lon": 113.8765,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdmu-dongguan",
+      "school": "广东医科大学",
+      "campus": "东莞校区",
+      "region": {
+        "province": "广东省",
+        "city": "东莞市",
+        "district": "松山湖"
+      },
+      "center": {
+        "lat": 22.914,
+        "lon": 113.886
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdmu-dongguan-track",
+          "name": "东莞校区田径场",
+          "lat": 22.913,
+          "lon": 113.885,
+          "status": "pending"
+        },
+        {
+          "id": "gdmu-dongguan-library",
+          "name": "东莞校区图书馆",
+          "lat": 22.915,
+          "lon": 113.887,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdou-huguang",
+      "school": "广东海洋大学",
+      "campus": "湖光校区",
+      "region": {
+        "province": "广东省",
+        "city": "湛江市",
+        "district": "麻章区"
+      },
+      "center": {
+        "lat": 21.1855,
+        "lon": 110.306
+      },
+      "radius_m": 1000,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdou-huguang-track",
+          "name": "湖光校区田径场",
+          "lat": 21.1845,
+          "lon": 110.305,
+          "status": "pending"
+        },
+        {
+          "id": "gdou-huguang-library",
+          "name": "湖光校区图书馆",
+          "lat": 21.1865,
+          "lon": 110.3075,
+          "status": "pending"
+        },
+        {
+          "id": "gdou-huguang-lake",
+          "name": "湖光岩环湖路",
+          "lat": 21.188,
+          "lon": 110.302,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdmu-zhanjiang",
+      "school": "广东医科大学",
+      "campus": "湛江校区",
+      "region": {
+        "province": "广东省",
+        "city": "湛江市",
+        "district": "霞山区"
+      },
+      "center": {
+        "lat": 21.228,
+        "lon": 110.405
+      },
+      "radius_m": 500,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdmu-zhanjiang-track",
+          "name": "湛江校区田径场",
+          "lat": 21.227,
+          "lon": 110.404,
+          "status": "pending"
+        },
+        {
+          "id": "gdmu-zhanjiang-library",
+          "name": "湛江校区图书馆",
+          "lat": 21.229,
+          "lon": 110.406,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "lnu-zhanjiang",
+      "school": "岭南师范学院",
+      "campus": "寸金校区",
+      "region": {
+        "province": "广东省",
+        "city": "湛江市",
+        "district": "赤坎区"
+      },
+      "center": {
+        "lat": 21.274,
+        "lon": 110.359
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "lnu-zhanjiang-track",
+          "name": "寸金校区田径场",
+          "lat": 21.273,
+          "lon": 110.358,
+          "status": "pending"
+        },
+        {
+          "id": "lnu-zhanjiang-library",
+          "name": "寸金校区图书馆",
+          "lat": 21.275,
+          "lon": 110.36,
+          "status": "pending"
+        },
+        {
+          "id": "lnu-zhanjiang-cunjin",
+          "name": "寸金桥公园环道",
+          "lat": 21.271,
+          "lon": 110.357,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "stu",
+      "school": "汕头大学",
+      "campus": "桑浦山校区",
+      "region": {
+        "province": "广东省",
+        "city": "汕头市",
+        "district": "金平区"
+      },
+      "center": {
+        "lat": 23.355,
+        "lon": 116.682
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "stu-track",
+          "name": "桑浦山校区田径场",
+          "lat": 23.354,
+          "lon": 116.681,
+          "status": "pending"
+        },
+        {
+          "id": "stu-library",
+          "name": "汕头大学图书馆",
+          "lat": 23.356,
+          "lon": 116.683,
+          "status": "pending"
+        },
+        {
+          "id": "stu-trail",
+          "name": "桑浦山校道",
+          "lat": 23.357,
+          "lon": 116.68,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gtiit",
+      "school": "广东以色列理工学院",
+      "campus": "主校区",
+      "region": {
+        "province": "广东省",
+        "city": "汕头市",
+        "district": "金平区"
+      },
+      "center": {
+        "lat": 23.359,
+        "lon": 116.688
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gtiit-track",
+          "name": "广以田径场",
+          "lat": 23.358,
+          "lon": 116.686,
+          "status": "pending"
+        },
+        {
+          "id": "gtiit-library",
+          "name": "广以图书馆",
+          "lat": 23.36,
+          "lon": 116.688,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "hzu",
+      "school": "惠州学院",
+      "campus": "金山湖校区",
+      "region": {
+        "province": "广东省",
+        "city": "惠州市",
+        "district": "惠城区"
+      },
+      "center": {
+        "lat": 23.081,
+        "lon": 114.416
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "hzu-track",
+          "name": "金山湖校区田径场",
+          "lat": 23.08,
+          "lon": 114.415,
+          "status": "pending"
+        },
+        {
+          "id": "hzu-library",
+          "name": "惠州学院图书馆",
+          "lat": 23.082,
+          "lon": 114.417,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "uestc-zs",
+      "school": "电子科技大学",
+      "campus": "中山学院",
+      "region": {
+        "province": "广东省",
+        "city": "中山市",
+        "district": "石岐街道"
+      },
+      "center": {
+        "lat": 22.527,
+        "lon": 113.387
+      },
+      "radius_m": 500,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "uestc-zs-track",
+          "name": "石岐校区田径场",
+          "lat": 22.5255,
+          "lon": 113.386,
+          "status": "pending"
+        },
+        {
+          "id": "uestc-zs-library",
+          "name": "学院图书馆",
+          "lat": 22.5272,
+          "lon": 113.388,
+          "status": "pending"
+        },
+        {
+          "id": "uestc-zs-trail",
+          "name": "莲峰山环校道",
+          "lat": 22.5282,
+          "lon": 113.3852,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "wyu",
+      "school": "五邑大学",
+      "campus": "主校区",
+      "region": {
+        "province": "广东省",
+        "city": "江门市",
+        "district": "蓬江区"
+      },
+      "center": {
+        "lat": 22.593,
+        "lon": 113.076
+      },
+      "radius_m": 650,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "wyu-track",
+          "name": "主校区田径场",
+          "lat": 22.592,
+          "lon": 113.075,
+          "status": "pending"
+        },
+        {
+          "id": "wyu-library",
+          "name": "五邑大学图书馆",
+          "lat": 22.594,
+          "lon": 113.077,
+          "status": "pending"
+        },
+        {
+          "id": "wyu-trail",
+          "name": "蓬江校园绿道",
+          "lat": 22.595,
+          "lon": 113.074,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "zqu",
+      "school": "肇庆学院",
+      "campus": "主校区",
+      "region": {
+        "province": "广东省",
+        "city": "肇庆市",
+        "district": "端州区"
+      },
+      "center": {
+        "lat": 23.061,
+        "lon": 112.469
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "zqu-track",
+          "name": "主校区田径场",
+          "lat": 23.06,
+          "lon": 112.468,
+          "status": "pending"
+        },
+        {
+          "id": "zqu-library",
+          "name": "肇庆学院图书馆",
+          "lat": 23.062,
+          "lon": 112.47,
+          "status": "pending"
+        },
+        {
+          "id": "zqu-trail",
+          "name": "北岭山环校道",
+          "lat": 23.063,
+          "lon": 112.467,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sgu",
+      "school": "韶关学院",
+      "campus": "大学路校区",
+      "region": {
+        "province": "广东省",
+        "city": "韶关市",
+        "district": "浈江区"
+      },
+      "center": {
+        "lat": 24.778,
+        "lon": 113.62
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sgu-track",
+          "name": "大学路校区田径场",
+          "lat": 24.777,
+          "lon": 113.619,
+          "status": "pending"
+        },
+        {
+          "id": "sgu-library",
+          "name": "韶关学院图书馆",
+          "lat": 24.779,
+          "lon": 113.621,
+          "status": "pending"
+        },
+        {
+          "id": "sgu-trail",
+          "name": "浈江校园绿道",
+          "lat": 24.78,
+          "lon": 113.618,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "jyu",
+      "school": "嘉应学院",
+      "campus": "江北校区",
+      "region": {
+        "province": "广东省",
+        "city": "梅州市",
+        "district": "梅江区"
+      },
+      "center": {
+        "lat": 24.303,
+        "lon": 116.115
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "jyu-track",
+          "name": "江北校区田径场",
+          "lat": 24.302,
+          "lon": 116.114,
+          "status": "pending"
+        },
+        {
+          "id": "jyu-library",
+          "name": "嘉应学院图书馆",
+          "lat": 24.304,
+          "lon": 116.116,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdupt-guandu",
+      "school": "广东石油化工学院",
+      "campus": "官渡校区",
+      "region": {
+        "province": "广东省",
+        "city": "茂名市",
+        "district": "茂南区"
+      },
+      "center": {
+        "lat": 21.678,
+        "lon": 110.923
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图坐标估算（广东省内扩展）",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdupt-guandu-track",
+          "name": "官渡校区田径场",
+          "lat": 21.677,
+          "lon": 110.922,
+          "status": "pending"
+        },
+        {
+          "id": "gdupt-guandu-library",
+          "name": "官渡校区图书馆",
+          "lat": 21.679,
+          "lon": 110.924,
+          "status": "pending"
+        },
+        {
+          "id": "gdupt-guandu-trail",
+          "name": "官渡校园绿道",
+          "lat": 21.68,
+          "lon": 110.921,
           "status": "pending"
         }
       ]

@@ -328,7 +328,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('校区数据'), findsOneWidget);
-    expect(find.text('内置 · 2026-12-17'), findsOneWidget);
+    expect(find.text('内置 · 2026-12-18'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('campus-data-row')));
     await tester.pumpAndSettle();
