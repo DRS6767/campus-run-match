@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -1559,42 +1560,45 @@ class _RoomActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final enabled = onTap != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                IosIconTile(
-                  icon,
-                  backgroundColor: enabled
-                      ? null
-                      : c.separator.withValues(alpha: 0.35),
-                  foregroundColor: enabled ? null : c.textTertiary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: AppText.body.copyWith(
-                      color: enabled ? c.textPrimary : c.textTertiary,
-                    ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: onTap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onTap!();
+            },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              IosIconTile(
+                icon,
+                backgroundColor: enabled
+                    ? null
+                    : c.separator.withValues(alpha: 0.35),
+                foregroundColor: enabled ? null : c.textTertiary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppText.body.copyWith(
+                    color: enabled ? c.textPrimary : c.textTertiary,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.s1),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 18,
+                color: c.textTertiary,
+              ),
+            ],
           ),
         ),
       ),

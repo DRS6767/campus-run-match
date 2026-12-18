@@ -301,4 +301,35 @@ void main() {
     expect(find.byKey(const ValueKey('run-week-distance')), findsNothing);
     expect(find.byKey(const ValueKey('run-day-bar-0')), findsNothing);
   });
+
+  testWidgets('统计缓存按自然日失效：跨到下周一后本周统计归零', (tester) async {
+    final sessions = [
+      _session(
+        id: 'r1',
+        startedAt: DateTime(2026, 12, 14, 8),
+        distanceM: 1000,
+        durationS: 360,
+      ),
+    ];
+    final controller = RunListController(
+      repository: _SeededRunRepository(sessions),
+    );
+    addTearDown(controller.dispose);
+    var now = DateTime(2026, 12, 17, 18);
+    Widget buildPage() => CupertinoApp(
+      theme: AppTheme.light(),
+      home: RunListPage(controller: controller, clock: () => now),
+    );
+
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+    expect(_textOf(tester, 'run-week-distance'), '1.00 km');
+
+    // 同一记录列表跨到下周二：缓存按本地自然日失效并重算本周 / 本月统计。
+    now = DateTime(2026, 12, 22, 9);
+    await tester.pumpWidget(buildPage());
+    await tester.pumpAndSettle();
+    expect(_textOf(tester, 'run-week-distance'), '0.00 km');
+    expect(_textOf(tester, 'run-month-distance'), '1.00 km');
+  });
 }

@@ -9,7 +9,10 @@ import '../domain/run_session.dart';
 import '../domain/run_stats.dart';
 
 /// 记录 tab 顶部统计：本周 / 本月汇总 + 本周目标 + 近 7 天柱状图 + 个人纪录。
-class RunStatsSection extends StatelessWidget {
+///
+/// 统计与个人纪录按「记录列表身份 + 本地自然日」缓存：滚动重建、设目标或
+/// 切换周目标时不再重新扫描全部记录；记录列表变化或跨天后自动重算。
+class RunStatsSection extends StatefulWidget {
   const RunStatsSection({
     super.key,
     required this.sessions,
@@ -28,20 +31,59 @@ class RunStatsSection extends StatelessWidget {
   final VoidCallback? onEditGoal;
 
   @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final week = weekStats(sessions, now: now);
-    final month = monthStats(sessions, now: now);
-    final total = totalStats(sessions);
-    final days = lastSevenDays(sessions, now: now);
-    final records = personalRecords(sessions);
-    final goalProgress = weeklyGoalKm == null
-        ? null
-        : WeeklyGoalProgress(goalKm: weeklyGoalKm!, week: week);
+  State<RunStatsSection> createState() => _RunStatsSectionState();
+}
+
+class _RunStatsSectionState extends State<RunStatsSection>
+    with AutomaticKeepAliveClientMixin {
+  List<RunSession>? _cachedSessions;
+  DateTime? _cachedDay;
+  RunPeriodStats _week = RunPeriodStats.empty;
+  RunPeriodStats _month = RunPeriodStats.empty;
+  RunPeriodStats _total = RunPeriodStats.empty;
+  List<RunDayDistance> _days = const <RunDayDistance>[];
+  PersonalRecords _records = PersonalRecords.empty;
+  double _maxDistanceM = 0;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _ensureStats() {
+    final local = widget.now.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    if (identical(widget.sessions, _cachedSessions) && day == _cachedDay) {
+      return;
+    }
+    _cachedSessions = widget.sessions;
+    _cachedDay = day;
+    _week = weekStats(widget.sessions, now: widget.now);
+    _month = monthStats(widget.sessions, now: widget.now);
+    _total = totalStats(widget.sessions);
+    _days = lastSevenDays(widget.sessions, now: widget.now);
+    _records = personalRecords(widget.sessions);
     var maxDistanceM = 0.0;
-    for (final day in days) {
+    for (final day in _days) {
       maxDistanceM = math.max(maxDistanceM, day.distanceM);
     }
+    _maxDistanceM = maxDistanceM;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    _ensureStats();
+    final c = AppColors.of(context);
+    final week = _week;
+    final month = _month;
+    final total = _total;
+    final days = _days;
+    final records = _records;
+    final weeklyGoalKm = widget.weeklyGoalKm;
+    final onEditGoal = widget.onEditGoal;
+    final goalProgress = weeklyGoalKm == null
+        ? null
+        : WeeklyGoalProgress(goalKm: weeklyGoalKm, week: week);
+    final maxDistanceM = _maxDistanceM;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(

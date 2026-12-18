@@ -58,6 +58,15 @@ class _RunListPageState extends State<RunListPage> {
   late final WeeklyGoalStore _goalStore =
       widget.weeklyGoalStore ?? WeeklyGoalStore();
   double? _weeklyGoalKm;
+  List<RunSession>? _groupsSessions;
+  List<RunMonthGroup> _groups = const <RunMonthGroup>[];
+
+  List<RunMonthGroup> _groupsOf(List<RunSession> sessions) {
+    if (identical(sessions, _groupsSessions)) return _groups;
+    _groupsSessions = sessions;
+    _groups = groupRunsByMonth(sessions);
+    return _groups;
+  }
 
   @override
   void initState() {
@@ -187,7 +196,7 @@ class _RunListPageState extends State<RunListPage> {
               onPrimary: _startRun,
             );
           }
-          final groups = groupRunsByMonth(sessions);
+          final groups = _groupsOf(sessions);
           final now = (widget.clock ?? DateTime.now)();
           // 列表改为按需构建：记录很多时只构建当前视口附近的月份卡片与行，
           // 统计区、提示、月份头与底部按钮按索引映射，保留原有 key / 间距。

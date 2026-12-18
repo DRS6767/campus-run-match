@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M77 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M78 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1161,3 +1161,17 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **302 条全部通过**（新增「跑步页新增轨迹点重建地图时复用瓦片层实例」）；构建并交付仅含 `arm64-v8a` 的 M77 APK。
+
+---
+
+## M78：记录页统计与月份分组缓存 + 房间详情操作行按压反馈
+
+### 1. 记录页避免重复统计与分组
+- `RunStatsSection` 改为带 `AutomaticKeepAliveClientMixin` 的 StatefulWidget，按「记录列表身份 + 本地自然日」缓存本周 / 本月 / 累计 / 近 7 天 / 个人纪录及柱状图最大值：滚动离开视口后仍保留统计区状态，设置每周目标时只重算目标进度，记录列表变化或跨自然日自动重算。
+- `RunListPage` 缓存 `groupRunsByMonth` 结果，仅在控制器给出新的记录列表时重新分组和排序，页面重建或列表滚动不再重复排序全量记录。
+
+### 2. 房间详情操作行 iOS 按压反馈
+- `_RoomActionRow` 由 `GestureDetector` 改为 `CupertinoButton`（`pressedOpacity: 0.55`、`HapticFeedback.selectionClick()`），分享房间信息 / 显示房间二维码 / 共享给附近设备 / 复制房间码 / 编辑房间信息均有一致的 iOS 按压反馈与触感，禁用态保持灰色不可点。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **303 条全部通过**（新增「统计缓存按自然日失效：跨到下周一后本周统计归零」）；构建并交付仅含 `arm64-v8a` 的 M78 APK。
