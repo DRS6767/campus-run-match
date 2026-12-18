@@ -127,9 +127,18 @@ Future<void> _openRecordTab(
   required _FakeRunLocationService service,
   required RunListController runController,
 }) async {
+  final dataset = CampusDataset.decode(
+    File('assets/data/campuses.json').readAsStringSync(),
+  );
+  final campusController = CampusSelectionController(
+    repository: _FakeCampusRepository(dataset),
+  );
+  addTearDown(campusController.dispose);
+  await campusController.ensureLoaded();
   await tester.pumpWidget(
     CampusRunApp(
       key: UniqueKey(),
+      campusController: campusController,
       locationService: service,
       runController: runController,
       tileProvider: _FakeTileProvider(),
@@ -140,12 +149,15 @@ Future<void> _openRecordTab(
   await tester.pumpAndSettle();
 }
 
-
-final String _seededProfile = ProfileStore.encode(const UserProfile(username: '测试跑友'));
+final String _seededProfile = ProfileStore.encode(
+  const UserProfile(username: '测试跑友'),
+);
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({ProfileStore.storageKey: _seededProfile});
+    SharedPreferences.setMockInitialValues({
+      ProfileStore.storageKey: _seededProfile,
+    });
   });
 
   testWidgets('记录 tab → 开始跑步 → 100 m / 30 s → 保存 → 列表可见 → 左滑删除', (
@@ -452,7 +464,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('清除本地数据'));
     await tester.pumpAndSettle();
-    expect(find.text('将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。'), findsOneWidget);
+    expect(
+      find.text('将删除本机保存的校区选择、跑步记录、房间、目标与偏好设置及导出文件，且不可恢复。'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
 

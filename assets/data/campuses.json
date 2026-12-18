@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "updated_at": "2026-12-18",
-  "note": "待核验数据：共 42 个广东省内校区（广州 16 个 + 深圳 / 珠海 / 佛山 / 东莞 / 湛江 / 汕头 / 惠州 / 中山 / 江门 / 肇庆 / 韶关 / 梅州 / 茂名等 26 个），校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
+  "note": "待核验数据：共 62 个广东省内校区，覆盖广东 21 个地级市；校区中心 / 范围半径 / 校园跑集合点为 OSM Nominatim / Overpass、公开地图 POI 与公开地图坐标估算（osm / manual），均未人工核验，仅用于就近匹配候选与集合点参考。© OpenStreetMap contributors (ODbL)",
   "campuses": [
     {
       "id": "gzdx-dxc",
@@ -1728,6 +1728,781 @@
           "name": "官渡校园绿道",
           "lat": 21.68,
           "lon": 110.921,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scau-wushan",
+      "school": "华南农业大学",
+      "campus": "五山校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "天河区"
+      },
+      "center": {
+        "lat": 23.158,
+        "lon": 113.354
+      },
+      "radius_m": 1000,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "scau-wushan-gate",
+          "name": "主校门（五山路）",
+          "lat": 23.155367,
+          "lon": 113.351716,
+          "status": "pending"
+        },
+        {
+          "id": "scau-wushan-gym",
+          "name": "田家炳体育馆",
+          "lat": 23.15777,
+          "lon": 113.352083,
+          "status": "pending"
+        },
+        {
+          "id": "scau-wushan-teach4",
+          "name": "第四教学楼",
+          "lat": 23.1544,
+          "lon": 113.360052,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "smu-baiyun",
+      "school": "南方医科大学",
+      "campus": "广州校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "白云区"
+      },
+      "center": {
+        "lat": 23.186952,
+        "lon": 113.334706
+      },
+      "radius_m": 700,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "smu-baiyun-track",
+          "name": "校本部田径场",
+          "lat": 23.1865,
+          "lon": 113.3334,
+          "status": "pending"
+        },
+        {
+          "id": "smu-baiyun-library",
+          "name": "校本部图书馆",
+          "lat": 23.188,
+          "lon": 113.334,
+          "status": "pending"
+        },
+        {
+          "id": "smu-baiyun-pharmacy",
+          "name": "药学院",
+          "lat": 23.187562,
+          "lon": 113.333662,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdufe-guangzhou",
+      "school": "广东财经大学",
+      "campus": "广州校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "海珠区"
+      },
+      "center": {
+        "lat": 23.09114,
+        "lon": 113.354227
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdufe-guangzhou-center",
+          "name": "广州校区中心",
+          "lat": 23.089025,
+          "lon": 113.354625,
+          "status": "pending"
+        },
+        {
+          "id": "gdufe-guangzhou-intl",
+          "name": "海珠校区国际学院",
+          "lat": 23.087769,
+          "lon": 113.355923,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gpnu-east",
+      "school": "广东技术师范大学",
+      "campus": "东校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "天河区"
+      },
+      "center": {
+        "lat": 23.131147,
+        "lon": 113.371742
+      },
+      "radius_m": 400,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gpnu-east-track",
+          "name": "东校区田径场",
+          "lat": 23.1305,
+          "lon": 113.371,
+          "status": "pending"
+        },
+        {
+          "id": "gpnu-east-library",
+          "name": "东校区图书馆",
+          "lat": 23.1318,
+          "lon": 113.3722,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gzsport-tianhe",
+      "school": "广州体育学院",
+      "campus": "广州校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "天河区"
+      },
+      "center": {
+        "lat": 23.143528,
+        "lon": 113.319138
+      },
+      "radius_m": 450,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gzsport-tianhe-track",
+          "name": "广州校区田径场",
+          "lat": 23.143,
+          "lon": 113.318,
+          "status": "pending"
+        },
+        {
+          "id": "gzsport-tianhe-hall",
+          "name": "礼堂",
+          "lat": 23.143581,
+          "lon": 113.316921,
+          "status": "pending"
+        },
+        {
+          "id": "gzsport-tianhe-wushu",
+          "name": "武术学院",
+          "lat": 23.143325,
+          "lon": 113.320275,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdei-haizhu",
+      "school": "广东第二师范学院",
+      "campus": "海珠校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "海珠区"
+      },
+      "center": {
+        "lat": 23.098676,
+        "lon": 113.31723
+      },
+      "radius_m": 400,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdei-haizhu-library",
+          "name": "海珠校区图书馆",
+          "lat": 23.099117,
+          "lon": 113.317155,
+          "status": "pending"
+        },
+        {
+          "id": "gdei-haizhu-sport",
+          "name": "体育学院",
+          "lat": 23.100194,
+          "lon": 113.317971,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gzmtu-huangpu",
+      "school": "广州航海学院",
+      "campus": "黄埔校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "黄埔区"
+      },
+      "center": {
+        "lat": 23.101788,
+        "lon": 113.478967
+      },
+      "radius_m": 500,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gzmtu-huangpu-south",
+          "name": "黄埔校区南区",
+          "lat": 23.100141,
+          "lon": 113.478517,
+          "status": "pending"
+        },
+        {
+          "id": "gzmtu-huangpu-nav",
+          "name": "航海学院",
+          "lat": 23.101074,
+          "lon": 113.47825,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gzucm-sanyuanli",
+      "school": "广州中医药大学",
+      "campus": "三元里校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "白云区"
+      },
+      "center": {
+        "lat": 23.156024,
+        "lon": 113.26713
+      },
+      "radius_m": 450,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gzucm-sanyuanli-student",
+          "name": "三元里校区学生区",
+          "lat": 23.154775,
+          "lon": 113.267775,
+          "status": "pending"
+        },
+        {
+          "id": "gzucm-sanyuanli-dorm",
+          "name": "学生公寓管理服务中心",
+          "lat": 23.155698,
+          "lon": 113.267546,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scut-gzic",
+      "school": "华南理工大学",
+      "campus": "广州国际校区",
+      "region": {
+        "province": "广东省",
+        "city": "广州市",
+        "district": "番禺区"
+      },
+      "center": {
+        "lat": 23.011703,
+        "lon": 113.405563
+      },
+      "radius_m": 750,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "scut-gzic-future",
+          "name": "未来技术学院",
+          "lat": 23.007711,
+          "lon": 113.403806,
+          "status": "pending"
+        },
+        {
+          "id": "scut-gzic-phase2",
+          "name": "广州国际校区二期",
+          "lat": 23.012568,
+          "lon": 113.409229,
+          "status": "pending"
+        },
+        {
+          "id": "scut-gzic-library",
+          "name": "广州国际校区图书馆",
+          "lat": 23.0115,
+          "lon": 113.4062,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "szu-lihu",
+      "school": "深圳大学",
+      "campus": "丽湖校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "南山区"
+      },
+      "center": {
+        "lat": 22.598417,
+        "lon": 113.992239
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "szu-lihu-gym",
+          "name": "至畅体育馆",
+          "lat": 22.597514,
+          "lon": 113.990158,
+          "status": "pending"
+        },
+        {
+          "id": "szu-lihu-management",
+          "name": "管理学院",
+          "lat": 22.601304,
+          "lon": 113.99345,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "szpu-liuxiandong",
+      "school": "深圳职业技术大学",
+      "campus": "留仙洞园区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "南山区"
+      },
+      "center": {
+        "lat": 22.582161,
+        "lon": 113.938372
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "szpu-liuxiandong-jinyuan",
+          "name": "锦园宿舍区",
+          "lat": 22.582459,
+          "lon": 113.94204,
+          "status": "pending"
+        },
+        {
+          "id": "szpu-liuxiandong-gate",
+          "name": "留仙洞校区门口",
+          "lat": 22.582175,
+          "lon": 113.938375,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "sziit-longgang",
+      "school": "深圳信息职业技术大学",
+      "campus": "龙岗校区",
+      "region": {
+        "province": "广东省",
+        "city": "深圳市",
+        "district": "龙岗区"
+      },
+      "center": {
+        "lat": 22.684308,
+        "lon": 114.215767
+      },
+      "radius_m": 650,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "sziit-longgang-gym",
+          "name": "体育馆",
+          "lat": 22.680945,
+          "lon": 114.217227,
+          "status": "pending"
+        },
+        {
+          "id": "sziit-longgang-a",
+          "name": "A栋教学楼",
+          "lat": 22.684325,
+          "lon": 114.215775,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdut-jieyang",
+      "school": "广东工业大学",
+      "campus": "揭阳校区",
+      "region": {
+        "province": "广东省",
+        "city": "揭阳市",
+        "district": "惠来县"
+      },
+      "center": {
+        "lat": 22.980191,
+        "lon": 116.3264
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdut-jieyang-admin",
+          "name": "行政综合楼",
+          "lat": 22.981769,
+          "lon": 116.325841,
+          "status": "pending"
+        },
+        {
+          "id": "gdut-jieyang-teach1",
+          "name": "教学1号楼",
+          "lat": 22.981086,
+          "lon": 116.327669,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "scnu-shanwei",
+      "school": "华南师范大学",
+      "campus": "汕尾校区",
+      "region": {
+        "province": "广东省",
+        "city": "汕尾市",
+        "district": "城区"
+      },
+      "center": {
+        "lat": 22.811829,
+        "lon": 115.278249
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "scnu-shanwei-lab",
+          "name": "北区实验楼",
+          "lat": 22.81838,
+          "lon": 115.27375,
+          "status": "pending"
+        },
+        {
+          "id": "scnu-shanwei-southgate",
+          "name": "南门",
+          "lat": 22.807698,
+          "lon": 115.279061,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gpnu-heyuan",
+      "school": "广东技术师范大学",
+      "campus": "河源校区",
+      "region": {
+        "province": "广东省",
+        "city": "河源市",
+        "district": "东源县"
+      },
+      "center": {
+        "lat": 23.755284,
+        "lon": 114.750502
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gpnu-heyuan-nanyuan",
+          "name": "南苑宿舍区",
+          "lat": 23.754475,
+          "lon": 114.747875,
+          "status": "pending"
+        },
+        {
+          "id": "gpnu-heyuan-qiuxin",
+          "name": "求新楼",
+          "lat": 23.757316,
+          "lon": 114.747481,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdou-yangjiang",
+      "school": "广东海洋大学",
+      "campus": "阳江校区",
+      "region": {
+        "province": "广东省",
+        "city": "阳江市",
+        "district": "江城区"
+      },
+      "center": {
+        "lat": 21.878309,
+        "lon": 111.826929
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdou-yangjiang-haiding",
+          "name": "海定楼",
+          "lat": 21.876675,
+          "lon": 111.830225,
+          "status": "pending"
+        },
+        {
+          "id": "gdou-yangjiang-haike",
+          "name": "海科楼",
+          "lat": 21.876425,
+          "lon": 111.825575,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdpu-yunfu",
+      "school": "广东药科大学",
+      "campus": "云浮校区",
+      "region": {
+        "province": "广东省",
+        "city": "云浮市",
+        "district": "云安区"
+      },
+      "center": {
+        "lat": 23.028501,
+        "lon": 112.184488
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdpu-yunfu-life",
+          "name": "云浮校区生活区",
+          "lat": 23.033294,
+          "lon": 112.18399,
+          "status": "pending"
+        },
+        {
+          "id": "gdpu-yunfu-b9",
+          "name": "9栋教学区",
+          "lat": 23.028475,
+          "lon": 112.184525,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gduf-qingyuan",
+      "school": "广东金融学院",
+      "campus": "清远校区",
+      "region": {
+        "province": "广东省",
+        "city": "清远市",
+        "district": "清城区"
+      },
+      "center": {
+        "lat": 23.717058,
+        "lon": 113.086781
+      },
+      "radius_m": 900,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gduf-qingyuan-library",
+          "name": "清远校区图书馆",
+          "lat": 23.719128,
+          "lon": 113.079747,
+          "status": "pending"
+        },
+        {
+          "id": "gduf-qingyuan-xiangyuan",
+          "name": "香远园",
+          "lat": 23.719575,
+          "lon": 113.084925,
+          "status": "pending"
+        },
+        {
+          "id": "gduf-qingyuan-zhiyuan",
+          "name": "致远楼",
+          "lat": 23.714998,
+          "lon": 113.087067,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "hstc-xiangqiao",
+      "school": "韩山师范学院",
+      "campus": "中区",
+      "region": {
+        "province": "广东省",
+        "city": "潮州市",
+        "district": "湘桥区"
+      },
+      "center": {
+        "lat": 23.656427,
+        "lon": 116.665864
+      },
+      "radius_m": 600,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "hstc-xiangqiao-gate",
+          "name": "中区校门",
+          "lat": 23.6558,
+          "lon": 116.6659,
+          "status": "pending"
+        },
+        {
+          "id": "hstc-xiangqiao-track",
+          "name": "中区田径场",
+          "lat": 23.6569,
+          "lon": 116.6668,
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "gdufe-foshan",
+      "school": "广东财经大学",
+      "campus": "佛山校区",
+      "region": {
+        "province": "广东省",
+        "city": "佛山市",
+        "district": "三水区"
+      },
+      "center": {
+        "lat": 23.208201,
+        "lon": 112.854416
+      },
+      "radius_m": 800,
+      "status": "pending",
+      "source": {
+        "type": "manual",
+        "ref": "待核验：公开地图 POI 坐标",
+        "updated_at": "2026-12-18"
+      },
+      "spots": [
+        {
+          "id": "gdufe-foshan-library",
+          "name": "佛山校区图书馆",
+          "lat": 23.205994,
+          "lon": 112.855851,
+          "status": "pending"
+        },
+        {
+          "id": "gdufe-foshan-ziyuan",
+          "name": "紫园宿舍区",
+          "lat": 23.204398,
+          "lon": 112.852108,
           "status": "pending"
         }
       ]

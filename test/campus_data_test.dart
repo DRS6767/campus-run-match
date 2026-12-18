@@ -33,7 +33,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses.length, greaterThanOrEqualTo(42));
+      expect(dataset.campuses.length, greaterThanOrEqualTo(62));
       expect(
         dataset.campuses.map((c) => c.id).toSet(),
         containsAll({
@@ -74,6 +74,26 @@ void main() {
           'sgu',
           'jyu',
           'gdupt-guandu',
+          'scau-wushan',
+          'smu-baiyun',
+          'gdufe-guangzhou',
+          'gpnu-east',
+          'gzsport-tianhe',
+          'gdei-haizhu',
+          'gzmtu-huangpu',
+          'gzucm-sanyuanli',
+          'scut-gzic',
+          'szu-lihu',
+          'szpu-liuxiandong',
+          'sziit-longgang',
+          'gdut-jieyang',
+          'scnu-shanwei',
+          'gpnu-heyuan',
+          'gdou-yangjiang',
+          'gdpu-yunfu',
+          'gduf-qingyuan',
+          'hstc-xiangqiao',
+          'gdufe-foshan',
         }),
       );
       expect(dataset.note, contains('OpenStreetMap'));
@@ -93,6 +113,13 @@ void main() {
         '韶关市',
         '梅州市',
         '茂名市',
+        '揭阳市',
+        '汕尾市',
+        '河源市',
+        '阳江市',
+        '云浮市',
+        '清远市',
+        '潮州市',
       };
       final cities = <String>{};
       for (final campus in dataset.campuses) {
