@@ -395,6 +395,48 @@ void main() {
     expect(find.byKey(const ValueKey('city-filter-all')), findsOneWidget);
   });
 
+  testWidgets('搜索页有定位时按距离排序、显示距离与结果数量', (tester) async {
+    final controller = _newController();
+    addTearDown(controller.dispose);
+    await controller.ensureLoaded();
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: CampusSearchPage(
+          controller: controller,
+          lastFix: _fixAt(_gzdxCenter),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('search-result-count')), findsOneWidget);
+    expect(find.text('共 111 个校区'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-sorted-by-distance')),
+      findsOneWidget,
+    );
+    expect(find.text('已按距离排序'), findsOneWidget);
+    expect(find.text('0 m'), findsOneWidget);
+
+    final gzdxTop = tester
+        .getTopLeft(find.byKey(const ValueKey('search-result-gzdx-dxc')))
+        .dy;
+    final gafaTop = tester
+        .getTopLeft(find.byKey(const ValueKey('search-result-gafa-dxc')))
+        .dy;
+    expect(gzdxTop, lessThan(gafaTop));
+
+    await tester.enterText(find.byType(CupertinoSearchTextField), '广州大学');
+    await tester.pumpAndSettle();
+    expect(find.text('共 1 个校区'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-result-gzdx-dxc')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('搜索页支持高校简称与简称 + 校区组合搜索', (tester) async {
     final controller = _newController();
     addTearDown(controller.dispose);

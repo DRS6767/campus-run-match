@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M95 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M96 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1391,3 +1391,18 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart run tool/validate_campus_data.dart`：校区数据校验通过（111 个校区、301 个集合点）；`dart analyze lib test` 0 issue；`flutter test --timeout 30s` **415 条全部通过**（更新数量、11 个新 id、31 个省级行政区、54 个城市断言，新增 11 个高校简称、自治区短名与山东 / 新疆 / 西藏筛选单测，地图 marker 测试自动覆盖 11 个新校区）；构建并交付仅含 `arm64-v8a` 的 M95 APK。
+
+---
+
+## M96：校区搜索页距离排序、结果数量与行缓存复用
+
+### 1. 有定位时按距离排序并显示距离
+- `CampusSearchPage` 使用 `lastFix.normalized()`（GCJ-02 先转 WGS-84）计算每个候选校区到定位点的 haversine 距离，有定位时将结果按距离由近到远排序；每行右侧在箭头前显示距离文案（小于 1 km 取整为 `N m`，1–10 km 保留一位小数 `X.X km`，10 km 以上取整 `X km`），无定位时保持原顺序且不显示距离；确认弹层的边缘距离也统一改用归一化坐标计算。
+- 结果区上方新增一行说明：左侧显示「共 N 个校区」（key `search-result-count`），有定位时右侧显示「已按距离排序」（key `search-sorted-by-distance`）；空结果仍只显示空状态不显示数量。
+
+### 2. 结果行缓存复用，减少输入与筛选时重建
+- `_CampusSearchPageState` 新增按校区 id 的 `_rowCache`：相同校区的 `_SearchResultRow`（含稳定 key `search-result-<id>` 与点击回调）只创建一次，Flutter 对同一 widget 实例跳过子树重建；定位变化（`didUpdateWidget`）或校区索引因数据刷新重建时清空缓存，避免距离文案过期。
+- 无新增依赖、权限与存储键；搜索索引、筛选栏与选中确认逻辑保持原样。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **416 条全部通过**（新增 `campus_flow_test` 测试：带 `lastFix` 时显示「共 111 个校区」「已按距离排序」与 `0 m` 距离，广州大学排在广州美术学院前，输入「广州大学」后数量收窄为「共 1 个校区」）；构建并交付仅含 `arm64-v8a` 的 M96 APK。

@@ -34,6 +34,13 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   String? _province;
   String? _city;
   CampusSearchIndex? _index;
+  final Map<String, _SearchResultRow> _rowCache = {};
+
+  @override
+  void didUpdateWidget(covariant CampusSearchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lastFix != widget.lastFix) _rowCache.clear();
+  }
 
   @override
   void dispose() {
@@ -47,11 +54,12 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
     if (cached != null && identical(cached.source, campuses)) return cached;
     final index = CampusSearchIndex(campuses);
     _index = index;
+    _rowCache.clear();
     return index;
   }
 
   Future<void> _pick(Campus campus) async {
-    final fix = widget.lastFix;
+    final fix = widget.lastFix?.normalized();
     double? edgeDistanceM;
     if (fix != null) {
       edgeDistanceM = math.max(
@@ -71,6 +79,26 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
     Navigator.of(context).pop(true);
   }
 
+  String _formatDistance(double meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    final km = meters / 1000;
+    return km < 10
+        ? '${km.toStringAsFixed(1)} km'
+        : '${km.toStringAsFixed(0)} km';
+  }
+
+  _SearchResultRow _rowFor(Campus campus, double? distanceM) {
+    return _rowCache.putIfAbsent(
+      campus.id,
+      () => _SearchResultRow(
+        key: ValueKey('search-result-${campus.id}'),
+        campus: campus,
+        distanceLabel: distanceM == null ? null : _formatDistance(distanceM),
+        onTap: () => _pick(campus),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -81,11 +109,26 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
         : null;
     final cities = index.citiesIn(activeProvince);
     final activeCity = _city != null && cities.contains(_city) ? _city : null;
-    final results = index.search(
+    final rawResults = index.search(
       query: _query,
       province: activeProvince,
       city: activeCity,
     );
+    final fix = widget.lastFix?.normalized();
+    final List<Campus> results;
+    final Map<String, double>? distances;
+    if (fix == null) {
+      results = rawResults;
+      distances = null;
+    } else {
+      final computed = <String, double>{
+        for (final campus in rawResults)
+          campus.id: haversineMeters(fix.coordinate, campus.center),
+      };
+      results = List<Campus>.of(rawResults)
+        ..sort((a, b) => computed[a.id]!.compareTo(computed[b.id]!));
+      distances = computed;
+    }
     return LiquidGlassPage(
       title: '搜索校区',
       child: SafeArea(
@@ -130,6 +173,31 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
               active: activeCity,
               onChanged: (city) => setState(() => _city = city),
             ),
+            if (results.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page + AppSpacing.s1,
+                  AppSpacing.s1,
+                  AppSpacing.page + AppSpacing.s1,
+                  AppSpacing.s1,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      '共 ${results.length} 个校区',
+                      key: const ValueKey('search-result-count'),
+                      style: AppText.caption.copyWith(color: c.textTertiary),
+                    ),
+                    const Spacer(),
+                    if (fix != null)
+                      Text(
+                        '已按距离排序',
+                        key: const ValueKey('search-sorted-by-distance'),
+                        style: AppText.caption.copyWith(color: c.textTertiary),
+                      ),
+                  ],
+                ),
+              ),
             Expanded(
               child: results.isEmpty
                   ? const EmptyState(title: '没有找到这个校区')
@@ -147,13 +215,7 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
                             children: [
                               for (var i = 0; i < results.length; i++) ...[
                                 if (i > 0) const IosInsetSeparator(),
-                                _SearchResultRow(
-                                  key: ValueKey(
-                                    'search-result-${results[i].id}',
-                                  ),
-                                  campus: results[i],
-                                  onTap: () => _pick(results[i]),
-                                ),
+                                _rowFor(results[i], distances?[results[i].id]),
                               ],
                             ],
                           ),
@@ -264,10 +326,12 @@ class _SearchResultRow extends StatelessWidget {
     super.key,
     required this.campus,
     required this.onTap,
+    this.distanceLabel,
   });
 
   final Campus campus;
   final VoidCallback onTap;
+  final String? distanceLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -296,6 +360,14 @@ class _SearchResultRow extends StatelessWidget {
                   style: AppText.body.copyWith(color: c.textPrimary),
                 ),
               ),
+              if (distanceLabel != null) ...[
+                const SizedBox(width: AppSpacing.s1),
+                Text(
+                  distanceLabel!,
+                  maxLines: 1,
+                  style: AppText.caption.copyWith(color: c.textTertiary),
+                ),
+              ],
               const SizedBox(width: AppSpacing.s1),
               Icon(
                 CupertinoIcons.chevron_forward,
