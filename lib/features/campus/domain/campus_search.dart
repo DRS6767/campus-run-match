@@ -101,6 +101,26 @@ class CampusSearchIndex {
     '福州大学': ['福大', 'fzu'],
     '福建师范大学': ['福建师大', 'fjnu'],
     '华侨大学': ['华大', 'hqu'],
+    '复旦大学': ['复旦', 'fudan'],
+    '上海交通大学': ['上海交大', '上交', 'sjtu'],
+    '南京大学': ['南大', 'nju'],
+    '东南大学': ['东南', 'seu'],
+    '浙江大学': ['浙大', 'zju'],
+    '中国科学技术大学': ['中科大', 'ustc'],
+    '武汉大学': ['武大', 'whu'],
+    '华中科技大学': ['华科', '华中大', 'hust'],
+    '华中师范大学': ['华中师大', 'ccnu'],
+    '四川大学': ['川大', 'scu'],
+    '重庆大学': ['重大', 'cqu'],
+    '云南大学': ['云大', 'ynu'],
+    '北京大学': ['北大', 'pku'],
+    '清华大学': ['清华', 'thu'],
+    '中国人民大学': ['人大', 'ruc'],
+    '南开大学': ['南开', 'nku'],
+    '大连理工大学': ['大工', 'dlut'],
+    '吉林大学': ['吉大', 'jlu'],
+    '西安交通大学': ['西安交大', '西交', 'xjtu'],
+    '西北工业大学': ['西工大', 'nwpu'],
   };
 
   /// 省份筛选胶囊用的短名，未收录的省份自动去掉行政区划后缀。
@@ -112,6 +132,20 @@ class CampusSearchIndex {
       '湖南省': '湖南',
       '江西省': '江西',
       '福建省': '福建',
+      '上海市': '上海',
+      '江苏省': '江苏',
+      '浙江省': '浙江',
+      '安徽省': '安徽',
+      '湖北省': '湖北',
+      '四川省': '四川',
+      '云南省': '云南',
+      '北京市': '北京',
+      '天津市': '天津',
+      '辽宁省': '辽宁',
+      '吉林省': '吉林',
+      '黑龙江省': '黑龙江',
+      '陕西省': '陕西',
+      '重庆市': '重庆',
     };
     return known[province] ??
         province.replaceFirst(
@@ -179,29 +213,44 @@ class CampusSearchIndex {
     return CampusSearchEntry(
       campus: campus,
       haystack: normalize(parts.join(' ')),
+      exactAliases: Set<String>.unmodifiable(aliases.map(normalize)),
     );
   }
 
   /// 按省份 + 城市 + 关键词过滤；关键词为空时返回该范围内的全部校区。
+  ///
+  /// 完整命中高校简称（如「南大」「华科」）时优先只返回简称命中的校区，
+  /// 避免「东南大学」「湖南大学」等校名里的子串把结果撑爆。
   List<Campus> search({String query = '', String? province, String? city}) {
     final q = normalize(query);
-    return entries
-        .where((entry) {
-          if (province != null && entry.campus.province != province) {
-            return false;
-          }
-          if (city != null && entry.campus.city != city) return false;
-          return q.isEmpty || entry.haystack.contains(q);
-        })
-        .map((entry) => entry.campus)
-        .toList(growable: false);
+    Iterable<CampusSearchEntry> pool = entries;
+    if (q.isNotEmpty) {
+      final aliasMatches = entries
+          .where((entry) => entry.exactAliases.contains(q))
+          .toList(growable: false);
+      pool = aliasMatches.isNotEmpty
+          ? aliasMatches
+          : entries.where((entry) => entry.haystack.contains(q));
+    }
+    if (province != null) {
+      pool = pool.where((entry) => entry.campus.province == province);
+    }
+    if (city != null) {
+      pool = pool.where((entry) => entry.campus.city == city);
+    }
+    return pool.map((entry) => entry.campus).toList(growable: false);
   }
 }
 
 @immutable
 class CampusSearchEntry {
-  const CampusSearchEntry({required this.campus, required this.haystack});
+  const CampusSearchEntry({
+    required this.campus,
+    required this.haystack,
+    required this.exactAliases,
+  });
 
   final Campus campus;
   final String haystack;
+  final Set<String> exactAliases;
 }

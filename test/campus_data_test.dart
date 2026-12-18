@@ -34,7 +34,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses.length, greaterThanOrEqualTo(78));
+      expect(dataset.campuses.length, greaterThanOrEqualTo(100));
       expect(
         dataset.campuses.map((c) => c.id).toSet(),
         containsAll({
@@ -111,6 +111,28 @@ void main() {
           'fzu-qishan',
           'fjnu-qishan',
           'hqu-xiamen',
+          'fudan-handan',
+          'sjtu-minhang',
+          'nju-gulou',
+          'seu-sipailou',
+          'zju-zijingang',
+          'ustc-east',
+          'whu-main',
+          'hust-main',
+          'ccnu-guizishan',
+          'scu-wangjiang',
+          'uestc-qingshuihe',
+          'cqu-a',
+          'ynu-chenggong',
+          'pku-yanyuan',
+          'thu-main',
+          'ruc-zhongguancun',
+          'nankai-balitai',
+          'dlut-lingnshui',
+          'jlu-center',
+          'hit-main',
+          'xjtu-xingqing',
+          'nwpu-youyi',
         }),
       );
       expect(dataset.note, contains('OpenStreetMap'));
@@ -155,7 +177,28 @@ void main() {
       }
       expect(
         provinces,
-        containsAll({'广东省', '广西壮族自治区', '海南省', '湖南省', '江西省', '福建省'}),
+        containsAll({
+          '广东省',
+          '广西壮族自治区',
+          '海南省',
+          '湖南省',
+          '江西省',
+          '福建省',
+          '上海市',
+          '江苏省',
+          '浙江省',
+          '安徽省',
+          '湖北省',
+          '四川省',
+          '重庆市',
+          '云南省',
+          '北京市',
+          '天津市',
+          '辽宁省',
+          '吉林省',
+          '黑龙江省',
+          '陕西省',
+        }),
       );
       expect(
         cities,
@@ -169,6 +212,20 @@ void main() {
           '南昌市',
           '厦门市',
           '福州市',
+          '上海市',
+          '南京市',
+          '杭州市',
+          '合肥市',
+          '武汉市',
+          '成都市',
+          '重庆市',
+          '昆明市',
+          '北京市',
+          '天津市',
+          '大连市',
+          '长春市',
+          '哈尔滨市',
+          '西安市',
         }),
       );
     });
@@ -361,10 +418,12 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
       final index = CampusSearchIndex(dataset.campuses);
 
-      expect(index.cities, hasLength(29));
-      expect(index.provinces, hasLength(6));
+      expect(index.cities, hasLength(43));
+      expect(index.provinces, hasLength(20));
       expect(CampusSearchIndex.provinceShortName('广西壮族自治区'), '广西');
       expect(CampusSearchIndex.provinceShortName('湖南省'), '湖南');
+      expect(CampusSearchIndex.provinceShortName('北京市'), '北京');
+      expect(CampusSearchIndex.provinceShortName('黑龙江省'), '黑龙江');
       expect(index.search(query: '华农').single.id, 'scau-wushan');
       expect(
         index.search(query: '深大').map((c) => c.id),
@@ -393,6 +452,25 @@ void main() {
         'gxnu-yanshan',
       );
       expect(index.search(province: '广东省', query: '厦大'), isEmpty);
+
+      expect(index.search(query: '复旦').single.id, 'fudan-handan');
+      expect(index.search(query: '上交').single.id, 'sjtu-minhang');
+      expect(index.search(query: '南大').single.id, 'nju-gulou');
+      // 简称完整命中时优先只看简称对应的学校，不被「东南大学 / 湖南大学」子串带偏。
+      expect(index.search(province: '湖南省', query: '南大'), isEmpty);
+      expect(index.search(query: '中科大').single.id, 'ustc-east');
+      expect(index.search(query: '华科').single.id, 'hust-main');
+      expect(index.search(query: '川大').single.id, 'scu-wangjiang');
+      expect(index.search(query: '清华').single.id, 'thu-main');
+      expect(index.search(query: '北大').single.id, 'pku-yanyuan');
+      expect(index.search(query: '人大').single.id, 'ruc-zhongguancun');
+      expect(index.search(query: '西工大').single.id, 'nwpu-youyi');
+      expect(index.search(province: '湖北省'), hasLength(3));
+      expect(index.citiesIn('湖北省'), ['武汉市']);
+      expect(index.search(province: '上海市'), hasLength(2));
+      expect(index.citiesIn('上海市'), ['上海市']);
+      expect(index.search(province: '北京市'), hasLength(3));
+      expect(index.search(province: '陕西省', city: '西安市'), hasLength(2));
     });
 
     test('索引按原始校区列表复用', () async {
