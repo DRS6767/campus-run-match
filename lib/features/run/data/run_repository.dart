@@ -15,6 +15,15 @@ const int _runListReadConcurrency = 8;
 /// 超过该数量时把历史记录的读取 / JSON 解码放到后台 isolate，避免启动卡顿。
 const int _runListIsolateThreshold = 4;
 
+/// 轨迹点达到该数量时把记录编码与写盘放到后台 isolate，避免结束跑步时卡 UI。
+const int _runSaveIsolateThreshold = 128;
+
+Future<void> _writeRunSessionFile(String path, RunSession session) async {
+  final file = File(path);
+  await file.parent.create(recursive: true);
+  await file.writeAsString(jsonEncode(session.toJson()), flush: true);
+}
+
 Future<List<RunSession>> _readRunSessionFiles(List<String> paths) async {
   final sessions = <RunSession>[];
   for (var i = 0; i < paths.length; i += _runListReadConcurrency) {
@@ -66,9 +75,12 @@ class RunRepository {
 
   Future<void> save(RunSession session) async {
     final dir = await _directory();
-    await dir.create(recursive: true);
     final file = _fileFor(dir, session.id);
-    await file.writeAsString(jsonEncode(session.toJson()), flush: true);
+    if (session.points.length >= _runSaveIsolateThreshold) {
+      await Isolate.run(() => _writeRunSessionFile(file.path, session));
+    } else {
+      await _writeRunSessionFile(file.path, session);
+    }
   }
 
   /// 按 startedAt 倒序返回；损坏的单个文件跳过，不拖垮整个列表。

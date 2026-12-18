@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M82 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M83 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1227,3 +1227,14 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **308 条全部通过**（新增「聊天分片按 UTF-8 字节上限截断 4 字节 emoji 并可完整重组」）；构建并交付仅含 `arm64-v8a` 的 M82 APK。
+
+---
+
+## M83：跑步记录保存编码与写盘放入后台 Isolate
+
+### 1. 长轨迹保存不阻塞 UI
+- `RunRepository.save()` 在轨迹点数达到 128 时，把 `RunSession.toJson()` 编码、JSON 序列化与文件写入（含递归建目录与 flush）放到 `Isolate.run` 执行；少于 128 个点的短记录仍直接写盘，避免无谓的 isolate 启动开销。
+- 新增顶层 `_writeRunSessionFile(path, session)` 统一两种路径的写盘逻辑；参数校验仍先在主 isolate 完成，避免非法 id 进入后台任务。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **309 条全部通过**（新增「轨迹点超过阈值时保存走后台 isolate，大记录仍完整落盘并可读回」）；构建并交付仅含 `arm64-v8a` 的 M83 APK。

@@ -207,6 +207,35 @@ void main() {
       expect(list.first.distanceM, 1019);
     });
 
+    test('轨迹点超过阈值时保存走后台 isolate，大记录仍完整落盘并可读回', () async {
+      final points = List<RunPoint>.unmodifiable([
+        for (var i = 0; i < 200; i++)
+          RunPoint(
+            coordinate: Coordinate(23.041452 + i * 0.0001, 113.377235),
+            accuracyM: 5,
+            tMs: 1765950600000 + i * 1000,
+          ),
+      ]);
+      await repository.save(
+        _session(
+          id: 'run_big',
+          distanceM: 2222,
+          durationS: 900,
+          points: points,
+        ),
+      );
+      final raw = jsonDecode(
+        await File('${runsDir.path}${Platform.pathSeparator}run_big.json')
+            .readAsString(),
+      ) as Map<String, dynamic>;
+      expect((raw['points'] as List), hasLength(200));
+      final list = await repository.list();
+      expect(list.single.id, 'run_big');
+      expect(list.single.points, hasLength(200));
+      expect(list.single.points.last.tMs, points.last.tMs);
+      expect(list.single.points.last.coordinate.lat, closeTo(23.061352, 1e-9));
+    });
+
     test('损坏文件跳过，不影响其它记录；delete 删除单条；clear 清空目录', () async {
       final keep = _session(
         id: 'run_keep',
