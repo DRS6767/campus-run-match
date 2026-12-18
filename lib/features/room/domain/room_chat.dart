@@ -118,14 +118,14 @@ ChatFrameBatch encodeChatFrames({
   final runes = text.replaceAll('\r\n', '\n').trim().runes.toList();
   var selected = runes;
   var truncated = false;
-  if (_utf8Length(String.fromCharCodes(selected)) > limits.maxUtf8Bytes ||
+  if (_utf8LengthOfRunes(selected) > limits.maxUtf8Bytes ||
       selected.length > limits.maxChars) {
     if (!truncate) throw ChatTooLongException(limits);
     truncated = true;
     final capped = <int>[];
     var bytes = 0;
     for (final rune in selected) {
-      final runeBytes = utf8.encode(String.fromCharCode(rune)).length;
+      final runeBytes = _runeUtf8Bytes(rune);
       if (capped.length >= limits.maxChars ||
           bytes + runeBytes > limits.maxUtf8Bytes) {
         break;
@@ -164,14 +164,13 @@ ChatFrameBatch encodeChatFrames({
   var current = StringBuffer();
   var currentBytes = 0;
   for (final rune in selected) {
-    final chunk = String.fromCharCode(rune);
-    final size = utf8.encode(chunk).length;
+    final size = _runeUtf8Bytes(rune);
     if (current.isNotEmpty && currentBytes + size > bodyBudget) {
       chunks.add(current.toString());
       current = StringBuffer();
       currentBytes = 0;
     }
-    current.write(chunk);
+    current.writeCharCode(rune);
     currentBytes += size;
   }
   if (current.isNotEmpty) chunks.add(current.toString());
@@ -183,7 +182,8 @@ ChatFrameBatch encodeChatFrames({
     // 极端情况下（from 很长）仍超帧上限时，逐字裁短当前分片。
     if (frame.length > limits.maxFrameBytes) {
       var part = chunks[i];
-      while (part.isNotEmpty && encodeFrame(i, total, part).length > limits.maxFrameBytes) {
+      while (part.isNotEmpty &&
+          encodeFrame(i, total, part).length > limits.maxFrameBytes) {
         part = String.fromCharCodes(part.runes.toList()..removeLast());
       }
       chunks[i] = part;
@@ -198,10 +198,27 @@ ChatFrameBatch encodeChatFrames({
   );
 }
 
-int _utf8Length(String value) => utf8.encode(value).length;
+/// 按 Unicode 码点计算 UTF-8 字节数，避免为每个字符分配临时字符串与字节列表。
+int _runeUtf8Bytes(int rune) {
+  if (rune <= 0x7F) return 1;
+  if (rune <= 0x7FF) return 2;
+  if (rune <= 0xFFFF) return 3;
+  return 4;
+}
+
+int _utf8LengthOfRunes(List<int> runes) {
+  var bytes = 0;
+  for (final rune in runes) {
+    bytes += _runeUtf8Bytes(rune);
+  }
+  return bytes;
+}
 
 const String lanChatAppId = 'campus_run_match';
 const int lanChatVersion = 1;
+
+final RegExp _chatTokenPattern = RegExp(r'^[A-Za-z0-9_-]{8,64}$');
+final RegExp _chatIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,48}$');
 
 /// 解析一帧聊天数据；非法 / 超长 / 字段缺失返回 null。
 ChatFrame? decodeChatFrame(List<int> bytes) {
@@ -235,8 +252,8 @@ ChatFrame? decodeChatFrame(List<int> bytes) {
   }
   final code = RoomCode.normalize(codeRaw);
   if (!RoomCode.isValid(code)) return null;
-  if (!RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(token)) return null;
-  if (!RegExp(r'^[A-Za-z0-9_-]{1,48}$').hasMatch(id)) return null;
+  if (!_chatTokenPattern.hasMatch(token)) return null;
+  if (!_chatIdPattern.hasMatch(id)) return null;
   if (from.trim().isEmpty || from.length > 40) return null;
   if (total < 1 || total > 8 || index < 0 || index >= total) return null;
   if (part.isEmpty) return null;
@@ -353,7 +370,10 @@ class ChatSendResult {
     this.hint,
   });
 
-  const ChatSendResult.failure(this.hint) : ok = false, message = null, truncated = false;
+  const ChatSendResult.failure(this.hint)
+    : ok = false,
+      message = null,
+      truncated = false;
 
   final bool ok;
   final RoomChatMessage? message;

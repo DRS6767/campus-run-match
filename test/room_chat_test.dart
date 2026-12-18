@@ -77,7 +77,8 @@ void main() {
     final reassembler = ChatReassembler();
     ChatPacket? packet;
     for (final frame in frames.reversed) {
-      packet = reassembler.add(frame!, now: DateTime.utc(2026, 12, 17)) ?? packet;
+      packet =
+          reassembler.add(frame!, now: DateTime.utc(2026, 12, 17)) ?? packet;
     }
     expect(packet, isNotNull);
     expect(packet!.text, text);
@@ -136,6 +137,44 @@ void main() {
     expect(result.hint, contains('20 字'));
     expect(result.message!.text.runes.length, 20);
     await service.stop();
+  });
+
+  test('聊天分片按 UTF-8 字节上限截断 4 字节 emoji 并可完整重组', () {
+    final batch = encodeChatFrames(
+      code: '123456',
+      token: 'token12345678',
+      id: 'msg-emoji',
+      from: '阿升',
+      text: '😀' * 16,
+      limits: ChatLimits.ble,
+      truncate: true,
+    );
+    expect(batch.truncated, isTrue);
+    // 20 字上限未触发，但 16 个 emoji 共 64 字节超过 60 字节上限，截到 15 个。
+    expect(batch.text.runes.length, 15);
+    final reassembler = ChatReassembler();
+    ChatPacket? packet;
+    for (final bytes in batch.frames) {
+      expect(bytes.length, lessThanOrEqualTo(ChatLimits.ble.maxFrameBytes));
+      packet = reassembler.add(decodeChatFrame(bytes)!) ?? packet;
+    }
+    expect(packet?.text, '😀' * 15);
+
+    final lan = encodeChatFrames(
+      code: '123456',
+      token: 'token12345678',
+      id: 'msg-lan-cn',
+      from: '阿升',
+      text: '跑' * 200,
+      limits: ChatLimits.lan,
+    );
+    final lanReassembler = ChatReassembler();
+    ChatPacket? lanPacket;
+    for (final bytes in lan.frames) {
+      expect(bytes.length, lessThanOrEqualTo(ChatLimits.lan.maxFrameBytes));
+      lanPacket = lanReassembler.add(decodeChatFrame(bytes)!) ?? lanPacket;
+    }
+    expect(lanPacket?.text, '跑' * 200);
   });
 
   test('BLE 轮询：写入的分片载荷不超过 460 字节，收到 ack 后清空待发队列', () async {
