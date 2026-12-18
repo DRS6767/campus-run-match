@@ -217,4 +217,15 @@ void main() {
     expect(find.byKey(const ValueKey('pace-mode-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('pace-result')), findsOneWidget);
   });
+
+  testWidgets('配速模式分段控件使用 iOS 按压变淡反馈', (tester) async {
+    await _pumpCalculator(tester);
+    for (var i = 0; i < 3; i++) {
+      final button = tester.widget<CupertinoButton>(
+        find.byKey(ValueKey('pace-mode-$i')),
+      );
+      expect(button.pressedOpacity, 0.55);
+      expect(button.onPressed, isNotNull);
+    }
+  });
 }

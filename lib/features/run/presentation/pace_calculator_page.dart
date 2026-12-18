@@ -228,11 +228,14 @@ class _PaceCalculatorPageState extends State<PaceCalculatorPage> {
         child: Semantics(
           button: true,
           selected: selected,
-          child: GestureDetector(
+          child: CupertinoButton(
             key: ValueKey('pace-mode-${mode.index}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(0, AppSpacing.minTouch),
+            pressedOpacity: 0.55,
+            onPressed: () {
               if (_mode == mode) return;
+              HapticFeedback.selectionClick();
               setState(() => _mode = mode);
             },
             child: AnimatedContainer(

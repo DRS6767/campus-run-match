@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M79 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M80 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1189,3 +1189,14 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **304 条全部通过**（新增「分享中局部重建不重建上方汇总与公里分段」）；构建并交付仅含 `arm64-v8a` 的 M79 APK。
+
+---
+
+## M80：选择行 / 单选弹层 / 分段控件统一 iOS 按压反馈
+
+### 1. 剩余可点列表行与分段控件统一为 CupertinoButton
+- 校区搜索结果行 `_SearchResultRow`、定位候选行 `_CandidateRow`、创建房间 `_TapRow`、快速匹配 `_PickerRow` 由 `GestureDetector` 改为 `CupertinoButton`（`pressedOpacity: 0.55`、`HapticFeedback.selectionClick()`），与已统一的首页 / 附近房间 / 记录列表 / 房间操作行保持一致。
+- 单选弹层 `glass_option_sheet` 的选项行与取消按钮、配速工具模式分段控件同样改为 `CupertinoButton` 按压变淡 + selectionClick，保留选中态、分隔线、圆角底与语义标记。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **305 条全部通过**（新增「配速模式分段控件使用 iOS 按压变淡反馈」）；构建并交付仅含 `arm64-v8a` 的 M80 APK。

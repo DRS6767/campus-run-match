@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/empty_state.dart';
@@ -362,43 +363,45 @@ class _CandidateRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                const IosIconTile(CupertinoIcons.location_fill),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    candidate.campus.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body.copyWith(color: c.textPrimary),
-                  ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              const IosIconTile(CupertinoIcons.location_fill),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  candidate.campus.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(color: c.textPrimary),
                 ),
-                const SizedBox(width: AppSpacing.s1),
-                Text(
-                  '距边界 ${candidate.edgeDistanceM.round()} m',
-                  style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Text(
+                '距边界 ${candidate.edgeDistanceM.round()} m',
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+              const SizedBox(width: 4),
+              if (candidate.isRemembered)
+                Icon(CupertinoIcons.checkmark, size: 18, color: c.accent)
+              else
+                Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 18,
+                  color: c.textTertiary,
                 ),
-                const SizedBox(width: 4),
-                if (candidate.isRemembered)
-                  Icon(CupertinoIcons.checkmark, size: 18, color: c.accent)
-                else
-                  Icon(
-                    CupertinoIcons.chevron_forward,
-                    size: 18,
-                    color: c.textTertiary,
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ),

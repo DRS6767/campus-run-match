@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass_option_sheet.dart';
@@ -551,36 +552,38 @@ class _TapRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                IosFormLabel(label),
-                const SizedBox(width: AppSpacing.s1),
-                Expanded(
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: AppText.body.copyWith(color: c.textSecondary),
-                  ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              IosFormLabel(label),
+              const SizedBox(width: AppSpacing.s1),
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: AppText.body.copyWith(color: c.textSecondary),
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 16,
-                  color: c.textTertiary,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 16,
+                color: c.textTertiary,
+              ),
+            ],
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/geo/geo_utils.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -155,35 +156,37 @@ class _SearchResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                const IosIconTile(CupertinoIcons.location_fill),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    campus.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body.copyWith(color: c.textPrimary),
-                  ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              const IosIconTile(CupertinoIcons.location_fill),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  campus.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(color: c.textPrimary),
                 ),
-                const SizedBox(width: AppSpacing.s1),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 18,
+                color: c.textTertiary,
+              ),
+            ],
           ),
         ),
       ),

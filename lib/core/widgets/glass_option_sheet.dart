@@ -113,24 +113,27 @@ class _GlassOptionSheetBody<T> extends StatelessWidget {
                   AppSpacing.page,
                   AppSpacing.s2,
                 ),
-                child: Semantics(
-                  button: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      height: AppSpacing.minTouch,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: c.bgSecondary,
-                        borderRadius: BorderRadius.circular(AppRadius.l),
-                      ),
-                      child: Text(
-                        cancelLabel,
-                        style: AppText.body.copyWith(
-                          color: c.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, AppSpacing.minTouch),
+                  pressedOpacity: 0.55,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).pop();
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    height: AppSpacing.minTouch,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.bgSecondary,
+                      borderRadius: BorderRadius.circular(AppRadius.l),
+                    ),
+                    child: Text(
+                      cancelLabel,
+                      style: AppText.body.copyWith(
+                        color: c.accent,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -155,10 +158,12 @@ class _OptionRow<T> extends StatelessWidget {
     return Semantics(
       button: true,
       selected: option.selected,
-      child: GestureDetector(
+      child: CupertinoButton(
         key: option.optionKey,
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, AppSpacing.minTouch),
+        pressedOpacity: 0.55,
+        onPressed: () {
           HapticFeedback.selectionClick();
           Navigator.of(context).pop(option.value);
         },
