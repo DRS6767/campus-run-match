@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:campus_run_match/core/theme/app_theme.dart';
+import 'package:campus_run_match/core/widgets/glass.dart';
 import 'package:campus_run_match/features/room/data/lan_room_finder.dart';
 import 'package:campus_run_match/features/room/data/room_chat_service.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
@@ -272,6 +273,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('room-chat-title')), findsOneWidget);
     expect(find.text('小明：马上到'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('房间详情聊天卡片：新消息不重建玻璃卡与群头像', (tester) async {
+    final channel = _FakeChatChannel();
+    await _pumpJoined(tester, factory: (_) => channel);
+    await _scrollToChat(tester);
+
+    final cardFinder = find.ancestor(
+      of: find.byKey(const ValueKey('open-chat')),
+      matching: find.byType(GlassCard),
+    );
+    expect(cardFinder, findsOneWidget);
+    final cardBefore = tester.widget(cardFinder);
+    final avatarBefore = tester.widget(find.byType(ChatGroupAvatar));
+
+    channel.receive(
+      RoomChatMessage(id: 'm-card-1', from: '小明', text: '到了', at: _now),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('小明：到了'), findsOneWidget);
+    expect(identical(tester.widget(cardFinder), cardBefore), isTrue);
+    expect(
+      identical(tester.widget(find.byType(ChatGroupAvatar)), avatarBefore),
+      isTrue,
+    );
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

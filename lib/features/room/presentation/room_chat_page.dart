@@ -875,6 +875,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                   key: const ValueKey('chat-message-list'),
                   controller: _scroll,
                   reverse: true,
+                  addAutomaticKeepAlives: false,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   scrollCacheExtent: ScrollCacheExtent.pixels(600),
