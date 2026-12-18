@@ -412,7 +412,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('search-result-count')), findsOneWidget);
-    expect(find.text('共 111 个校区'), findsOneWidget);
+    expect(find.text('共 131 个校区'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('search-sorted-by-distance')),
       findsOneWidget,
