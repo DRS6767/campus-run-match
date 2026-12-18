@@ -34,7 +34,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
 
       expect(dataset.schemaVersion, 1);
-      expect(dataset.campuses.length, greaterThanOrEqualTo(171));
+      expect(dataset.campuses.length, greaterThanOrEqualTo(191));
       expect(
         dataset.campuses.map((c) => c.id).toSet(),
         containsAll({
@@ -204,6 +204,26 @@ void main() {
           'nwafu-north',
           'shzu-main',
           'neau-main',
+          'cumtb-xueyuanlu',
+          'cupb-changping',
+          'bucm-hepingjie',
+          'cnu-haidian',
+          'bsu-haidian',
+          'ccom-xicheng',
+          'tmu-heping',
+          'cpu-jiangning',
+          'nuist-pukou',
+          'njfu-xinzhuang',
+          'njucm-xianlin',
+          'shou-lingang',
+          'shutcm-zhangjiang',
+          'sus-yangpu',
+          'shcm-fenyang',
+          'zuel-nanhu',
+          'chd-weishui',
+          'nbu-jiangbei',
+          'sxu-wucheng',
+          'henu-minglun',
         }),
       );
       expect(dataset.note, contains('OpenStreetMap'));
@@ -327,6 +347,8 @@ void main() {
           '延吉市',
           '咸阳市',
           '石河子市',
+          '宁波市',
+          '开封市',
         }),
       );
     });
@@ -519,7 +541,7 @@ void main() {
       final dataset = await const CampusRepository().loadBundled();
       final index = CampusSearchIndex(dataset.campuses);
 
-      expect(index.cities, hasLength(62));
+      expect(index.cities, hasLength(64));
       expect(index.provinces, hasLength(31));
       expect(CampusSearchIndex.provinceShortName('广西壮族自治区'), '广西');
       expect(CampusSearchIndex.provinceShortName('湖南省'), '湖南');
@@ -569,15 +591,21 @@ void main() {
       expect(index.search(query: '北大').single.id, 'pku-yanyuan');
       expect(index.search(query: '人大').single.id, 'ruc-zhongguancun');
       expect(index.search(query: '西工大').single.id, 'nwpu-youyi');
-      expect(index.search(province: '湖北省'), hasLength(6));
+      expect(index.search(province: '湖北省'), hasLength(7));
       expect(index.citiesIn('湖北省'), ['武汉市']);
-      expect(index.search(province: '上海市'), hasLength(9));
+      expect(index.search(province: '上海市'), hasLength(13));
       expect(index.citiesIn('上海市'), ['上海市']);
-      expect(index.search(province: '北京市'), hasLength(19));
-      expect(index.search(province: '陕西省', city: '西安市'), hasLength(5));
-      expect(index.search(province: '陕西省'), hasLength(6));
+      expect(index.search(province: '北京市'), hasLength(25));
+      expect(index.search(province: '陕西省', city: '西安市'), hasLength(6));
+      expect(index.search(province: '陕西省'), hasLength(7));
       expect(index.search(city: '咸阳市').single.id, 'nwafu-north');
-      expect(index.search(province: '江苏省'), hasLength(11));
+      expect(index.search(province: '江苏省'), hasLength(15));
+      expect(index.search(province: '湖北省'), hasLength(7));
+      expect(index.search(province: '浙江省'), hasLength(2));
+      expect(index.search(city: '宁波市').single.id, 'nbu-jiangbei');
+      expect(index.search(province: '山西省'), hasLength(2));
+      expect(index.search(province: '河南省'), hasLength(2));
+      expect(index.search(city: '开封市').single.id, 'henu-minglun');
 
       expect(index.search(query: '燕大').single.id, 'ysu-main');
       expect(index.search(query: '太理').single.id, 'tyut-yingxi');
@@ -685,6 +713,31 @@ void main() {
       expect(index.search(query: '西农').single.id, 'nwafu-north');
       expect(index.search(query: '石大').single.id, 'shzu-main');
       expect(index.search(query: '东北农大').single.id, 'neau-main');
+      expect(index.search(query: '矿大北京').single.id, 'cumtb-xueyuanlu');
+      expect(index.search(query: '石大北京').single.id, 'cupb-changping');
+      expect(index.search(query: '北中医').single.id, 'bucm-hepingjie');
+      expect(index.search(query: '首师大').single.id, 'cnu-haidian');
+      expect(index.search(query: '北体').single.id, 'bsu-haidian');
+      expect(index.search(query: '央音').single.id, 'ccom-xicheng');
+      expect(index.search(query: '天医大').single.id, 'tmu-heping');
+      expect(index.search(query: '中国药大').single.id, 'cpu-jiangning');
+      expect(index.search(query: '南信大').single.id, 'nuist-pukou');
+      expect(index.search(query: '南林').single.id, 'njfu-xinzhuang');
+      expect(index.search(query: '南中医').single.id, 'njucm-xianlin');
+      expect(index.search(query: '上海海大').single.id, 'shou-lingang');
+      expect(index.search(query: '上中医').single.id, 'shutcm-zhangjiang');
+      expect(index.search(query: '上体').single.id, 'sus-yangpu');
+      expect(index.search(query: '上音').single.id, 'shcm-fenyang');
+      expect(index.search(query: '中南财大').single.id, 'zuel-nanhu');
+      expect(index.search(query: '长大').single.id, 'chd-weishui');
+      expect(index.search(query: '甬大').single.id, 'nbu-jiangbei');
+      expect(index.search(query: 'sxu').single.id, 'sxu-wucheng');
+      expect(index.search(query: '河大').single.id, 'henu-minglun');
+      // 「宁大」「山大」仍分别指向宁夏大学、山东大学。
+      expect(index.search(query: '宁大').single.id, 'nxu-helanshan');
+      expect(index.search(query: '山大').single.id, 'sdu-center');
+      expect(index.search(query: '矿大').single.id, 'cumt-nanhu');
+      expect(index.search(query: '中石大').single.id, 'upc-tangdaowan');
     });
 
     test('索引按原始校区列表复用', () async {
