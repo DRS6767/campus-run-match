@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -91,13 +92,15 @@ class LanRoomChatService implements RoomChatChannel {
   final StreamController<RoomChatMessage> _controller =
       StreamController<RoomChatMessage>.broadcast();
   final List<RoomChatMessage> _history = <RoomChatMessage>[];
+  List<RoomChatMessage>? _historyView;
   bool _running = false;
 
   @override
   Stream<RoomChatMessage> get messages => _controller.stream;
 
   @override
-  List<RoomChatMessage> get history => List<RoomChatMessage>.unmodifiable(_history);
+  List<RoomChatMessage> get history =>
+      _historyView ??= UnmodifiableListView<RoomChatMessage>(_history);
 
   @override
   Future<void> start() async {
@@ -142,12 +145,13 @@ class LanRoomChatService implements RoomChatChannel {
     }
     final trimmed = text.trim();
     if (trimmed.isEmpty) return const ChatSendResult.failure('消息不能为空');
+    final id = newChatMessageId(_clock());
     final ChatFrameBatch batch;
     try {
       batch = encodeChatFrames(
         code: code,
         token: token,
-        id: newChatMessageId(_clock()),
+        id: id,
         from: senderName,
         text: trimmed,
         limits: ChatLimits.lan,
@@ -157,7 +161,6 @@ class LanRoomChatService implements RoomChatChannel {
     } on FormatException {
       return const ChatSendResult.failure('消息不能为空');
     }
-    final id = decodeChatFrame(batch.frames.first)?.id ?? newChatMessageId(_clock());
     final message = RoomChatMessage(
       id: id,
       from: senderName,
@@ -219,16 +222,19 @@ class BleRoomChatService implements RoomChatChannel {
   final StreamController<RoomChatMessage> _controller =
       StreamController<RoomChatMessage>.broadcast();
   final List<RoomChatMessage> _history = <RoomChatMessage>[];
+  List<RoomChatMessage>? _historyView;
   final List<String> _outbox = <String>[];
   bool _running = false;
   bool _polling = false;
   Timer? _timer;
+  BleRoomTransport? _transport;
 
   @override
   Stream<RoomChatMessage> get messages => _controller.stream;
 
   @override
-  List<RoomChatMessage> get history => List<RoomChatMessage>.unmodifiable(_history);
+  List<RoomChatMessage> get history =>
+      _historyView ??= UnmodifiableListView<RoomChatMessage>(_history);
 
   @override
   Future<void> start() async {
@@ -267,7 +273,8 @@ class BleRoomChatService implements RoomChatChannel {
         profile: _profile,
         chat: outgoing,
       );
-      final response = await _transportFactory().exchange(
+      final transport = _transport ??= _transportFactory();
+      final response = await transport.exchange(
         id: peripheralId,
         payload: payload,
         timeout: exchangeTimeout,
@@ -314,12 +321,13 @@ class BleRoomChatService implements RoomChatChannel {
     }
     final trimmed = text.trim();
     if (trimmed.isEmpty) return const ChatSendResult.failure('消息不能为空');
+    final id = newChatMessageId(_clock());
     final ChatFrameBatch batch;
     try {
       batch = encodeChatFrames(
         code: code,
         token: token,
-        id: newChatMessageId(_clock()),
+        id: id,
         from: senderName,
         text: trimmed,
         limits: ChatLimits.ble,
@@ -328,8 +336,6 @@ class BleRoomChatService implements RoomChatChannel {
     } on FormatException {
       return const ChatSendResult.failure('消息不能为空');
     }
-    final frame = decodeChatFrame(batch.frames.first);
-    final id = frame?.id ?? newChatMessageId(_clock());
     final hint = batch.truncated
         ? '蓝牙 BLE 单条最多 ${ChatLimits.ble.maxChars} 字，已截断后分段发送。'
         : null;
@@ -366,6 +372,7 @@ class BleRoomChatService implements RoomChatChannel {
     _timer?.cancel();
     _timer = null;
     _outbox.clear();
+    _transport = null;
     _reassembler.clear();
   }
 }

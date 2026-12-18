@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_run_match/features/room/data/ble_room_transport.dart';
@@ -221,6 +222,44 @@ void main() {
     final tooLong = session.chat.postHostMessage('a' * 601);
     expect(tooLong.ok, isFalse);
     expect(tooLong.hint, '消息过长，请分段发送');
+  });
+
+  test('成员侧聊天服务复用历史只读视图，发送消息 id 与分片一致', () async {
+    final transport = _FakeBleTransport();
+    final service = BleRoomChatService(
+      code: '123456',
+      token: 'token12345678',
+      peripheralId: 'ble-1',
+      senderName: '阿升',
+      transportFactory: () => transport,
+      pollInterval: const Duration(seconds: 30),
+      clock: () => DateTime.utc(2026, 12, 17, 12),
+    );
+    await service.start();
+    final view = service.history;
+    expect(service.history, same(view));
+    expect(view, isEmpty);
+
+    final result = await service.send('你好');
+    expect(result.ok, isTrue);
+    expect(service.history, same(view));
+    expect(view.single.id, result.message!.id);
+    expect(() => view.add(view.first), throwsA(isA<UnsupportedError>()));
+    final outgoing = decodeLanMessage(transport.sent.last) as LanJoinRequest;
+    final frame = decodeChatFrame(base64Decode(outgoing.chat.first))!;
+    expect(frame.id, result.message!.id);
+    expect(frame.part, '你好');
+    await service.stop();
+
+    final lan = LanRoomChatService(
+      code: '123456',
+      token: 'token12345678',
+      hostAddress: InternetAddress.loopbackIPv4,
+      hostPort: 50000,
+      senderName: '阿升',
+    );
+    expect(lan.history, same(lan.history));
+    expect(lan.history, isEmpty);
   });
 
   test('BLE 轮询：写入的分片载荷不超过 460 字节，收到 ack 后清空待发队列', () async {
