@@ -293,6 +293,15 @@ void main() {
       expect(identical(pointsAfter[0], firstBefore), isTrue);
       expect(identical(pointsAfter[1], secondBefore), isTrue);
       expect(pointsAfter[2], isNot(same(secondBefore)));
+
+      // 自动跟随用增量包围盒适配，最新视野仍完整包含整段轨迹。
+      final map = tester.widget<FlutterMap>(
+        find.byKey(const ValueKey('run-map')),
+      );
+      final visible = map.mapController!.camera.visibleBounds;
+      for (final point in pointsAfter) {
+        expect(visible.contains(point), isTrue);
+      }
     });
   });
 }

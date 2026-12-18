@@ -733,6 +733,10 @@ class _RunTrackMapState extends State<_RunTrackMap> {
       UnmodifiableListView<LatLng>(_latLngs);
   int _syncedPointCount = 0;
   RunPoint? _syncedLastPoint;
+  double? _minLat;
+  double? _maxLat;
+  double? _minLon;
+  double? _maxLon;
   bool _fitScheduled = false;
   int? _cachedPointCount;
   RunPoint? _cachedLastPoint;
@@ -760,13 +764,34 @@ class _RunTrackMapState extends State<_RunTrackMap> {
       _latLngs.clear();
       _syncedPointCount = 0;
       _syncedLastPoint = null;
+      _minLat = null;
+      _maxLat = null;
+      _minLon = null;
+      _maxLon = null;
     }
     for (var i = _syncedPointCount; i < points.length; i++) {
       final coordinate = points[i].coordinate;
       _latLngs.add(LatLng(coordinate.lat, coordinate.lon));
+      _minLat = _minLat == null
+          ? coordinate.lat
+          : (_minLat! < coordinate.lat ? _minLat : coordinate.lat);
+      _maxLat = _maxLat == null
+          ? coordinate.lat
+          : (_maxLat! > coordinate.lat ? _maxLat : coordinate.lat);
+      _minLon = _minLon == null
+          ? coordinate.lon
+          : (_minLon! < coordinate.lon ? _minLon : coordinate.lon);
+      _maxLon = _maxLon == null
+          ? coordinate.lon
+          : (_maxLon! > coordinate.lon ? _maxLon : coordinate.lon);
     }
     _syncedPointCount = points.length;
     _syncedLastPoint = points.isEmpty ? null : points.last;
+  }
+
+  LatLngBounds? get _pointBounds {
+    if (_minLat == null) return null;
+    return LatLngBounds(LatLng(_minLat!, _minLon!), LatLng(_maxLat!, _maxLon!));
   }
 
   void _onTrackingChanged() {
@@ -803,9 +828,10 @@ class _RunTrackMapState extends State<_RunTrackMap> {
     if (_latLngs.length == 1) {
       _mapController.move(_latLngs.first, 16);
     } else {
+      // 用增量维护的经纬度包围盒适配，避免每个定位点都重扫整段轨迹。
       _mapController.fitCamera(
-        CameraFit.coordinates(
-          coordinates: _latLngsView,
+        CameraFit.bounds(
+          bounds: _pointBounds!,
           padding: const EdgeInsets.all(AppSpacing.s4),
           maxZoom: AppConfig.mapFitMaxZoom,
         ),
@@ -868,8 +894,8 @@ class _RunTrackMapState extends State<_RunTrackMap> {
         ? latLngs.first
         : LatLng(widget.initialCenter!.lat, widget.initialCenter!.lon);
     final initialFit = latLngs.length >= 2
-        ? CameraFit.coordinates(
-            coordinates: latLngs,
+        ? CameraFit.bounds(
+            bounds: _pointBounds!,
             padding: const EdgeInsets.all(AppSpacing.s4),
             maxZoom: AppConfig.mapFitMaxZoom,
           )
