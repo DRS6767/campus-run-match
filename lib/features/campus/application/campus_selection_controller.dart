@@ -69,10 +69,13 @@ class CampusSelectionController extends ChangeNotifier {
     final selection = await selectionFuture;
     final bundled = await bundledFuture;
     final cached = cachedFuture == null ? null : await cachedFuture;
+    // 只有缓存版本严格晚于内置数据才优先用缓存：同一天的多个数据批次
+    // （updated_at 只精确到日期）升级后应先用随包带来的最新数据，
+    // 后台再带缓存 ETag 检查远程，避免旧缓存把新内置校区挡掉。
     final useCached =
         cached != null &&
         (bundled == null ||
-            cached.dataset.updatedAt.compareTo(bundled.updatedAt) >= 0);
+            cached.dataset.updatedAt.compareTo(bundled.updatedAt) > 0);
 
     _selection = selection;
     if (useCached) {

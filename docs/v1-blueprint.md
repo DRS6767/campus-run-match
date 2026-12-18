@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M96 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M97 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1406,3 +1406,15 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **416 条全部通过**（新增 `campus_flow_test` 测试：带 `lastFix` 时显示「共 111 个校区」「已按距离排序」与 `0 m` 距离，广州大学排在广州美术学院前，输入「广州大学」后数量收窄为「共 1 个校区」）；构建并交付仅含 `arm64-v8a` 的 M96 APK。
+
+---
+
+## M97：修复同日期旧缓存遮挡新内置校区数据
+
+### 1. 问题与修复
+- 背景：`campuses.json` 的 `updated_at` 只精确到日期，M89–M95 多次扩充校区时日期都还是 `2026-12-18`。旧版客户端拉过远程缓存后，`CampusSelectionController._load` 以 `cached.updatedAt >= bundled.updatedAt` 判断缓存优先，升级到包含 111 个校区的新 APK 后同日期旧缓存仍会命中，导致启动时继续显示旧的 62 / 78 / 100 个校区。
+- 修复：缓存优先条件改为**严格晚于** `cached.dataset.updatedAt.compareTo(bundled.updatedAt) > 0`；同日期或更旧的缓存不再覆盖随包内置数据，同时仍以缓存 ETag 调 `refreshCampusData()` 做后台条件请求：远端有变更返回 200 后切到远程最新数据，返回 304 则继续使用内置新数据。日期更新的远程缓存仍按原逻辑优先，离线回退行为不变。
+- 不新增依赖、权限与存储键，不改 `schema_version` 与 `updated_at` 展示格式（设置页仍显示「内置 · 2026-12-18」）。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **417 条全部通过**（`campus_remote_data_test` 新增「同日期旧缓存不覆盖内置新数据，仍带缓存 ETag 检查远程」：缓存内置同一天不同学校且 ETag 为 `"stale"` 时，启动来源为 bundled、首校为内置数据首校、请求仍携带 `"stale"`）；构建并交付仅含 `arm64-v8a` 的 M97 APK。

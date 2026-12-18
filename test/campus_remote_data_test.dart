@@ -181,6 +181,34 @@ void main() {
     expect(fetcher.etags, ['"cached"', '"cached"']);
   });
 
+  test('同日期旧缓存不覆盖内置新数据，仍带缓存 ETag 检查远程', () async {
+    final stale = _remoteRaw(updatedAt: '2026-12-18');
+    SharedPreferences.setMockInitialValues({
+      CampusDataCache.bodyKey: stale,
+      CampusDataCache.etagKey: '"stale"',
+    });
+    final fetcher = _FakeRemoteFetcher(
+      (etag, call) async => const CampusFetchNotModified(),
+    );
+    final controller = CampusSelectionController(
+      repository: _FakeCampusRepository(_bundledDataset),
+      updater: CampusDataUpdater(fetcher: fetcher),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.ensureLoaded();
+    await _waitForRefresh(controller);
+
+    expect(controller.dataOrigin, CampusDataOrigin.bundled);
+    expect(controller.dataUpdatedAt, '2026-12-18');
+    expect(
+      controller.campuses.first.school,
+      _bundledDataset.campuses.first.school,
+    );
+    expect(controller.campuses, hasLength(_bundledDataset.campuses.length));
+    expect(fetcher.etags, ['"stale"']);
+  });
+
   test('远程 200：校验通过后应用并写缓存；下次带新 ETag 收到 304', () async {
     final remote = _remoteRaw();
     final fetcher = _FakeRemoteFetcher((etag, call) async {
