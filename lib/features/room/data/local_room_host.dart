@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,7 +27,10 @@ class RoomChatHub {
 
   Stream<RoomChatMessage> get messages => _controller.stream;
 
-  List<RoomChatMessage> get history => List<RoomChatMessage>.unmodifiable(_history);
+  /// 只读视图（同一底层列表），避免每次访问都复制整份历史。
+  List<RoomChatMessage>? _historyView;
+  List<RoomChatMessage> get history =>
+      _historyView ??= UnmodifiableListView<RoomChatMessage>(_history);
 
   /// 房主发送消息：写入会话历史、通知本机界面，并排队发给所有已加入成员。
   ChatSendResult postHostMessage(
@@ -229,12 +233,11 @@ class LocalRoomHostSession {
        _hostSummary = Map<String, String>.unmodifiable(hostSummary) {
     chat = RoomChatHub(
       roomCode: room.code,
-      hostName:
-          _hostSummary['nickname']?.trim().isNotEmpty == true
-              ? _hostSummary['nickname']!.trim()
-              : (_hostSummary['username']?.trim().isNotEmpty == true
-                    ? _hostSummary['username']!.trim()
-                    : '房主'),
+      hostName: _hostSummary['nickname']?.trim().isNotEmpty == true
+          ? _hostSummary['nickname']!.trim()
+          : (_hostSummary['username']?.trim().isNotEmpty == true
+                ? _hostSummary['username']!.trim()
+                : '房主'),
       clock: _clock,
     );
   }
@@ -266,12 +269,12 @@ class LocalRoomHostSession {
   void updateHostSummary(Map<String, String> summary) {
     if (_disposed) return;
     _hostSummary = Map<String, String>.unmodifiable(summary);
-    chat.hostName =
-        _hostSummary['nickname']?.trim().isNotEmpty == true
-            ? _hostSummary['nickname']!.trim()
-            : (_hostSummary['username']?.trim().isNotEmpty == true
-                  ? _hostSummary['username']!.trim()
-                  : '房主');
+    _invalidateOfferPayloads();
+    chat.hostName = _hostSummary['nickname']?.trim().isNotEmpty == true
+        ? _hostSummary['nickname']!.trim()
+        : (_hostSummary['username']?.trim().isNotEmpty == true
+              ? _hostSummary['username']!.trim()
+              : '房主');
   }
 
   int get memberCount =>
@@ -279,14 +282,16 @@ class LocalRoomHostSession {
 
   /// 当前待审批 / 最近被拒绝或过期的申请人列表（供房主界面展示）。
   List<RoomApplicant> get applicants {
-    final list = _applicants.values.map(
-      (item) => RoomApplicant(
-        token: item.token,
-        profile: Map<String, String>.unmodifiable(item.profile),
-        requestedAt: item.requestedAt,
-        status: item.status,
-      ),
-    ).toList();
+    final list = _applicants.values
+        .map(
+          (item) => RoomApplicant(
+            token: item.token,
+            profile: Map<String, String>.unmodifiable(item.profile),
+            requestedAt: item.requestedAt,
+            status: item.status,
+          ),
+        )
+        .toList();
     list.sort((a, b) => b.requestedAt.compareTo(a.requestedAt));
     return list;
   }
@@ -341,17 +346,25 @@ class LocalRoomHostSession {
   }
 
   /// 当前 offer 载荷（人数 / 备注变化后重新编码即可让附近设备读到最新值）。
-  List<int> offerPayload() => encodeLanOffer(
+  /// 局域网里可能同时有多个探测，内容不变时复用同一份字节，避免重复 JSON 编码。
+  List<int>? _offerPayloadCache;
+  List<int>? _bleOfferPayloadCache;
+  List<int> offerPayload() => _offerPayloadCache ??= encodeLanOffer(
     room: _room,
     campusName: campusName,
     summary: _hostSummary,
   );
 
-  List<int> bleOfferPayload() => encodeBleRoomOffer(
+  List<int> bleOfferPayload() => _bleOfferPayloadCache ??= encodeBleRoomOffer(
     room: _room,
     campusName: campusName,
     summary: _hostSummary,
   );
+
+  void _invalidateOfferPayloads() {
+    _offerPayloadCache = null;
+    _bleOfferPayloadCache = null;
+  }
 
   bool get _expired => _room.isExpiredAt(_clock());
 
@@ -360,6 +373,7 @@ class LocalRoomHostSession {
     if (_disposed) return;
     final count = memberCount;
     _room = updated.copyWith(joinedCount: count);
+    _invalidateOfferPayloads();
     onRoomChanged?.call(_room);
   }
 
@@ -379,7 +393,9 @@ class LocalRoomHostSession {
     final existing = _members[token];
     if (existing != null) {
       existing.lastSeen = now;
-      if (profile.isNotEmpty) existing.profile = Map<String, String>.of(profile);
+      if (profile.isNotEmpty) {
+        existing.profile = Map<String, String>.of(profile);
+      }
       if (address != null) existing.address = address;
       if (port != null) existing.port = port;
       _syncCount();
@@ -414,7 +430,9 @@ class LocalRoomHostSession {
     }
     if (applicant != null && applicant.status == 'pending') {
       applicant.lastSeen = now;
-      if (profile.isNotEmpty) applicant.profile = Map<String, String>.of(profile);
+      if (profile.isNotEmpty) {
+        applicant.profile = Map<String, String>.of(profile);
+      }
       if (address != null) applicant.address = address;
       if (port != null) applicant.port = port;
       return _ack(accepted: false, reason: 'pending');
@@ -515,6 +533,7 @@ class LocalRoomHostSession {
   }
 
   void _syncCount() {
+    _invalidateOfferPayloads();
     final count = memberCount;
     if (count == _room.joinedCount) return;
     _room = _room.copyWith(joinedCount: count);

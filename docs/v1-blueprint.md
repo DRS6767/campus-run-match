@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M69 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M70 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1047,3 +1047,19 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **294 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M69 APK。
+
+---
+
+## M70：offer 载荷缓存与聊天历史只读视图
+
+### 1. 局域网 / 蓝牙广播
+- `LocalRoomHostSession.offerPayload()` / `bleOfferPayload()` 增加缓存：成员人数、房间信息、房主资料没有变化时直接复用同一份已编码字节，附近多台设备同时探测不再反复做 JSON 编码 + UTF-8 编码。
+- 成员加入 / 离开 / 审批通过（`_syncCount`）、`updateRoom`、`updateHostSummary` 时失效缓存，下一次探测立即按最新状态重编。
+
+### 2. 聊天与申请人列表
+- `RoomChatHub.history` 改为缓存一个 `UnmodifiableListView`（同一底层列表的只读视图），每次读取不再复制整份历史；新消息加入后视图立即可见，外部仍不可修改。
+- 房间详情页的待审批人数改为直接基于已取到的 `applicants` 列表过滤，不再二次重算并重排整份申请人列表。
+
+### 3. 验证
+- 新增 `test/host_offer_cache_test.dart` 2 条：offer 载荷复用与三种失效场景（加入、改备注、改房主资料）、聊天历史只读视图与新增可见。
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **296 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M70 APK。

@@ -889,7 +889,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       ];
     }
     final applicants = session.applicants;
-    final pendingCount = session.pendingApplicants.length;
+    final pendingCount = applicants
+        .where((item) => item.status == 'pending')
+        .length;
     return <Widget>[
       const SizedBox(height: AppSpacing.s3),
       Row(
