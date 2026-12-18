@@ -102,6 +102,57 @@ class ChatFrameBatch {
   final bool truncated;
 }
 
+/// 文本校验 / 截断后的结果：实际发送文本与是否被截断。
+class NormalizedChatText {
+  const NormalizedChatText({required this.text, required this.truncated});
+
+  final String text;
+  final bool truncated;
+}
+
+({List<int> runes, bool truncated}) _normalizeChatRunes(
+  String text,
+  ChatLimits limits, {
+  required bool truncate,
+}) {
+  final runes = text.replaceAll('\r\n', '\n').trim().runes.toList();
+  if (_utf8LengthOfRunes(runes) > limits.maxUtf8Bytes ||
+      runes.length > limits.maxChars) {
+    if (!truncate) throw ChatTooLongException(limits);
+    final capped = <int>[];
+    var bytes = 0;
+    for (final rune in runes) {
+      final runeBytes = _runeUtf8Bytes(rune);
+      if (capped.length >= limits.maxChars ||
+          bytes + runeBytes > limits.maxUtf8Bytes) {
+        break;
+      }
+      capped.add(rune);
+      bytes += runeBytes;
+    }
+    return (runes: capped, truncated: true);
+  }
+  return (runes: runes, truncated: false);
+}
+
+/// 只校验并按 [limits] 截断 / 规整文本，不构造 JSON 分片帧。
+///
+/// 发送前校验或只关心实际发送文本时使用，避免为了拿文本而完整编码一遍分片。
+NormalizedChatText normalizeChatText(
+  String text,
+  ChatLimits limits, {
+  bool truncate = false,
+}) {
+  final normalized = _normalizeChatRunes(text, limits, truncate: truncate);
+  if (normalized.runes.isEmpty) {
+    throw const FormatException('聊天内容不能为空');
+  }
+  return NormalizedChatText(
+    text: String.fromCharCodes(normalized.runes),
+    truncated: normalized.truncated,
+  );
+}
+
 /// 按 [limits] 把文本切成若干 JSON 帧；超长时：
 /// - [truncate] 为 true（蓝牙通道）→ 截断到上限并标记 `truncated`；
 /// - [truncate] 为 false（局域网通道）→ 抛出 [ChatTooLongException]。
@@ -115,26 +166,9 @@ ChatFrameBatch encodeChatFrames({
   bool truncate = false,
 }) {
   final normalizedCode = RoomCode.normalize(code);
-  final runes = text.replaceAll('\r\n', '\n').trim().runes.toList();
-  var selected = runes;
-  var truncated = false;
-  if (_utf8LengthOfRunes(selected) > limits.maxUtf8Bytes ||
-      selected.length > limits.maxChars) {
-    if (!truncate) throw ChatTooLongException(limits);
-    truncated = true;
-    final capped = <int>[];
-    var bytes = 0;
-    for (final rune in selected) {
-      final runeBytes = _runeUtf8Bytes(rune);
-      if (capped.length >= limits.maxChars ||
-          bytes + runeBytes > limits.maxUtf8Bytes) {
-        break;
-      }
-      capped.add(rune);
-      bytes += runeBytes;
-    }
-    selected = capped;
-  }
+  final normalized = _normalizeChatRunes(text, limits, truncate: truncate);
+  final selected = normalized.runes;
+  final truncated = normalized.truncated;
   if (selected.isEmpty) {
     throw const FormatException('聊天内容不能为空');
   }

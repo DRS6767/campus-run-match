@@ -177,6 +177,52 @@ void main() {
     expect(lanPacket?.text, '跑' * 200);
   });
 
+  test('normalizeChatText 只规整文本不构造分片帧，截断 / 超长行为与编码一致', () {
+    final ble = normalizeChatText(
+      '  ${'😀' * 16}  ',
+      ChatLimits.ble,
+      truncate: true,
+    );
+    expect(ble.text, '😀' * 15);
+    expect(ble.truncated, isTrue);
+
+    expect(
+      () => normalizeChatText('a' * 601, ChatLimits.lan),
+      throwsA(isA<ChatTooLongException>()),
+    );
+    expect(
+      () => normalizeChatText('  \r\n  ', ChatLimits.lan),
+      throwsA(isA<FormatException>()),
+    );
+
+    final lan = normalizeChatText(' 你好\r\n世界 ', ChatLimits.lan);
+    expect(lan.text, '你好\n世界');
+    expect(lan.truncated, isFalse);
+  });
+
+  test('房主聊天发送预处理直接复用文本规整：蓝牙超长截断并给出提示', () {
+    final session = LocalRoomHostSession(
+      room: _room(),
+      campusName: '广州大学 · 大学城校区',
+      hostSummary: const {'username': '房主'},
+    );
+    addTearDown(session.dispose);
+
+    final result = session.chat.postHostMessage(
+      '一二三四五六七八九十' * 3,
+      limits: ChatLimits.ble,
+    );
+    expect(result.ok, isTrue);
+    expect(result.truncated, isTrue);
+    expect(result.hint, contains('20 字'));
+    expect(result.message!.text.runes.length, 20);
+    expect(session.chat.history.single.text, result.message!.text);
+
+    final tooLong = session.chat.postHostMessage('a' * 601);
+    expect(tooLong.ok, isFalse);
+    expect(tooLong.hint, '消息过长，请分段发送');
+  });
+
   test('BLE 轮询：写入的分片载荷不超过 460 字节，收到 ack 后清空待发队列', () async {
     final transport = _FakeBleTransport();
     final service = BleRoomChatService(

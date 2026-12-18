@@ -34,7 +34,7 @@ class BluetoothBleRoomAnnouncer implements BleRoomAnnouncer {
     return session.chat.postHostMessage(
       text,
       limits: limits,
-      recipientTokens: session.memberTokens.toList(),
+      recipientTokens: session.memberTokens,
     );
   }
 

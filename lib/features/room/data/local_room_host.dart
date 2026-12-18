@@ -36,7 +36,7 @@ class RoomChatHub {
   ChatSendResult postHostMessage(
     String rawText, {
     ChatLimits limits = ChatLimits.lan,
-    List<String> recipientTokens = const <String>[],
+    Iterable<String> recipientTokens = const <String>[],
   }) {
     final trimmed = rawText.trim();
     if (trimmed.isEmpty) {
@@ -151,16 +151,12 @@ class RoomChatHub {
     _outbox.putIfAbsent(token, () => []).add(packet);
   }
 
-  /// 校验 / 截断文本；返回 null 表示不可发送。
-  static ChatFrameBatch? _normalize(String text, ChatLimits limits) {
+  /// 校验 / 截断文本；返回 null 表示不可发送。只规整文本，不构造分片帧。
+  static NormalizedChatText? _normalize(String text, ChatLimits limits) {
     try {
-      return encodeChatFrames(
-        code: '123456',
-        token: 'token-aaaa',
-        id: 'preview',
-        from: 'preview',
-        text: text,
-        limits: limits,
+      return normalizeChatText(
+        text,
+        limits,
         truncate: limits == ChatLimits.ble,
       );
     } on ChatTooLongException {
@@ -321,17 +317,33 @@ class LocalRoomHostSession {
     return '跑友';
   }
 
-  Set<String> get memberTokens => _members.keys.toSet();
+  /// 成员 token / 端点列表缓存：成员增删、续期换端点时失效；
+  /// 聊天转发与房主发送直接复用同一份只读集合，不再每次遍历重建。
+  Set<String>? _memberTokensCache;
+  List<LanPeerEndpoint>? _memberEndpointsCache;
 
-  List<LanPeerEndpoint> get memberEndpoints => <LanPeerEndpoint>[
-    for (final entry in _members.values)
-      if (entry.address != null && entry.port != null)
-        LanPeerEndpoint(
-          token: entry.token,
-          address: entry.address!,
-          port: entry.port!,
-        ),
-  ];
+  void _invalidateMemberCaches() {
+    _memberTokensCache = null;
+    _memberEndpointsCache = null;
+  }
+
+  void _invalidateMemberEndpointCache() {
+    _memberEndpointsCache = null;
+  }
+
+  Set<String> get memberTokens =>
+      _memberTokensCache ??= Set<String>.unmodifiable(_members.keys);
+
+  List<LanPeerEndpoint> get memberEndpoints =>
+      _memberEndpointsCache ??= List<LanPeerEndpoint>.unmodifiable([
+        for (final entry in _members.values)
+          if (entry.address != null && entry.port != null)
+            LanPeerEndpoint(
+              token: entry.token,
+              address: entry.address!,
+              port: entry.port!,
+            ),
+      ]);
 
   final Map<String, List<int>> _membershipEpoch = <String, List<int>>{};
 
@@ -339,8 +351,12 @@ class LocalRoomHostSession {
   void updateEndpoint(String token, InternetAddress address, int port) {
     final member = _members[token];
     if (member == null) return;
+    if (member.address?.address == address.address && member.port == port) {
+      return;
+    }
     member.address = address;
     member.port = port;
+    _invalidateMemberEndpointCache();
   }
 
   void startSweeping() {
@@ -404,8 +420,16 @@ class LocalRoomHostSession {
       if (profile.isNotEmpty) {
         existing.profile = Map<String, String>.of(profile);
       }
-      if (address != null) existing.address = address;
-      if (port != null) existing.port = port;
+      var endpointChanged = false;
+      if (address != null && existing.address?.address != address.address) {
+        existing.address = address;
+        endpointChanged = true;
+      }
+      if (port != null && existing.port != port) {
+        existing.port = port;
+        endpointChanged = true;
+      }
+      if (endpointChanged) _invalidateMemberEndpointCache();
       _syncCount();
       return _ack(accepted: true);
     }
@@ -420,6 +444,7 @@ class LocalRoomHostSession {
         address: address,
         port: port,
       );
+      _invalidateMemberCaches();
       chat.registerMember(token);
       _syncCount();
       return _ack(accepted: true);
@@ -478,6 +503,7 @@ class LocalRoomHostSession {
       address: applicant.address,
       port: applicant.port,
     );
+    _invalidateMemberCaches();
     chat.registerMember(token);
     _syncCount();
     _notifyApplicants();
@@ -498,7 +524,7 @@ class LocalRoomHostSession {
     if (!isValidLanToken(token)) {
       return _ack(accepted: false, reason: 'invalid');
     }
-    _members.remove(token);
+    if (_members.remove(token) != null) _invalidateMemberCaches();
     _applicants.remove(token);
     chat.removeMember(token);
     _syncCount();
@@ -519,6 +545,7 @@ class LocalRoomHostSession {
       _members.remove(token);
       chat.removeMember(token);
     }
+    if (expiredMembers.isNotEmpty) _invalidateMemberCaches();
     _applicants.forEach((_, applicant) {
       if (applicant.status == 'pending' &&
           now.difference(applicant.lastSeen) > pendingTtl) {

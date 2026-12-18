@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:campus_run_match/features/room/data/local_room_host.dart';
 import 'package:campus_run_match/features/room/domain/lan_room_protocol.dart';
 import 'package:campus_run_match/features/room/domain/run_room.dart';
@@ -150,5 +152,89 @@ void main() {
 
     session.handleLeave('token-cccc');
     expect(session.applicants, isEmpty);
+  });
+
+  test('成员 token 与端点列表复用只读缓存，成员或端点变化后失效', () {
+    var now = DateTime.utc(2026, 12, 18, 10);
+    final session = LocalRoomHostSession(
+      room: _room(),
+      campusName: '广州大学',
+      clock: () => now,
+      requireApproval: true,
+      lease: const Duration(seconds: 45),
+    );
+    addTearDown(session.dispose);
+
+    final emptyTokens = session.memberTokens;
+    final emptyEndpoints = session.memberEndpoints;
+    expect(session.memberTokens, same(emptyTokens));
+    expect(session.memberEndpoints, same(emptyEndpoints));
+    expect(emptyTokens, isEmpty);
+    expect(emptyEndpoints, isEmpty);
+
+    // 待审批申请不算成员，不触发成员缓存失效。
+    session.handleJoin('token-aaaa');
+    expect(session.memberTokens, same(emptyTokens));
+    expect(session.approve('token-aaaa'), isTrue);
+    final tokensA = session.memberTokens;
+    expect(tokensA, isNot(same(emptyTokens)));
+    expect(tokensA, {'token-aaaa'});
+    expect(() => tokensA.add('token-x'), throwsA(isA<UnsupportedError>()));
+    final noEndpoint = session.memberEndpoints;
+    expect(session.memberEndpoints, same(noEndpoint));
+    expect(noEndpoint, isEmpty);
+
+    // 首次上报端点生成新列表；同端点重复上报复用缓存，token 集合缓存不受影响。
+    final address = InternetAddress('192.168.1.20');
+    session.updateEndpoint('token-aaaa', address, 50001);
+    final endpoint1 = session.memberEndpoints;
+    expect(endpoint1, isNot(same(noEndpoint)));
+    expect(endpoint1.single.token, 'token-aaaa');
+    expect(endpoint1.single.port, 50001);
+    expect(session.memberEndpoints, same(endpoint1));
+    expect(
+      () => endpoint1.add(endpoint1.first),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(session.memberTokens, same(tokensA));
+    session.updateEndpoint('token-aaaa', address, 50001);
+    expect(session.memberEndpoints, same(endpoint1));
+
+    // 端口变化：端点缓存失效，token 集合缓存继续复用。
+    session.updateEndpoint('token-aaaa', address, 50002);
+    final endpoint2 = session.memberEndpoints;
+    expect(endpoint2, isNot(same(endpoint1)));
+    expect(endpoint2.single.port, 50002);
+    expect(session.memberTokens, same(tokensA));
+
+    // 新成员获批：两个缓存都失效并反映新成员。
+    session.handleJoin('token-bbbb');
+    expect(session.approve('token-bbbb'), isTrue);
+    final tokensAB = session.memberTokens;
+    expect(tokensAB, isNot(same(tokensA)));
+    expect(tokensAB, {'token-aaaa', 'token-bbbb'});
+    final endpointAfterApprove = session.memberEndpoints;
+    expect(endpointAfterApprove, isNot(same(endpoint2)));
+    expect(endpointAfterApprove.single.token, 'token-aaaa');
+
+    // 成员续期时换了端点也要失效。
+    session.updateEndpoint('token-bbbb', address, 50003);
+    final endpointBoth = session.memberEndpoints;
+    expect(endpointBoth, hasLength(2));
+    expect(session.memberEndpoints, same(endpointBoth));
+
+    // 主动退出立即移除。
+    session.handleLeave('token-bbbb');
+    final tokensAfterLeave = session.memberTokens;
+    expect(tokensAfterLeave, isNot(same(tokensAB)));
+    expect(tokensAfterLeave, {'token-aaaa'});
+    expect(session.memberEndpoints, hasLength(1));
+
+    // 租约过期被 sweep 清理后缓存同步失效。
+    now = now.add(const Duration(seconds: 46));
+    session.sweep();
+    final tokensAfterSweep = session.memberTokens;
+    expect(tokensAfterSweep, isNot(same(tokensAfterLeave)));
+    expect(tokensAfterSweep, isEmpty);
   });
 }

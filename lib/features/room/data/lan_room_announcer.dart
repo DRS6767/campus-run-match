@@ -43,7 +43,7 @@ class UdpLanRoomAnnouncer implements LanRoomAnnouncer {
     final result = session.chat.postHostMessage(
       text,
       limits: limits,
-      recipientTokens: session.memberTokens.toList(),
+      recipientTokens: session.memberTokens,
     );
     final message = result.message;
     if (!result.ok || message == null) return result;
