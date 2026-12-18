@@ -22,6 +22,7 @@ class RoomChatController extends ChangeNotifier {
   int _unread = 0;
   String? _hint;
   String _selfName = '我';
+  final ValueNotifier<int> _connectionRevision = ValueNotifier<int>(0);
 
   RoomChatChannel? get channel => _channel;
 
@@ -34,6 +35,9 @@ class RoomChatController extends ChangeNotifier {
   String? get hint => _hint;
 
   String get selfName => _selfName;
+
+  /// 通道连接 / 启动 / 发送状态版本：输入区只监听它，不随新消息重建。
+  ValueListenable<int> get connectionRevision => _connectionRevision;
 
   /// 全屏群聊关闭期间收到的未读消息数。
   int get unread => _unread;
@@ -52,6 +56,7 @@ class RoomChatController extends ChangeNotifier {
   void setStarting(bool value) {
     if (_starting == value) return;
     _starting = value;
+    _bumpConnection();
     _notify();
   }
 
@@ -79,6 +84,7 @@ class RoomChatController extends ChangeNotifier {
       }
     }
     _subscription = channel.messages.listen(_onMessage);
+    _bumpConnection();
     _notify();
   }
 
@@ -98,6 +104,7 @@ class RoomChatController extends ChangeNotifier {
     _starting = false;
     _hint = null;
     if (channel != null) unawaited(_stopSilently(channel));
+    _bumpConnection();
     _notify();
   }
 
@@ -124,12 +131,14 @@ class RoomChatController extends ChangeNotifier {
     }
     _sending = true;
     _hint = null;
+    _bumpConnection();
     _notify();
     try {
       final result = await channel.send(text);
       if (_disposed) return result;
       _sending = false;
       _hint = result.hint;
+      _bumpConnection();
       _notify();
       return result;
     } catch (_) {
@@ -137,9 +146,14 @@ class RoomChatController extends ChangeNotifier {
       if (_disposed) return const ChatSendResult.failure(message);
       _sending = false;
       _hint = message;
+      _bumpConnection();
       _notify();
       return const ChatSendResult.failure(message);
     }
+  }
+
+  void _bumpConnection() {
+    if (!_disposed) _connectionRevision.value++;
   }
 
   void _notify() {
@@ -154,6 +168,7 @@ class RoomChatController extends ChangeNotifier {
     final channel = _channel;
     _channel = null;
     if (channel != null) unawaited(_stopSilently(channel));
+    _connectionRevision.dispose();
     super.dispose();
   }
 }

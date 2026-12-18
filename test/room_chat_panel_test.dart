@@ -6,6 +6,7 @@ import 'package:campus_run_match/features/room/data/room_chat_service.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
 import 'package:campus_run_match/features/room/domain/room_chat.dart';
 import 'package:campus_run_match/features/room/domain/run_room.dart';
+import 'package:campus_run_match/features/room/presentation/room_chat_controller.dart';
 import 'package:campus_run_match/features/room/presentation/room_chat_page.dart';
 import 'package:campus_run_match/features/room/presentation/room_detail_page.dart';
 import 'package:flutter/cupertino.dart';
@@ -233,6 +234,10 @@ void main() {
     expect(find.text('一起跑'), findsOneWidget);
 
     // 对方消息：显示昵称、头像首字与左侧气泡。
+    final titleBefore = tester.widget<Text>(
+      find.byKey(const ValueKey('chat-title')),
+    );
+    final inputBefore = tester.widget(find.byKey(const ValueKey('chat-input')));
     channel.receive(
       RoomChatMessage(
         id: 'm2',
@@ -246,6 +251,21 @@ void main() {
     expect(find.text('马上到'), findsOneWidget);
     expect(find.text('小明'), findsOneWidget);
     expect(find.text('小'), findsOneWidget);
+    // 新消息只重建消息区：导航栏与输入区保持同一实例。
+    expect(
+      identical(
+        tester.widget<Text>(find.byKey(const ValueKey('chat-title'))),
+        titleBefore,
+      ),
+      isTrue,
+    );
+    expect(
+      identical(
+        tester.widget(find.byKey(const ValueKey('chat-input'))),
+        inputBefore,
+      ),
+      isTrue,
+    );
 
     // 返回房间详情。
     await tester.tap(find.byKey(const ValueKey('chat-back')));
@@ -451,5 +471,49 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('群成员进出时显示系统提示并自动消失', (tester) async {
+    final roomNotifier = ValueNotifier<RunRoom>(_room());
+    final controller = RoomChatController();
+    final channel = _FakeChatChannel();
+    controller.attach(channel);
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: RoomChatPage(
+          roomListenable: roomNotifier,
+          campusName: '广州大学 · 大学城校区',
+          controller: controller,
+          isHost: false,
+          hostName: '房主',
+          selfName: '阿升',
+          clock: () => _now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    roomNotifier.value = roomNotifier.value.copyWith(joinedCount: 4);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-system-notice')), findsOneWidget);
+    expect(find.text('有新跑友加入了群聊'), findsOneWidget);
+
+    roomNotifier.value = roomNotifier.value.copyWith(joinedCount: 3);
+    await tester.pump();
+    expect(find.text('有位跑友离开了群聊'), findsOneWidget);
+
+    roomNotifier.value = roomNotifier.value.copyWith(joinedCount: 3);
+    await tester.pump();
+    expect(find.text('有位跑友离开了群聊'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const ValueKey('chat-system-notice')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    roomNotifier.dispose();
+    controller.dispose();
   });
 }

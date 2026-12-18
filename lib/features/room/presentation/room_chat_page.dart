@@ -206,7 +206,10 @@ class _RoomChatPageState extends State<RoomChatPage> {
   _ChatPanel? _panel;
   String? _toast;
   Timer? _toastTimer;
+  String? _systemNotice;
+  Timer? _systemNoticeTimer;
   int _lastMessageCount = 0;
+  int _lastJoinedCount = 0;
   int _unreadWhileAway = 0;
   bool _showJumpToLatest = false;
 
@@ -216,7 +219,9 @@ class _RoomChatPageState extends State<RoomChatPage> {
   void initState() {
     super.initState();
     _lastMessageCount = widget.controller.messages.length;
+    _lastJoinedCount = widget.roomListenable.value.joinedCount;
     widget.controller.addListener(_onChatChanged);
+    widget.roomListenable.addListener(_onRoomChanged);
     widget.controller.setViewing(true);
     _scroll.addListener(_onScroll);
     _inputFocus.addListener(_onFocusChanged);
@@ -226,7 +231,10 @@ class _RoomChatPageState extends State<RoomChatPage> {
   void dispose() {
     _toastTimer?.cancel();
     _toastTimer = null;
+    _systemNoticeTimer?.cancel();
+    _systemNoticeTimer = null;
     widget.controller.removeListener(_onChatChanged);
+    widget.roomListenable.removeListener(_onRoomChanged);
     widget.controller.setViewing(false);
     _scroll.removeListener(_onScroll);
     _inputFocus.removeListener(_onFocusChanged);
@@ -234,6 +242,23 @@ class _RoomChatPageState extends State<RoomChatPage> {
     _inputFocus.dispose();
     _input.dispose();
     super.dispose();
+  }
+
+  void _onRoomChanged() {
+    if (!mounted) return;
+    final next = widget.roomListenable.value.joinedCount;
+    if (next == _lastJoinedCount) return;
+    final joined = next > _lastJoinedCount;
+    _lastJoinedCount = next;
+    _showSystemNotice(joined ? '有新跑友加入了群聊' : '有位跑友离开了群聊');
+  }
+
+  void _showSystemNotice(String message) {
+    _systemNoticeTimer?.cancel();
+    setState(() => _systemNotice = message);
+    _systemNoticeTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _systemNotice = null);
+    });
   }
 
   void _onChatChanged() {
@@ -536,18 +561,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<RunRoom>(
-      valueListenable: widget.roomListenable,
-      builder: (context, room, child) {
-        return ListenableBuilder(
-          listenable: widget.controller,
-          builder: (context, _) => _buildPage(context, room),
-        );
-      },
-    );
-  }
-
-  Widget _buildPage(BuildContext context, RunRoom room) {
     final c = AppColors.of(context);
     return CupertinoPageScaffold(
       backgroundColor: c.chatBg,
@@ -555,9 +568,23 @@ class _RoomChatPageState extends State<RoomChatPage> {
         children: <Widget>[
           Column(
             children: <Widget>[
-              _buildNavBar(context, c, room),
-              Expanded(child: _buildBody(context, c, room)),
-              _buildComposer(context, c),
+              ValueListenableBuilder<RunRoom>(
+                valueListenable: widget.roomListenable,
+                builder: (context, room, _) => _buildNavBar(context, c, room),
+              ),
+              Expanded(
+                child: ValueListenableBuilder<RunRoom>(
+                  valueListenable: widget.roomListenable,
+                  builder: (context, room, _) => ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) => _buildBody(context, c, room),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<int>(
+                valueListenable: widget.controller.connectionRevision,
+                builder: (context, _, _) => _buildComposer(context, c),
+              ),
             ],
           ),
           if (_toast != null)
@@ -844,6 +871,35 @@ class _RoomChatPageState extends State<RoomChatPage> {
                   },
                 ),
         ),
+        if (_systemNotice != null)
+          Positioned(
+            top: 8,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  key: const ValueKey('chat-system-notice'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.bgSecondary.withValues(alpha: 0.86),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: c.separator.withValues(alpha: 0.6),
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(
+                    _systemNotice!,
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_showJumpToLatest)
           Positioned(
             right: 12,
