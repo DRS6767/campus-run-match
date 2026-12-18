@@ -73,6 +73,15 @@ class AppColors {
     this.glassRimShade = const Color(0x1F0A0A0B),
     this.accentSoft = const Color(0xFFD6EAFF),
     this.danger = const Color(0xFFFF3B30),
+    this.chatBg = const Color(0xFFEDEDED),
+    this.chatBar = const Color(0xFFF7F7F7),
+    this.chatBubbleMine = const Color(0xFF95EC69),
+    this.chatBubbleOther = const Color(0xFFFFFFFF),
+    this.chatBubbleMineText = const Color(0xFF111111),
+    this.chatBubbleOtherText = const Color(0xFF111111),
+    this.chatSend = const Color(0xFF07C160),
+    this.toastBackground = const Color(0xE61C1C1E),
+    this.toastForeground = const Color(0xFFFFFFFF),
   });
 
   /// 页面背景。
@@ -141,6 +150,23 @@ class AppColors {
   /// 破坏性操作 / 左滑删除（iOS systemRed）。
   final Color danger;
 
+  /// 微信风格群聊：页面底色 / 输入栏底色。
+  final Color chatBg;
+  final Color chatBar;
+
+  /// 聊天气泡：自己绿色、对方白色（深色模式反转）。
+  final Color chatBubbleMine;
+  final Color chatBubbleOther;
+  final Color chatBubbleMineText;
+  final Color chatBubbleOtherText;
+
+  /// 微信绿发送按钮。
+  final Color chatSend;
+
+  /// 轻提示。
+  final Color toastBackground;
+  final Color toastForeground;
+
   static const AppColors light = AppColors(
     bg: Color(0xFFF2F2F7),
     bgSecondary: Color(0xFFFFFFFF),
@@ -195,6 +221,14 @@ class AppColors {
     glassRimShade: Color(0x59000000),
     accentSoft: Color(0x330091FF),
     danger: Color(0xFFFF453A),
+    chatBg: Color(0xFF111111),
+    chatBar: Color(0xFF1C1C1E),
+    chatBubbleMine: Color(0xFF3EB575),
+    chatBubbleOther: Color(0xFF2C2C2E),
+    chatBubbleMineText: Color(0xFFFFFFFF),
+    chatBubbleOtherText: Color(0xFFFFFFFF),
+    toastBackground: Color(0xE6F2F2F7),
+    toastForeground: Color(0xFF111111),
   );
 
   static AppColors of(BuildContext context) =>

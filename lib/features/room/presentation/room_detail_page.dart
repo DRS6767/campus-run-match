@@ -28,10 +28,11 @@ import '../data/room_invite_sharer.dart';
 import '../data/room_repository.dart';
 import '../domain/arrival_check.dart';
 import '../domain/lan_room_protocol.dart';
-import '../domain/room_chat.dart';
 import '../domain/room_invite.dart';
 import '../domain/run_room.dart';
 import 'create_room_sheet.dart';
+import 'room_chat_controller.dart';
+import 'room_chat_page.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
 
@@ -133,6 +134,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   static const Duration _heartbeatInterval = Duration(seconds: 15);
 
   late RunRoom _room;
+  late final ValueNotifier<RunRoom> _roomNotifier;
   bool _leaving = false;
   bool _sharing = false;
   bool _shareBusy = false;
@@ -160,17 +162,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   String? _noticeOverride;
   Timer? _pendingPollTimer;
   bool _pendingPollInFlight = false;
-  RoomChatChannel? _chatChannel;
-  StreamSubscription<RoomChatMessage>? _chatSubscription;
-  final List<RoomChatMessage> _chatMessages = <RoomChatMessage>[];
-  final Set<String> _chatMessageIds = <String>{};
-  final ValueNotifier<int> _chatMessagesRevision = ValueNotifier<int>(0);
-  final ValueNotifier<int> _chatComposerRevision = ValueNotifier<int>(0);
+  final RoomChatController _chatController = RoomChatController();
   final ValueNotifier<int> _applicantsRevision = ValueNotifier<int>(0);
-  final TextEditingController _chatInput = TextEditingController();
-  bool _chatSending = false;
-  String? _chatHint;
-  bool _chatStarting = false;
+  String _selfName = '我';
 
   bool get _isHostRoom => !widget.remote && !_joinedMember && !_pending;
 
@@ -200,6 +194,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   void initState() {
     super.initState();
     _room = widget.room;
+    _roomNotifier = ValueNotifier<RunRoom>(_room);
     _joinedMember = widget.joinedMember;
     _pending = widget.pendingApproval && !widget.joinedMember;
     _hostSummary = Map<String, String>.of(widget.hostSummary);
@@ -256,7 +251,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             setState(() {
               _pending = false;
               _joinedMember = true;
-              _room = joined;
+              _applyRoom(joined);
               if (result.hostSummary.isNotEmpty) {
                 _hostSummary = Map<String, String>.of(result.hostSummary);
               }
@@ -307,15 +302,30 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (mounted) Navigator.of(context).pop(true);
   }
 
+  String get _resolvedSelfName {
+    if (!_isHostRoom) return _selfName;
+    if (_hostSummary.isEmpty) return '我';
+    return UserProfile.displayNameOf(_hostSummary);
+  }
+
+  String get _resolvedHostName {
+    if (_isHostRoom) return _resolvedSelfName;
+    if (_hostSummary.isEmpty) return '房主';
+    return UserProfile.displayNameOf(_hostSummary);
+  }
+
   Future<void> _startMemberChat() async {
-    if (_chatChannel != null || _chatStarting) return;
+    if (_chatController.connected || _chatController.starting) return;
     final repository = widget.repository;
     if (repository is! RoomJoinedSessionAware) return;
-    _chatStarting = true;
+    _chatController.setStarting(true);
     try {
       final session = await (repository as RoomJoinedSessionAware)
           .joinedSessionFor(_room.id);
       if (session == null || !mounted) return;
+      final senderName = UserProfile.displayNameOf(session.profileSummary);
+      _selfName = senderName;
+      _chatController.setSelfName(senderName);
       final factory = widget.chatChannelFactory;
       final RoomChatChannel? channel;
       if (factory != null) {
@@ -325,30 +335,30 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       }
       if (channel == null) {
         if (mounted) {
-          setState(() => _chatHint = '未能建立本地聊天通道：请保持同一 Wi-Fi 或蓝牙在附近。');
+          _chatController.setHint('未能建立本地聊天通道：请保持同一 Wi-Fi 或蓝牙在附近。');
         }
         return;
       }
       _attachChat(channel);
       try {
         await channel.start();
+        if (identical(_chatController.channel, channel)) {
+          _chatController.setHint(null);
+        }
       } catch (_) {
-        if (identical(_chatChannel, channel)) _detachChat();
+        if (identical(_chatController.channel, channel)) _detachChat();
         if (mounted) {
-          setState(() => _chatHint = '聊天通道启动失败，请确认已连接同一 Wi-Fi 或蓝牙在附近。');
+          _chatController.setHint('聊天通道启动失败，请确认已连接同一 Wi-Fi 或蓝牙在附近。');
         }
       }
     } finally {
-      if (_chatStarting) {
-        _chatStarting = false;
-        if (mounted) setState(() {});
-      }
+      _chatController.setStarting(false);
     }
   }
 
   void _retryMemberChat() {
-    if (_chatStarting) return;
-    setState(() => _chatHint = null);
+    if (_chatController.starting) return;
+    _chatController.setHint(null);
     unawaited(_startMemberChat());
   }
 
@@ -384,51 +394,34 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   void _attachChat(RoomChatChannel channel) {
-    _chatSubscription?.cancel();
-    _chatChannel = channel;
-    _chatSubscription = channel.messages.listen((message) {
-      if (!mounted) return;
-      if (!_chatMessageIds.add(message.id)) return;
-      _chatMessages.add(message);
-      _chatMessagesRevision.value++;
-    });
-    if (mounted) setState(() {});
+    _chatController.attach(channel);
   }
 
   void _detachChat() {
-    _chatSubscription?.cancel();
-    _chatSubscription = null;
-    final channel = _chatChannel;
-    _chatChannel = null;
-    if (channel != null) _stopSilently(channel.stop());
+    _chatController.detach();
   }
 
-  Future<void> _sendChat() async {
-    if (_chatSending) return;
-    final channel = _chatChannel;
-    final text = _chatInput.text;
-    if (channel == null) return;
-    if (text.trim().isEmpty) {
-      _chatHint = '消息不能为空';
-      _chatComposerRevision.value++;
-      return;
-    }
-    _chatSending = true;
-    _chatHint = null;
-    _chatComposerRevision.value++;
-    try {
-      final result = await channel.send(text);
-      if (!mounted) return;
-      _chatSending = false;
-      _chatHint = result.hint;
-      if (result.ok) _chatInput.clear();
-      _chatComposerRevision.value++;
-    } catch (_) {
-      if (!mounted) return;
-      _chatSending = false;
-      _chatHint = '发送失败，请确认仍在同一 Wi-Fi 或蓝牙范围内。';
-      _chatComposerRevision.value++;
-    }
+  Future<void> _openChat() async {
+    if (_chatController.channel == null) return;
+    _chatController.setViewing(true);
+    await Navigator.of(context).push<void>(
+      CupertinoPageRoute<void>(
+        builder: (_) => RoomChatPage(
+          roomListenable: _roomNotifier,
+          campusName: widget.campusName,
+          controller: _chatController,
+          isHost: _isHostRoom,
+          hostName: _resolvedHostName,
+          selfName: _resolvedSelfName,
+          clock: widget.clock,
+          disconnectedHint: _isHostRoom
+              ? '开启「共享给附近设备」后即可与已加入成员聊天。'
+              : '正在连接本地聊天通道（局域网 UDP / 蓝牙 BLE）…',
+          onRetry: _joinedMember ? _retryMemberChat : null,
+        ),
+      ),
+    );
+    if (mounted) _chatController.setViewing(false);
   }
 
   Future<void> _loadArrival() async {
@@ -499,10 +492,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _heartbeatTimer = null;
     _pendingPollTimer?.cancel();
     _pendingPollTimer = null;
-    _detachChat();
-    _chatInput.dispose();
-    _chatMessagesRevision.dispose();
-    _chatComposerRevision.dispose();
+    _chatController.dispose();
+    _roomNotifier.dispose();
     _applicantsRevision.dispose();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
@@ -528,9 +519,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     }
   }
 
+  void _applyRoom(RunRoom room) {
+    _room = room;
+    _roomNotifier.value = room;
+  }
+
   void _onHostRoomChanged(RunRoom updated) {
     if (!mounted) return;
-    setState(() => _room = updated);
+    setState(() => _applyRoom(updated));
     final repository = widget.repository;
     if (repository is RoomMemberCountSync) {
       final sync = repository as RoomMemberCountSync;
@@ -674,7 +670,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         final fresh = await sync.heartbeatMembership(_room);
         if (!mounted || fresh == null) return;
         if (fresh.joinedCount != _room.joinedCount) {
-          setState(() => _room = fresh);
+          setState(() => _applyRoom(fresh));
         }
       } catch (_) {
         // 心跳失败静默处理，下次再续期。
@@ -766,7 +762,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       clock: widget.clock,
     );
     if (updated == null || !mounted) return;
-    setState(() => _room = updated);
+    setState(() => _applyRoom(updated));
     _session?.updateRoom(updated);
     final spotChanged = updated.spotId != previous.spotId;
     if (spotChanged) {
@@ -979,7 +975,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (!mounted) return;
     setState(() {
       if (ok) {
-        _room = session.room;
+        _applyRoom(session.room);
         _noticeOverride =
             '已同意加入，当前 ${session.room.joinedCount} / ${session.room.maxMembers} 人；对方进入房间后可在聊天室交流。';
       } else {
@@ -1002,162 +998,221 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (!_isHostRoom && !_joinedMember) return const <Widget>[];
     final expired = _room.isExpiredAt((widget.clock ?? DateTime.now)());
     if (expired) return const <Widget>[];
-    final channel = _chatChannel;
     return <Widget>[
       const SizedBox(height: AppSpacing.s3),
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              '房间聊天室',
-              key: const ValueKey('room-chat-title'),
-              style: AppText.title.copyWith(color: c.textPrimary),
-            ),
-          ),
-          Text(
-            channel == null ? '连接中…' : '本地直连',
-            key: const ValueKey('room-chat-connection'),
-            style: AppText.caption.copyWith(color: c.textSecondary),
-          ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.s1),
-      Text(
-        '仅通过 Wi-Fi / 蓝牙本地直连，不经过服务器；消息只在当前会话内保留，不落盘上传。',
-        key: const ValueKey('room-chat-note'),
-        style: AppText.caption.copyWith(color: c.textSecondary),
-      ),
-      const SizedBox(height: AppSpacing.s1),
-      SizedBox(
-        key: const ValueKey('room-chat-messages'),
-        height: 200,
-        child: ValueListenableBuilder<int>(
-          valueListenable: _chatMessagesRevision,
-          builder: (context, revision, child) {
-            final messages = _chatMessages;
-            return GlassCard(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.s1,
-                AppSpacing.s1,
-                AppSpacing.s1,
-                0,
-              ),
-              child: messages.isEmpty
-                  ? Center(
-                      child: Text(
-                        '还没有消息，发一条打个招呼吧。',
-                        key: const ValueKey('room-chat-empty'),
-                        style: AppText.caption.copyWith(color: c.textSecondary),
-                      ),
-                    )
-                  : ListView.builder(
-                      reverse: true,
-                      padding: EdgeInsets.zero,
-                      itemCount: messages.length,
-                      itemBuilder: (context, index) {
-                        final originalIndex = messages.length - 1 - index;
-                        return _ChatBubble(
-                          key: ValueKey('chat-message-$originalIndex'),
-                          message: messages[originalIndex],
-                        );
-                      },
-                    ),
-            );
-          },
-        ),
-      ),
-      ValueListenableBuilder<int>(
-        valueListenable: _chatComposerRevision,
-        builder: (context, revision, child) {
+      ListenableBuilder(
+        listenable: _chatController,
+        builder: (context, _) {
+          final connected = _chatController.connected;
+          final messages = _chatController.messages;
+          final latest = messages.isEmpty ? null : messages.last;
+          final room = _room;
+          final title = chatGroupTitle(room);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_chatHint != null) ...[
-                const SizedBox(height: AppSpacing.s1),
-                Text(
-                  _chatHint!,
-                  key: const ValueKey('chat-hint'),
-                  style: AppText.caption.copyWith(color: c.accent),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.s1),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: GlassSurface(
-                      level: GlassLevel.subtle,
-                      borderRadius: 18,
-                      padding: EdgeInsets.zero,
-                      child: CupertinoTextField(
-                        key: const ValueKey('chat-input'),
-                        controller: _chatInput,
-                        enabled: channel != null && !_chatSending,
-                        placeholder: channel == null ? '等待本地聊天通道连接…' : '输入消息…',
-                        textInputAction: TextInputAction.send,
-                        minLines: 1,
-                        maxLines: 3,
-                        onSubmitted: (_) {
-                          if (channel != null && !_chatSending) {
-                            unawaited(_sendChat());
-                          }
-                        },
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.s2,
-                          vertical: 10,
-                        ),
-                        style: AppText.body.copyWith(color: c.textPrimary),
-                        placeholderStyle: AppText.body.copyWith(
-                          color: c.textTertiary,
-                        ),
-                      ),
+                    child: Text(
+                      '房间聊天室',
+                      key: const ValueKey('room-chat-title'),
+                      style: AppText.title.copyWith(color: c.textPrimary),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.s1),
-                  SizedBox(
-                    width: 72,
-                    child: SecondaryButton(
-                      key: const ValueKey('chat-send'),
-                      label: _chatSending ? '…' : '发送',
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.s1,
-                      ),
-                      onPressed: channel == null || _chatSending
-                          ? null
-                          : _sendChat,
-                    ),
+                  Text(
+                    connected ? '本地直连' : '连接中…',
+                    key: const ValueKey('room-chat-connection'),
+                    style: AppText.caption.copyWith(color: c.textSecondary),
                   ),
                 ],
+              ),
+              const SizedBox(height: AppSpacing.s1),
+              Text(
+                '仅通过 Wi-Fi / 蓝牙本地直连，不经过服务器；消息只在当前会话内保留。',
+                key: const ValueKey('room-chat-note'),
+                style: AppText.caption.copyWith(color: c.textSecondary),
+              ),
+              const SizedBox(height: AppSpacing.s1),
+              GlassCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    GestureDetector(
+                      key: const ValueKey('open-chat'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: connected ? _openChat : null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.s2),
+                        child: Row(
+                          children: [
+                            ChatGroupAvatar(
+                              hostName: _resolvedHostName,
+                              selfName: _resolvedSelfName,
+                              size: 46,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          '$title (${room.joinedCount})',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppText.body.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      if (_chatController.unread > 0) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          key: const ValueKey(
+                                            'chat-unread-badge',
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 1,
+                                          ),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 18,
+                                          ),
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: c.danger,
+                                            borderRadius: BorderRadius.circular(
+                                              9,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${_chatController.unread}',
+                                            style: AppText.caption.copyWith(
+                                              color: c.onAccent,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.2,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    latest == null
+                                        ? '还没有消息，进入群聊打个招呼吧'
+                                        : '${latest.mine ? '我' : latest.from}：${latest.text.replaceAll('\n', ' ')}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.caption.copyWith(
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (connected)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.chatSend,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      CupertinoIcons.chat_bubble_2_fill,
+                                      size: 13,
+                                      color: c.onAccent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '进入群聊',
+                                      style: AppText.caption.copyWith(
+                                        color: c.onAccent,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              Icon(
+                                CupertinoIcons.chevron_forward,
+                                size: 16,
+                                color: c.textTertiary,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (!connected) ...[
+                      Container(height: 0.5, color: c.separator),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _isHostRoom
+                                    ? '开启「共享给附近设备」后即可与已加入成员聊天。'
+                                    : '正在连接本地聊天通道（局域网 UDP / 蓝牙 BLE）…',
+                                key: const ValueKey('room-chat-status'),
+                                style: AppText.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ),
+                            if (_joinedMember)
+                              CupertinoButton(
+                                key: const ValueKey('room-chat-retry'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 36),
+                                onPressed: _chatController.starting
+                                    ? null
+                                    : _retryMemberChat,
+                                child: Text(
+                                  _chatController.starting ? '连接中…' : '重试连接',
+                                  style: AppText.caption.copyWith(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (_chatController.hint != null && !connected)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _chatController.hint!,
+                            key: const ValueKey('chat-hint'),
+                            style: AppText.caption.copyWith(color: c.accent),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           );
         },
       ),
-      if (channel == null) ...[
-        const SizedBox(height: AppSpacing.s1),
-        Text(
-          _isHostRoom
-              ? '开启「共享给附近设备」后即可与已加入成员聊天。'
-              : '正在连接本地聊天通道（局域网 UDP / 蓝牙 BLE）…',
-          key: const ValueKey('room-chat-status'),
-          style: AppText.caption.copyWith(color: c.textSecondary),
-        ),
-        if (_joinedMember) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: CupertinoButton(
-              key: const ValueKey('room-chat-retry'),
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, AppSpacing.minTouch),
-              onPressed: _chatStarting ? null : _retryMemberChat,
-              child: Text(
-                _chatStarting ? '连接中…' : '重试连接',
-                style: AppText.body.copyWith(color: c.accent),
-              ),
-            ),
-          ),
-        ],
-      ],
     ];
   }
 
@@ -1811,84 +1866,6 @@ class _ApplicantBlock extends StatelessWidget {
               style: AppText.caption.copyWith(color: c.textSecondary),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({super.key, required this.message});
-
-  final RoomChatMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final time =
-        '${message.at.hour.toString().padLeft(2, '0')}:${message.at.minute.toString().padLeft(2, '0')}';
-    return Align(
-      alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.s1),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.s2,
-          vertical: AppSpacing.s1,
-        ),
-        constraints: const BoxConstraints(maxWidth: 280),
-        decoration: BoxDecoration(
-          color: message.mine
-              ? c.accent
-              : c.bgSecondary.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(message.mine ? 18 : 6),
-            bottomRight: Radius.circular(message.mine ? 6 : 18),
-          ),
-          border: Border.all(
-            color: message.mine ? c.glassAccentBorder : c.separator,
-            width: 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  message.mine ? '我' : message.from,
-                  style: AppText.caption.copyWith(
-                    color: message.mine ? c.onAccent : c.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  time,
-                  style: AppText.caption.copyWith(
-                    color: message.mine
-                        ? c.onAccent.withValues(alpha: 0.78)
-                        : c.textTertiary,
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              message.text,
-              style: AppText.body.copyWith(
-                color: message.mine ? c.onAccent : c.textPrimary,
-              ),
-            ),
-            if (message.truncated && message.hint != null)
-              Text(
-                message.hint!,
-                style: AppText.caption.copyWith(
-                  color: message.mine ? c.onAccent : c.textSecondary,
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

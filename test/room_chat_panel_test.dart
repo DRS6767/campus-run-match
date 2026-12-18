@@ -6,6 +6,7 @@ import 'package:campus_run_match/features/room/data/room_chat_service.dart';
 import 'package:campus_run_match/features/room/data/room_repository.dart';
 import 'package:campus_run_match/features/room/domain/room_chat.dart';
 import 'package:campus_run_match/features/room/domain/run_room.dart';
+import 'package:campus_run_match/features/room/presentation/room_chat_page.dart';
 import 'package:campus_run_match/features/room/presentation/room_detail_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,11 +24,12 @@ RunRoom _room() {
     startAt: DateTime.utc(2026, 12, 17, 12),
     distanceKm: 5,
     paceText: "5'30\"",
-    maxMembers: 4,
+    maxMembers: 6,
     note: '轻松跑',
     hostDeviceId: 'host-1',
     createdAt: created,
     expiresAt: created.add(const Duration(hours: 24)),
+    joinedCount: 3,
   );
 }
 
@@ -148,14 +150,38 @@ Future<void> _pumpJoined(
 Future<void> _scrollToChat(WidgetTester tester) async {
   await tester.drag(find.byType(ListView).first, const Offset(0, -1000));
   await tester.pumpAndSettle();
-  final input = find.byKey(const ValueKey('chat-input'));
-  expect(input, findsOneWidget);
-  await tester.ensureVisible(input);
+  final entry = find.byKey(const ValueKey('open-chat'));
+  expect(entry, findsOneWidget);
+  await tester.ensureVisible(entry);
   await tester.pumpAndSettle();
 }
 
+Future<void> _openChatPage(WidgetTester tester) async {
+  await _scrollToChat(tester);
+  await tester.tap(find.byKey(const ValueKey('open-chat')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('chat-title')), findsOneWidget);
+}
+
 void main() {
-  testWidgets('聊天室新消息只局部刷新并去重', (tester) async {
+  test('群聊时间分隔格式', () {
+    final now = DateTime(2026, 12, 17, 10);
+    expect(formatChatTimestamp(DateTime(2026, 12, 17, 9, 5), now), '09:05');
+    expect(
+      formatChatTimestamp(DateTime(2026, 12, 16, 21, 30), now),
+      '昨天 21:30',
+    );
+    expect(
+      formatChatTimestamp(DateTime(2026, 12, 1, 8, 0), now),
+      '12月1日 08:00',
+    );
+    expect(
+      formatChatTimestamp(DateTime(2025, 12, 1, 8, 0), now),
+      '2025年12月1日 08:00',
+    );
+  });
+
+  testWidgets('房间聊天入口进入微信群聊页：发送、接收、去重与返回', (tester) async {
     final channel = _FakeChatChannel();
     await _pumpJoined(tester, factory: (_) => channel);
     await _scrollToChat(tester);
@@ -167,46 +193,30 @@ void main() {
           .data,
       '本地直连',
     );
+    expect(find.text('轻松跑 (3)'), findsOneWidget);
+    expect(find.text('进入群聊'), findsOneWidget);
 
-    final titleBeforeComposer = tester.widget<Text>(
-      find.byKey(const ValueKey('room-chat-title')),
-    );
-
-    // 空消息只刷新输入区提示，不重建整页。
-    await tester.tap(find.byKey(const ValueKey('chat-send')));
+    await tester.tap(find.byKey(const ValueKey('open-chat')));
     await tester.pumpAndSettle();
+
     expect(
-      tester.widget<Text>(find.byKey(const ValueKey('chat-hint'))).data,
-      '消息不能为空',
+      tester.widget<Text>(find.byKey(const ValueKey('chat-title'))).data,
+      '轻松跑 (3)',
     );
-    expect(
-      identical(
-        titleBeforeComposer,
-        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
-      ),
-      isTrue,
-    );
+    expect(find.text('你已加入群聊，可以开始聊天了'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-send')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-plus')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('chat-input')), '一起跑');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-send')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-send')));
     await tester.pumpAndSettle();
+
     expect(channel.sent, ['一起跑']);
-    expect(find.byKey(const ValueKey('chat-hint')), findsNothing);
     expect(find.byKey(const ValueKey('chat-message-0')), findsOneWidget);
     expect(find.text('一起跑'), findsOneWidget);
-    expect(
-      identical(
-        titleBeforeComposer,
-        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
-      ),
-      isTrue,
-    );
-
-    // 捕获静态标题 widget 实例：新消息只触发气泡区域的局部重建，
-    // 页面其它部分不重新构建。
-    final titleBefore = tester.widget<Text>(
-      find.byKey(const ValueKey('room-chat-title')),
-    );
+    expect(find.byKey(const ValueKey('chat-send')), findsNothing);
 
     // 重复消息 id 被忽略，不产生第二个气泡。
     final sentMessage = channel.history.single;
@@ -222,15 +232,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('一起跑'), findsOneWidget);
 
-    // 新消息到达后，标题仍是同一个 widget 实例。
-    expect(
-      identical(
-        titleBefore,
-        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
-      ),
-      isTrue,
-    );
-
+    // 对方消息：显示昵称、头像首字与左侧气泡。
     channel.receive(
       RoomChatMessage(
         id: 'm2',
@@ -242,14 +244,158 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-message-1')), findsOneWidget);
     expect(find.text('马上到'), findsOneWidget);
+    expect(find.text('小明'), findsOneWidget);
+    expect(find.text('小'), findsOneWidget);
+
+    // 返回房间详情。
+    await tester.tap(find.byKey(const ValueKey('chat-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('room-chat-title')), findsOneWidget);
+    expect(find.text('小明：马上到'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('群聊关闭时累计未读角标，进入后清零', (tester) async {
+    final channel = _FakeChatChannel();
+    await _pumpJoined(tester, factory: (_) => channel);
+    await _scrollToChat(tester);
+
+    channel.receive(
+      RoomChatMessage(id: 'm-unread-1', from: '小明', text: '到田径场了吗', at: _now),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-unread-badge')), findsOneWidget);
+    expect(find.text('小明：到田径场了吗'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('open-chat')));
+    await tester.pumpAndSettle();
+    expect(find.text('到田径场了吗'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chat-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-unread-badge')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('表情面板、快捷回复、引用与群聊信息', (tester) async {
+    final channel = _FakeChatChannel();
+    await _pumpJoined(tester, factory: (_) => channel);
+    channel.receive(
+      RoomChatMessage(id: 'm1', from: '小明', text: '马上到', at: _now),
+    );
+    await _openChatPage(tester);
+
+    // 表情面板：点选表情写入输入框，退格删除。
+    await tester.tap(find.byKey(const ValueKey('chat-emoji')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-emoji-panel')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-emoji-0')));
+    await tester.pump();
     expect(
-      identical(
-        titleBefore,
-        tester.widget<Text>(find.byKey(const ValueKey('room-chat-title'))),
-      ),
-      isTrue,
+      tester
+          .widget<CupertinoTextField>(find.byKey(const ValueKey('chat-input')))
+          .controller!
+          .text,
+      '😀',
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-emoji-backspace')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<CupertinoTextField>(find.byKey(const ValueKey('chat-input')))
+          .controller!
+          .text,
+      isEmpty,
     );
 
+    // 快捷动作面板：点击「在路上了」直接发送。
+    await tester.tap(find.byKey(const ValueKey('chat-plus')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-action-panel')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-action-onway')));
+    await tester.pumpAndSettle();
+    expect(channel.sent, ['我已经在路上了。']);
+    expect(find.text('我已经在路上了。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-action-panel')), findsNothing);
+
+    // 长按对方气泡 → 引用。
+    await tester.longPress(find.text('马上到'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-action-quote')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-action-quote')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CupertinoTextField>(find.byKey(const ValueKey('chat-input')))
+          .controller!
+          .text,
+      '「马上到」 ',
+    );
+
+    // 群聊信息弹层。
+    await tester.tap(find.byKey(const ValueKey('chat-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-info-title')), findsOneWidget);
+    expect(find.text('轻松跑'), findsOneWidget);
+    expect(find.text('3 人 · 房间码 123456'), findsOneWidget);
+    expect(find.text('本地直连中 · Wi-Fi / 蓝牙'), findsOneWidget);
+    expect(find.text('房主'), findsWidgets);
+    expect(find.text('阿升'), findsOneWidget);
+    expect(find.text('+1 跑友'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chat-info-done')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-info-title')), findsNothing);
+
+    // 清理页面与计时器。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('iPhone 尺寸下群聊页、表情与动作面板、群信息无溢出', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final channel = _FakeChatChannel();
+    await _pumpJoined(tester, factory: (_) => channel);
+    channel.receive(
+      RoomChatMessage(
+        id: 'long-1',
+        from: '小明',
+        text: '今晚七点田径场集合，轻松跑五公里，配速六分左右，到了在群里说一声。',
+        at: DateTime.utc(2026, 12, 17, 10),
+      ),
+    );
+    await _openChatPage(tester);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('chat-emoji')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-emoji-panel')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('chat-emoji')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-plus')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-action-panel')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('chat-plus')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-info-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-info-done')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('chat-info-done')));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -293,6 +439,15 @@ void main() {
           .data,
       '本地直连',
     );
+
+    await tester.tap(find.byKey(const ValueKey('open-chat')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('room-chat-status')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('chat-input')), '重连成功');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('chat-send')));
+    await tester.pumpAndSettle();
+    expect(healthy.sent, ['重连成功']);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
