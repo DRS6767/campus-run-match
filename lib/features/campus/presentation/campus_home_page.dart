@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../../../core/geo/geo_utils.dart';
@@ -522,38 +523,40 @@ class _CampusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                const _AccentIconTile(CupertinoIcons.location_fill),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    campus.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body.copyWith(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              const _AccentIconTile(CupertinoIcons.location_fill),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  campus.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.s1),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.s1),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 18,
+                color: c.textTertiary,
+              ),
+            ],
           ),
         ),
       ),
@@ -607,32 +610,34 @@ class _HomeActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
-            child: Row(
-              children: [
-                _AccentIconTile(icon),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: AppText.body.copyWith(color: c.textPrimary),
-                  ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s2),
+          child: Row(
+            children: [
+              _AccentIconTile(icon),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppText.body.copyWith(color: c.textPrimary),
                 ),
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 18,
+                color: c.textTertiary,
+              ),
+            ],
           ),
         ),
       ),

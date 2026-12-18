@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M74 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M75 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1122,3 +1122,17 @@ dev_dependencies:
 
 ### 2. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **300 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M74 APK。
+
+---
+
+## M75：历史记录分批并发读取与校区主页行触感
+
+### 1. 跑步记录分批并发加载
+- `RunRepository.list()` 先收集目录内的 `.json` 文件，再按每批最多 8 个文件用 `Future.wait` 并发读取与解析，最后统一按 `startedAt` 倒序排列；仍跳过损坏 JSON、非文件条目和非 `.json` 文件，同时限制并发文件句柄数量。
+- `test/run_session_test.dart` 新增 20 条记录（跨多个读取批次）+ 坏文件 / 目录干扰的回归测试，确认全部记录读取完整且顺序正确。
+
+### 2. 校区主页行按压反馈
+- `CampusHomePage` 的当前校区行与快速匹配 / 我要当房主 / 输入房间码 / 附近房间 / 扫码加入 5 个操作入口由 `GestureDetector` 改为 `CupertinoButton`（最小高度 52、按压透明度 0.55、`HapticFeedback.selectionClick()`），与设置页、当前房间行触感统一。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **301 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M75 APK。

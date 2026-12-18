@@ -179,6 +179,34 @@ void main() {
       expect(list.first.points.single.coordinate.lat, 23.041452);
     });
 
+    test('记录多于一页并发批次时仍全部读取、排序并跳过坏文件和目录', () async {
+      await runsDir.create(recursive: true);
+      final expectedIds = <String>[];
+      for (var i = 0; i < 20; i++) {
+        final id = 'run_${i.toString().padLeft(2, '0')}';
+        expectedIds.add(id);
+        await repository.save(
+          _session(
+            id: id,
+            startedAt: DateTime.utc(2026, 12, 1, 8).add(Duration(hours: i)),
+            distanceM: 1000 + i.toDouble(),
+            durationS: 300 + i,
+          ),
+        );
+      }
+      await File('${runsDir.path}${Platform.pathSeparator}broken.json')
+          .writeAsString('{oops');
+      await Directory('${runsDir.path}${Platform.pathSeparator}folder.json')
+          .create();
+      await File('${runsDir.path}${Platform.pathSeparator}ignore.txt')
+          .writeAsString('{}');
+
+      final list = await repository.list();
+      expect(list, hasLength(20));
+      expect(list.map((s) => s.id).toList(), expectedIds.reversed.toList());
+      expect(list.first.distanceM, 1019);
+    });
+
     test('损坏文件跳过，不影响其它记录；delete 删除单条；clear 清空目录', () async {
       final keep = _session(
         id: 'run_keep',

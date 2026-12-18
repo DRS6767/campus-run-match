@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:path_provider/path_provider.dart';
 
@@ -37,23 +38,40 @@ class RunRepository {
     await file.writeAsString(jsonEncode(session.toJson()), flush: true);
   }
 
+  /// 每次并发读取的记录文件数，避免记录多时一次性打开过多文件句柄。
+  static const int _listReadConcurrency = 8;
+
   /// 按 startedAt 倒序返回；损坏的单个文件跳过，不拖垮整个列表。
   Future<List<RunSession>> list() async {
     final dir = await _directory();
     if (!await dir.exists()) return const <RunSession>[];
-    final sessions = <RunSession>[];
+    final files = <File>[];
     await for (final entity in dir.list()) {
-      if (entity is! File || !entity.path.endsWith('.json')) continue;
-      try {
-        final decoded = jsonDecode(await entity.readAsString());
-        if (decoded is! Map<String, dynamic>) continue;
-        sessions.add(RunSession.fromJson(decoded));
-      } catch (_) {
-        // 跳过坏文件。
+      if (entity is File && entity.path.endsWith('.json')) files.add(entity);
+    }
+    final sessions = <RunSession>[];
+    for (var i = 0; i < files.length; i += _listReadConcurrency) {
+      final end = math.min(i + _listReadConcurrency, files.length);
+      final parsed = await Future.wait([
+        for (var j = i; j < end; j++) _readSession(files[j]),
+      ]);
+      for (final session in parsed) {
+        if (session != null) sessions.add(session);
       }
     }
     sessions.sort((a, b) => b.startedAt.compareTo(a.startedAt));
     return sessions;
+  }
+
+  Future<RunSession?> _readSession(File file) async {
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) return null;
+      return RunSession.fromJson(decoded);
+    } catch (_) {
+      // 跳过坏文件。
+      return null;
+    }
   }
 
   Future<void> delete(String id) async {
