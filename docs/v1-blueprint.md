@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M68 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M69 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1035,3 +1035,15 @@ dev_dependencies:
 ### 2. 验证
 - 新增 `campus_data_test`「内置资产解码结果在进程内复用」、`campus_remote_data_test`「启动并行读取本地选择、内置校区与远程缓存」两个用例。
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **294 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M68 APK。
+
+---
+
+## M69：跑步详情「公里分段」iOS 分组列表化
+
+### 1. 分段列表重排
+- 「公里分段」标题行前增加 28×28 `IosIconTile(timer)` 图标底。
+- 每公里拆为 `_SplitRow`：左侧 28×28 强调色圆角编号块，中间「第 N 公里」+ 与上一公里差值副标题，右侧加粗配速；行高 ≥52，行间使用 `IosInsetSeparator` 缩进分隔线，卡片改为零内边距 + 内层分组留白。
+- 趋势分析说明框与底部提示保留并补齐左右内边距；`run-split-*`、`run-split-pace-*`、`run-split-delta-*`、`run-split-insight`、`run-split-trend` 等 key 与文案均不变。
+
+### 2. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **294 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M69 APK。

@@ -6,6 +6,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../core/widgets/glass_dialogs.dart';
+import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../../../core/widgets/osm_attribution.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -228,109 +229,101 @@ class _RunDetailPageState extends State<RunDetailPage> {
             if (session.splits.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.s3),
               GlassCard(
-                padding: const EdgeInsets.all(AppSpacing.s3),
+                padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '公里分段',
-                      style: AppText.title.copyWith(color: c.textPrimary),
-                    ),
-                    const SizedBox(height: AppSpacing.s1),
-                    for (final comparison in splitComparisons)
-                      Padding(
-                        key: ValueKey('run-split-${comparison.split.index}'),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.s1,
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              '第 ${comparison.split.index} 公里',
-                              style: AppText.body.copyWith(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s3,
+                        AppSpacing.s3,
+                        AppSpacing.s3,
+                        AppSpacing.s2,
+                      ),
+                      child: Row(
+                        children: [
+                          const IosIconTile(CupertinoIcons.timer),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '公里分段',
+                              style: AppText.title.copyWith(
                                 color: c.textPrimary,
                               ),
                             ),
-                            const Spacer(),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  formatRunPace(
-                                    comparison.split.durationS.toDouble(),
-                                  ),
-                                  key: ValueKey(
-                                    'run-split-pace-${comparison.split.index}',
-                                  ),
-                                  style: AppText.body.copyWith(
-                                    color: c.textPrimary,
-                                  ),
-                                ),
-                                if (comparison.deltaLabel != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    comparison.deltaLabel!,
-                                    key: ValueKey(
-                                      'run-split-delta-${comparison.split.index}',
-                                    ),
-                                    style: AppText.caption.copyWith(
-                                      color: c.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
+                    ),
+                    for (var i = 0; i < splitComparisons.length; i++) ...[
+                      if (i > 0) const IosInsetSeparator(),
+                      _SplitRow(
+                        key: ValueKey(
+                          'run-split-${splitComparisons[i].split.index}',
+                        ),
+                        comparison: splitComparisons[i],
+                      ),
+                    ],
                     if (splitAnalysis.hasTrend) ...[
                       const SizedBox(height: AppSpacing.s1),
-                      Container(
-                        key: const ValueKey('run-split-insight'),
-                        padding: const EdgeInsets.all(AppSpacing.s2),
-                        decoration: BoxDecoration(
-                          color: c.bg.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(AppRadius.l),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.s3,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _splitTrendLabel(splitAnalysis.trend),
-                              key: const ValueKey('run-split-trend'),
-                              style: AppText.body.copyWith(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.s1),
-                            Text(
-                              '前半程均速 ${formatRunPace(splitAnalysis.firstHalfAvgS!)} · '
-                              '后半程均速 ${formatRunPace(splitAnalysis.secondHalfAvgS!)}',
-                              key: const ValueKey('run-split-half-paces'),
-                              style: AppText.caption.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                            if (splitAnalysis.fastestSplit != null) ...[
-                              const SizedBox(height: 2),
+                        child: Container(
+                          key: const ValueKey('run-split-insight'),
+                          padding: const EdgeInsets.all(AppSpacing.s2),
+                          decoration: BoxDecoration(
+                            color: c.bg.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(AppRadius.l),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                '最快第 ${splitAnalysis.fastestSplit!.index} 公里 · '
-                                '${formatRunPace(splitAnalysis.fastestSplit!.durationS.toDouble())}',
-                                key: const ValueKey('run-split-fastest'),
+                                _splitTrendLabel(splitAnalysis.trend),
+                                key: const ValueKey('run-split-trend'),
+                                style: AppText.body.copyWith(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.s1),
+                              Text(
+                                '前半程均速 ${formatRunPace(splitAnalysis.firstHalfAvgS!)} · '
+                                '后半程均速 ${formatRunPace(splitAnalysis.secondHalfAvgS!)}',
+                                key: const ValueKey('run-split-half-paces'),
                                 style: AppText.caption.copyWith(
                                   color: c.textSecondary,
                                 ),
                               ),
+                              if (splitAnalysis.fastestSplit != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  '最快第 ${splitAnalysis.fastestSplit!.index} 公里 · '
+                                  '${formatRunPace(splitAnalysis.fastestSplit!.durationS.toDouble())}',
+                                  key: const ValueKey('run-split-fastest'),
+                                  style: AppText.caption.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.s1),
-                    Text(
-                      '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
-                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s3,
+                        AppSpacing.s2,
+                        AppSpacing.s3,
+                        AppSpacing.s3,
+                      ),
+                      child: Text(
+                        '每公里用时即配速；暂停期间不计时，未满 1 公里不计分段。',
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
                     ),
                   ],
                 ),
@@ -434,6 +427,79 @@ class _StatColumn extends StatelessWidget {
           const SizedBox(height: AppSpacing.s1),
           Text(label, style: AppText.caption.copyWith(color: c.textSecondary)),
         ],
+      ),
+    );
+  }
+}
+
+/// 公里分段 iOS 分组行：左侧编号图标底 + 标题/与上一公里差值说明，右侧配速。
+class _SplitRow extends StatelessWidget {
+  const _SplitRow({super.key, required this.comparison});
+
+  final SplitComparison comparison;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final split = comparison.split;
+    final delta = comparison.deltaLabel;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s3,
+          vertical: AppSpacing.s1,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                '${split.index}',
+                style: AppText.caption.copyWith(
+                  color: c.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '第 ${split.index} 公里',
+                    style: AppText.body.copyWith(color: c.textPrimary),
+                  ),
+                  if (delta != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      delta,
+                      key: ValueKey('run-split-delta-${split.index}'),
+                      style: AppText.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.s1),
+            Text(
+              formatRunPace(split.durationS.toDouble()),
+              key: ValueKey('run-split-pace-${split.index}'),
+              style: AppText.body.copyWith(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
