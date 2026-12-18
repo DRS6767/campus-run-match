@@ -332,6 +332,39 @@ void main() {
     expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
   });
 
+  testWidgets('搜索页支持高校简称与简称 + 校区组合搜索', (tester) async {
+    final controller = _newController();
+    addTearDown(controller.dispose);
+    await controller.ensureLoaded();
+
+    await tester.pumpWidget(
+      CupertinoApp(
+        theme: AppTheme.light(),
+        home: CampusSearchPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(CupertinoSearchTextField), '华农');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('search-result-scau-wushan')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('search-result-gzdx-dxc')), findsNothing);
+
+    await tester.enterText(find.byType(CupertinoSearchTextField), '深大丽湖');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('search-result-szu-lihu')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('search-result-szu-yuehai')),
+      findsNothing,
+    );
+  });
+
   testWidgets('设置：重置校区后回到未定位状态', (tester) async {
     _seedSelection('gzdx-dxc');
     final fake = _FakeLocationService([_fixAt(_gzdxCenter)]);

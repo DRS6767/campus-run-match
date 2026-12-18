@@ -11,6 +11,7 @@ import '../../../core/widgets/ios_list.dart';
 import '../../../core/widgets/liquid_glass_page.dart';
 import '../application/campus_selection_controller.dart';
 import '../domain/campus.dart';
+import '../domain/campus_search.dart';
 import '../domain/location_fix.dart';
 import 'campus_confirm_sheet.dart';
 
@@ -31,6 +32,7 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   final TextEditingController _queryController = TextEditingController();
   String _query = '';
   String? _city;
+  CampusSearchIndex? _index;
 
   @override
   void dispose() {
@@ -38,40 +40,13 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
     super.dispose();
   }
 
-  List<Campus> _visibleCampuses() => widget.controller.campuses
-      .where((campus) => campus.status != CampusStatus.rejected)
-      .toList(growable: false);
-
-  List<String> _cities() {
-    final cities = <String>[];
-    for (final campus in _visibleCampuses()) {
-      if (campus.city.isNotEmpty && !cities.contains(campus.city)) {
-        cities.add(campus.city);
-      }
-    }
-    return cities;
-  }
-
-  List<Campus> _results(String? activeCity) {
-    final q = _query.trim().toLowerCase();
-    final all = _visibleCampuses();
-    final scoped = activeCity == null
-        ? all
-        : all.where((campus) => campus.city == activeCity);
-    if (q.isEmpty) return scoped.toList(growable: false);
-    return scoped
-        .where((campus) {
-          final haystack = [
-            campus.school,
-            campus.campusName,
-            campus.city,
-            campus.district,
-            campus.province,
-            campus.displayName,
-          ].join(' ').toLowerCase();
-          return haystack.contains(q);
-        })
-        .toList(growable: false);
+  CampusSearchIndex _ensureIndex() {
+    final campuses = widget.controller.campuses;
+    final cached = _index;
+    if (cached != null && identical(cached.source, campuses)) return cached;
+    final index = CampusSearchIndex(campuses);
+    _index = index;
+    return index;
   }
 
   Future<void> _pick(Campus campus) async {
@@ -98,9 +73,10 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final cities = _cities();
+    final index = _ensureIndex();
+    final cities = index.cities;
     final activeCity = _city != null && cities.contains(_city) ? _city : null;
-    final results = _results(activeCity);
+    final results = index.search(query: _query, city: activeCity);
     return LiquidGlassPage(
       title: '搜索校区',
       child: SafeArea(
@@ -117,7 +93,7 @@ class _CampusSearchPageState extends State<CampusSearchPage> {
                 controller: _queryController,
                 autofocus: true,
                 onChanged: (value) => setState(() => _query = value),
-                placeholder: '搜索学校、校区或城市',
+                placeholder: '搜索学校、校区、城市或简称',
                 style: AppText.body.copyWith(color: c.textPrimary),
                 placeholderStyle: AppText.body.copyWith(color: c.textTertiary),
                 itemColor: c.textTertiary,

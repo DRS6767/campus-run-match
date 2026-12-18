@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:campus_run_match/features/campus/data/campus_repository.dart';
 import 'package:campus_run_match/features/campus/domain/campus.dart';
+import 'package:campus_run_match/features/campus/domain/campus_search.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> _baseCampus() => <String, dynamic>{
@@ -318,6 +319,35 @@ void main() {
       (clone['campuses'] as List).first['extra'] = 123;
       final dataset = CampusDataset.decode(jsonEncode(clone));
       expect(dataset.campuses, hasLength(1));
+    });
+  });
+
+  group('CampusSearchIndex', () {
+    test('常用简称、组合词、空格与城市过滤', () async {
+      final dataset = await const CampusRepository().loadBundled();
+      final index = CampusSearchIndex(dataset.campuses);
+
+      expect(index.cities, hasLength(21));
+      expect(index.search(query: '华农').single.id, 'scau-wushan');
+      expect(
+        index.search(query: '深大').map((c) => c.id),
+        containsAll(['szu-yuehai', 'szu-lihu']),
+      );
+      expect(index.search(query: '深大丽湖').single.id, 'szu-lihu');
+      expect(index.search(query: '华师 南海').single.id, 'scnu-nanhai');
+      expect(index.search(query: '广财佛山').single.id, 'gdufe-foshan');
+      expect(index.search(query: 'scau').single.id, 'scau-wushan');
+      expect(index.search(city: '揭阳市').single.id, 'gdut-jieyang');
+      expect(index.search(query: '不存在的学校'), isEmpty);
+      expect(index.search(city: '揭阳市', query: '华农'), isEmpty);
+    });
+
+    test('索引按原始校区列表复用', () async {
+      final dataset = await const CampusRepository().loadBundled();
+      final index = CampusSearchIndex(dataset.campuses);
+
+      expect(identical(index.source, dataset.campuses), isTrue);
+      expect(index.search().length, dataset.campuses.length);
     });
   });
 }
