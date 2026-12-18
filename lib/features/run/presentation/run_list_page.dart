@@ -187,30 +187,51 @@ class _RunListPageState extends State<RunListPage> {
               onPrimary: _startRun,
             );
           }
-          return ListView(
+          final groups = groupRunsByMonth(sessions);
+          final now = (widget.clock ?? DateTime.now)();
+          // 列表改为按需构建：记录很多时只构建当前视口附近的月份卡片与行，
+          // 统计区、提示、月份头与底部按钮按索引映射，保留原有 key / 间距。
+          return ListView.builder(
             padding: const EdgeInsets.only(bottom: AppSpacing.s3),
-            children: [
-              // 底部「开始一次跑步」留出悬浮液态玻璃 TabBar 的高度。
-              RunStatsSection(
-                sessions: sessions,
-                now: (widget.clock ?? DateTime.now)(),
-                weeklyGoalKm: _weeklyGoalKm,
-                onEditGoal: _editWeeklyGoal,
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.s1,
-                  AppSpacing.page,
-                  AppSpacing.s1,
-                ),
-                child: Text(
-                  '左滑记录可删除，点击查看详情',
-                  style: AppText.caption.copyWith(color: c.textSecondary),
-                ),
-              ),
-              for (final group in groupRunsByMonth(sessions)) ...[
-                Padding(
+            itemCount: groups.length * 2 + 3,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return RunStatsSection(
+                  sessions: sessions,
+                  now: now,
+                  weeklyGoalKm: _weeklyGoalKm,
+                  onEditGoal: _editWeeklyGoal,
+                );
+              }
+              if (index == 1) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.s1,
+                    AppSpacing.page,
+                    AppSpacing.s1,
+                  ),
+                  child: Text(
+                    '左滑记录可删除，点击查看详情',
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                );
+              }
+              if (index == groups.length * 2 + 2) {
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    AppSpacing.s3,
+                    AppSpacing.page,
+                    AppSpacing.s3 + MediaQuery.paddingOf(context).bottom + 104,
+                  ),
+                  child: PrimaryButton(label: '开始一次跑步', onPressed: _startRun),
+                );
+              }
+              final groupIndex = (index - 2) ~/ 2;
+              final group = groups[groupIndex];
+              if (index.isEven) {
+                return Padding(
                   key: ValueKey('run-month-${group.year}-${group.month}'),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.page,
@@ -237,41 +258,32 @@ class _RunListPageState extends State<RunListPage> {
                       ),
                     ],
                   ),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.page,
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.page,
-                  ),
-                  child: GlassCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < group.sessions.length; i++) ...[
-                          if (i > 0) const IosInsetSeparator(),
-                          _RunRow(
-                            session: group.sessions[i],
-                            confirmDismiss: () =>
-                                _confirmDelete(context, group.sessions[i]),
-                            onDismissed: () =>
-                                _controller.delete(group.sessions[i].id),
-                            onTap: () => _openRunDetail(group.sessions[i]),
-                          ),
-                        ],
+                child: GlassCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < group.sessions.length; i++) ...[
+                        if (i > 0) const IosInsetSeparator(),
+                        _RunRow(
+                          session: group.sessions[i],
+                          confirmDismiss: () =>
+                              _confirmDelete(context, group.sessions[i]),
+                          onDismissed: () =>
+                              _controller.delete(group.sessions[i].id),
+                          onTap: () => _openRunDetail(group.sessions[i]),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
-              ],
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.s3,
-                  AppSpacing.page,
-                  AppSpacing.s3 + MediaQuery.paddingOf(context).bottom + 104,
-                ),
-                child: PrimaryButton(label: '开始一次跑步', onPressed: _startRun),
-              ),
-            ],
+              );
+            },
           );
         },
       ),

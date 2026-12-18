@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M70 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M71 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1063,3 +1063,17 @@ dev_dependencies:
 ### 3. 验证
 - 新增 `test/host_offer_cache_test.dart` 2 条：offer 载荷复用与三种失效场景（加入、改备注、改房主资料）、聊天历史只读视图与新增可见。
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **296 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M70 APK。
+
+---
+
+## M71：记录页按需构建与设置行按压反馈
+
+### 1. 记录页性能
+- `RunListPage` 由一次性构造全部子项的 `ListView(children: ...)` 改为 `ListView.builder`：统计区、提示、月份标题、月份玻璃卡片与底部按钮按索引按需构建，记录很多时首屏只构建视口附近的卡片与行。
+- 保留 `run-month-*`、`run-month-summary-*`、`run-row-*`、`run-detail-open-*` 等全部 key 与原有间距、左滑删除、月份分组逻辑。
+
+### 2. 设置页触感与按压态
+- 设置行由 `GestureDetector` 改为无内边距 `CupertinoButton`（最小高度 52，按压透明度 0.55），点按带 `HapticFeedback.selectionClick()`，与 Dock / 选项弹层的 iOS 触感层级一致。
+
+### 3. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **296 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M71 APK。

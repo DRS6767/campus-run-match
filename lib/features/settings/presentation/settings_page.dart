@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/appearance_controller.dart';
@@ -394,13 +395,15 @@ class _SettingsRow extends StatelessWidget {
     );
 
     if (onTap == null) return row;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: row,
-      ),
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 52),
+      pressedOpacity: 0.55,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onTap!.call();
+      },
+      child: row,
     );
   }
 }
