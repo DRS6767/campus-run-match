@@ -1,6 +1,6 @@
 # v1 设计蓝图 · 校园跑组团匹配软件
 
-> 状态：M71 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
+> 状态：M72 实现说明（2026-12-18）· 纯本地局域网 UDP + 蓝牙 BLE，无云端 / 服务器
 
 一句话定位：**校园跑步约伴 App**——定位给出「学校 + 校区」候选，由用户确认或修正后进入该校区匹配池，再通过房间码 / 局域网（同一 Wi-Fi） / 蓝牙 BLE 附近房间一键加入 / 二维码约跑。开源、自用、无账号、无商业化、不碰任何校园跑成绩。**纯本地离线可用，不依赖云端服务（原 Cloudflare 轻云方案已于 M45 废弃移除）。**
 
@@ -1077,3 +1077,21 @@ dev_dependencies:
 
 ### 3. 验证
 - `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **296 条全部通过**；构建并交付仅含 `arm64-v8a` 的 M71 APK。
+
+---
+
+## M72：聊天室局部刷新、断线重连与分段分析缓存
+
+### 1. 聊天室只刷新消息区
+- `RoomDetailPage` 新消息到达时不再调用整页 `setState`，改用独立 `ValueNotifier<int>` 驱动 `ValueListenableBuilder` 只重建消息气泡区；测试用静态标题 widget 实例 identity 验证其它区域不重建。
+- 消息去重由 `List.any` 线性扫描改为 `Set<String>` 按消息 id O(1) 去重。
+
+### 2. 成员聊天通道失败可重试
+- 通道 `start()` 抛错时清理失效 `_chatChannel` 与订阅，不再停留在「本地直连」假状态；房间聊天室显示「重试连接」按钮（`room-chat-retry`），重新走连接流程并清空旧提示。
+
+### 3. 详情分段分析与行按压反馈
+- `RunDetailPage` 把 `analyzeSplits` / `compareSplits` 缓存到 State，仅在 `session` 变化时重算，导出 / 分享 / 删除按钮引起的局部重建不再重复排序分析分段。
+- 校区主页「当前房间」行改为 `CupertinoButton`（按压透明度 0.55 + `HapticFeedback.selectionClick()`），与设置页行触感一致。
+
+### 4. 验证
+- `dart analyze lib test` 0 issue；`flutter test --timeout 30s` **298 条全部通过**（新增 `test/room_chat_panel_test.dart` 2 条）；构建并交付仅含 `arm64-v8a` 的 M72 APK。

@@ -53,6 +53,29 @@ class _RunDetailPageState extends State<RunDetailPage> {
   bool _summaryShared = false;
   bool _summaryFailed = false;
   bool _deleting = false;
+  late SplitAnalysis _splitAnalysis;
+  late List<SplitComparison> _splitComparisons;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshSplitAnalysis();
+  }
+
+  @override
+  void didUpdateWidget(covariant RunDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session)) {
+      _refreshSplitAnalysis();
+    }
+  }
+
+  void _refreshSplitAnalysis() {
+    // 分段趋势与对比只依赖本次记录，导出 / 分享 / 删除按钮的局部状态变化
+    // 不再重复排序分析整个分段列表。
+    _splitAnalysis = analyzeSplits(widget.session.splits);
+    _splitComparisons = compareSplits(widget.session.splits);
+  }
 
   Future<void> _confirmDelete() async {
     final onDelete = widget.onDelete;
@@ -148,8 +171,8 @@ class _RunDetailPageState extends State<RunDetailPage> {
     final c = AppColors.of(context);
     final session = widget.session;
     final hasTrack = session.points.isNotEmpty;
-    final splitAnalysis = analyzeSplits(session.splits);
-    final splitComparisons = compareSplits(session.splits);
+    final splitAnalysis = _splitAnalysis;
+    final splitComparisons = _splitComparisons;
 
     return LiquidGlassPage(
       title: '跑步记录',

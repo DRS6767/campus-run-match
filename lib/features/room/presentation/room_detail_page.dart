@@ -162,6 +162,8 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   RoomChatChannel? _chatChannel;
   StreamSubscription<RoomChatMessage>? _chatSubscription;
   final List<RoomChatMessage> _chatMessages = <RoomChatMessage>[];
+  final Set<String> _chatMessageIds = <String>{};
+  final ValueNotifier<int> _chatMessagesRevision = ValueNotifier<int>(0);
   final TextEditingController _chatInput = TextEditingController();
   bool _chatSending = false;
   String? _chatHint;
@@ -328,13 +330,23 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       try {
         await channel.start();
       } catch (_) {
+        if (identical(_chatChannel, channel)) _detachChat();
         if (mounted) {
           setState(() => _chatHint = '聊天通道启动失败，请确认已连接同一 Wi-Fi 或蓝牙在附近。');
         }
       }
     } finally {
-      _chatStarting = false;
+      if (_chatStarting) {
+        _chatStarting = false;
+        if (mounted) setState(() {});
+      }
     }
+  }
+
+  void _retryMemberChat() {
+    if (_chatStarting) return;
+    setState(() => _chatHint = null);
+    unawaited(_startMemberChat());
   }
 
   RoomChatChannel? _buildMemberChannel(JoinedRoomSession session) {
@@ -373,8 +385,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _chatChannel = channel;
     _chatSubscription = channel.messages.listen((message) {
       if (!mounted) return;
-      if (_chatMessages.any((item) => item.id == message.id)) return;
-      setState(() => _chatMessages.add(message));
+      if (!_chatMessageIds.add(message.id)) return;
+      _chatMessages.add(message);
+      _chatMessagesRevision.value++;
     });
     if (mounted) setState(() {});
   }
@@ -487,6 +500,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _pendingPollTimer = null;
     _detachChat();
     _chatInput.dispose();
+    _chatMessagesRevision.dispose();
     final lan = _lanAnnouncer;
     _lanAnnouncer = null;
     if (lan != null) _stopSilently(lan.stop());
@@ -1001,33 +1015,39 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       SizedBox(
         key: const ValueKey('room-chat-messages'),
         height: 200,
-        child: GlassCard(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s1,
-            AppSpacing.s1,
-            AppSpacing.s1,
-            0,
-          ),
-          child: _chatMessages.isEmpty
-              ? Center(
-                  child: Text(
-                    '还没有消息，发一条打个招呼吧。',
-                    key: const ValueKey('room-chat-empty'),
-                    style: AppText.caption.copyWith(color: c.textSecondary),
-                  ),
-                )
-              : ListView.builder(
-                  reverse: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: _chatMessages.length,
-                  itemBuilder: (context, index) {
-                    final originalIndex = _chatMessages.length - 1 - index;
-                    return _ChatBubble(
-                      key: ValueKey('chat-message-$originalIndex'),
-                      message: _chatMessages[originalIndex],
-                    );
-                  },
-                ),
+        child: ValueListenableBuilder<int>(
+          valueListenable: _chatMessagesRevision,
+          builder: (context, revision, child) {
+            final messages = _chatMessages;
+            return GlassCard(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s1,
+                AppSpacing.s1,
+                AppSpacing.s1,
+                0,
+              ),
+              child: messages.isEmpty
+                  ? Center(
+                      child: Text(
+                        '还没有消息，发一条打个招呼吧。',
+                        key: const ValueKey('room-chat-empty'),
+                        style: AppText.caption.copyWith(color: c.textSecondary),
+                      ),
+                    )
+                  : ListView.builder(
+                      reverse: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: messages.length,
+                      itemBuilder: (context, index) {
+                        final originalIndex = messages.length - 1 - index;
+                        return _ChatBubble(
+                          key: ValueKey('chat-message-$originalIndex'),
+                          message: messages[originalIndex],
+                        );
+                      },
+                    ),
+            );
+          },
         ),
       ),
       if (_chatHint != null) ...[
@@ -1090,6 +1110,21 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           key: const ValueKey('room-chat-status'),
           style: AppText.caption.copyWith(color: c.textSecondary),
         ),
+        if (_joinedMember) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: CupertinoButton(
+              key: const ValueKey('room-chat-retry'),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, AppSpacing.minTouch),
+              onPressed: _chatStarting ? null : _retryMemberChat,
+              child: Text(
+                _chatStarting ? '连接中…' : '重试连接',
+                style: AppText.body.copyWith(color: c.accent),
+              ),
+            ),
+          ),
+        ],
       ],
     ];
   }
