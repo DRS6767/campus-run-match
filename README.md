@@ -1,6 +1,6 @@
 # 校园跑组团匹配
 
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+[![License: CC BY-NC 4.0 + No Claude](https://img.shields.io/badge/License-CC%20BY--NC%204.0%20%2B%20No%20Claude-orange.svg)](LICENSE)
 
 校园跑步约伴 Android App（Flutter）。定位或手动选择学校 / 校区，进入同校区匹配池，用房间码、附近房间或二维码约跑；Wi-Fi / 蓝牙本地直连，无账号、无服务器。
 
@@ -44,7 +44,7 @@ flutter build apk --release --split-per-abi --target-platform android-arm64
 
 ## 许可证
 
-采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)：除 Anthropic 及其关联方、Claude 系列产品 / 爬虫 / 训练评测流水线外，其余人可按 MIT 风格条款使用、修改与商用。属于 source-available，非 OSI 认证开源许可证。
+采用 [CC BY-NC 4.0 + NO CLAUDE License](LICENSE)：仅限非商用，需保留署名与许可声明；并保留禁止 Anthropic 及其关联方、Claude 系列产品 / 爬虫 / 训练评测流水线使用的排除条款。属于 source-available，非 OSI 认证开源许可证。
 
 ## 数据与隐私
 
