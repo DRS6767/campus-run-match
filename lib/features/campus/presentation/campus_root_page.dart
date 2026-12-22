@@ -5,6 +5,7 @@ import '../../../core/widgets/tab_page_scaffold.dart';
 import '../../location/data/location_service.dart';
 import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
+import '../../room/data/world_channel_service.dart';
 import '../../run/application/run_list_controller.dart';
 import '../application/campus_selection_controller.dart';
 import 'campus_home_page.dart';
@@ -23,6 +24,7 @@ class CampusRootPage extends StatefulWidget {
     this.roomRepository,
     this.nearbyRoomFinder,
     this.bleRoomFinder,
+    this.worldChannel,
   });
 
   final CampusSelectionController controller;
@@ -32,6 +34,7 @@ class CampusRootPage extends StatefulWidget {
   final RoomRepository? roomRepository;
   final NearbyRoomFinder? nearbyRoomFinder;
   final NearbyRoomFinder? bleRoomFinder;
+  final WorldChannelService? worldChannel;
 
   @override
   State<CampusRootPage> createState() => _CampusRootPageState();
@@ -75,6 +78,7 @@ class _CampusRootPageState extends State<CampusRootPage> {
             roomRepository: widget.roomRepository,
             nearbyRoomFinder: widget.nearbyRoomFinder,
             bleRoomFinder: widget.bleRoomFinder,
+            worldChannel: widget.worldChannel,
           );
         }
         return LocationPage(

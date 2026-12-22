@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -12,6 +15,8 @@ import 'features/profile/application/profile_controller.dart';
 import 'features/profile/presentation/profile_setup_page.dart';
 import 'features/room/data/lan_room_finder.dart';
 import 'features/room/data/room_repository.dart';
+import 'features/room/data/world_channel_service.dart';
+import 'features/room/presentation/world_channel_scope.dart';
 import 'features/run/application/run_list_controller.dart';
 
 class CampusRunApp extends StatefulWidget {
@@ -26,6 +31,7 @@ class CampusRunApp extends StatefulWidget {
     this.bleRoomFinder,
     this.appearanceController,
     this.profileController,
+    this.worldChannel,
   });
 
   /// 测试 / 假数据注入；正常启动为 null。
@@ -41,6 +47,9 @@ class CampusRunApp extends StatefulWidget {
   /// 本机资料控制器；为 null 时读取本机 SharedPreferences（首次启动会进入引导）。
   final ProfileController? profileController;
 
+  /// 测试 / 假传输注入；为 null 时使用真实 UDP 世界频道（启动 App 即自动加入）。
+  final WorldChannelService? worldChannel;
+
   @override
   State<CampusRunApp> createState() => _CampusRunAppState();
 }
@@ -52,18 +61,27 @@ class _CampusRunAppState extends State<CampusRunApp> {
   late final ProfileController _profile =
       widget.profileController ?? ProfileController();
   late final bool _ownsProfile = widget.profileController == null;
+  late final WorldChannelService _worldChannel =
+      widget.worldChannel ?? WorldChannelService();
+  late final bool _ownsWorldChannel = widget.worldChannel == null;
 
   @override
   void initState() {
     super.initState();
     _appearance.ensureLoaded();
     _profile.ensureLoaded();
+    final injected = widget.worldChannel != null;
+    final isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
+    if (injected || !isFlutterTest) {
+      unawaited(_worldChannel.start());
+    }
   }
 
   @override
   void dispose() {
     if (_ownsAppearance) _appearance.dispose();
     if (_ownsProfile) _profile.dispose();
+    if (_ownsWorldChannel) _worldChannel.dispose();
     super.dispose();
   }
 
@@ -87,11 +105,14 @@ class _CampusRunAppState extends State<CampusRunApp> {
                   .copyWith(platformBrightness: brightness),
               child: CupertinoTheme(
                 data: theme,
-                child: LiquidGlassWidgets.wrap(
-                  adaptiveQuality: true,
-                  respectSystemAccessibility: true,
-                  theme: const GlassThemeData.ios27(),
-                  child: child ?? const SizedBox.shrink(),
+                child: WorldChannelScope(
+                  controller: _worldChannel,
+                  child: LiquidGlassWidgets.wrap(
+                    adaptiveQuality: true,
+                    respectSystemAccessibility: true,
+                    theme: const GlassThemeData.ios27(),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             );
@@ -129,6 +150,7 @@ class _CampusRunAppState extends State<CampusRunApp> {
             nearbyRoomFinder: widget.nearbyRoomFinder,
             bleRoomFinder: widget.bleRoomFinder,
             appearanceController: _appearance,
+            worldChannel: _worldChannel,
           );
         },
       ),

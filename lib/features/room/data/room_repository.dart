@@ -1,5 +1,6 @@
 import '../domain/room_match.dart';
 import '../domain/run_room.dart';
+import '../domain/world_channel.dart';
 import 'lan_room_finder.dart';
 
 /// 编辑房间失败原因。
@@ -114,6 +115,15 @@ class JoinPollResult {
   final String status;
   final RunRoom? room;
   final Map<String, String> hostSummary;
+}
+
+/// 世界频道加入成功后，把成员记录保存到本地仓库（供房间详情 / 聊天 / 心跳复用）。
+abstract interface class RoomWorldJoinStore {
+  Future<RoomJoinOutcome> recordWorldJoin({
+    required WorldRoomInvite invite,
+    required String token,
+    required int joinedCount,
+  });
 }
 
 /// 加入附近发现的房间（通知房主 + 本地保存成员记录）。

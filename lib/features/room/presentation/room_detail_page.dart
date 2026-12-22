@@ -26,6 +26,7 @@ import '../data/room_chat_service.dart';
 import '../data/room_code_copier.dart';
 import '../data/room_invite_sharer.dart';
 import '../data/room_repository.dart';
+import '../data/world_channel_service.dart';
 import '../domain/arrival_check.dart';
 import '../domain/lan_room_protocol.dart';
 import '../domain/room_invite.dart';
@@ -35,6 +36,7 @@ import 'room_chat_controller.dart';
 import 'room_chat_page.dart';
 import 'room_qr_page.dart';
 import 'room_text.dart';
+import 'world_channel_scope.dart';
 
 typedef LanAnnouncerFactory = LanRoomAnnouncer Function(
   LocalRoomHostSession session,
@@ -73,6 +75,7 @@ class RoomDetailPage extends StatefulWidget {
     this.hostSummary = const <String, String>{},
     this.chatChannelFactory,
     this.pendingPollInterval = const Duration(milliseconds: 1500),
+    this.worldChannel,
   }) : assert(remote || repository != null, '本地房间需要 repository'),
        assert(!joinedMember || repository != null, '成员房间需要 repository');
 
@@ -126,6 +129,9 @@ class RoomDetailPage extends StatefulWidget {
   /// 测试可缩短待审批轮询间隔。
   final Duration pendingPollInterval;
 
+  /// 测试 / 页面注入世界频道服务；正常从 [WorldChannelScope] 获取。
+  final WorldChannelService? worldChannel;
+
   @override
   State<RoomDetailPage> createState() => _RoomDetailPageState();
 }
@@ -152,6 +158,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   bool _inviteBusy = false;
   bool _inviteFailed = false;
   bool _inviteHintVisible = false;
+  bool _worldPublishing = false;
+  String? _worldHint;
+  bool _worldHintError = false;
+  WorldChannelService? _hostWorld;
   bool _copyingCode = false;
   bool _codeCopied = false;
   bool _copyFailed = false;
@@ -167,6 +177,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   String _selfName = '我';
 
   bool get _isHostRoom => !widget.remote && !_joinedMember && !_pending;
+
+  WorldChannelService? get _worldChannel =>
+      widget.worldChannel ?? WorldChannelScope.maybeOf(context);
 
   Coordinate? get _spotCoordinate {
     final campus = widget.campus;
@@ -202,7 +215,22 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       unawaited(() async {
         try {
           final ip = await localLanIpv4();
-          if (mounted && ip != null) _localIpv4 = ip;
+          if (mounted && ip != null) {
+            _localIpv4 = ip;
+            final session = _session;
+            if (_sharing && session != null) {
+              final world = _hostWorld ?? _worldChannel;
+              if (world != null) {
+                _hostWorld = world;
+                world.attachHost(
+                  session,
+                  campusName: widget.campusName,
+                  hostAddress: ip,
+                  hostPort: lanDiscoveryPort,
+                );
+              }
+            }
+          }
         } catch (_) {}
       }());
     }
@@ -501,6 +529,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     final ble = _bleAnnouncer;
     _bleAnnouncer = null;
     if (ble != null) _stopSilently(ble.stop());
+    final hostSession = _session;
+    if (hostSession != null) {
+      _hostWorld?.detachHost(_room.code, session: hostSession);
+      _hostWorld = null;
+    }
     _session?.dispose();
     _session = null;
     super.dispose();
@@ -605,6 +638,18 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
       session.dispose();
       if (_session == session) _session = null;
     } else {
+      if (lanOk || bleOk) {
+        final world = _worldChannel;
+        if (world != null) {
+          _hostWorld = world;
+          world.attachHost(
+            session,
+            campusName: widget.campusName,
+            hostAddress: _localIpv4,
+            hostPort: _localIpv4 == null ? null : lanDiscoveryPort,
+          );
+        }
+      }
       final lanChannel = lanOk && lan is UdpLanRoomAnnouncer ? lan : null;
       final bleChannel = bleOk && ble is BluetoothBleRoomAnnouncer ? ble : null;
       final chat = HostRoomChatChannel(
@@ -631,6 +676,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     _bleAnnouncer = null;
     final session = _session;
     _session = null;
+    if (session != null) {
+      _hostWorld?.detachHost(_room.code, session: session);
+      _hostWorld = null;
+    }
     try {
       await lan?.stop();
     } catch (_) {
@@ -678,6 +727,48 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         _heartbeatInFlight = false;
       }
     }());
+  }
+
+  Future<void> _publishWorldRoom() async {
+    if (_worldPublishing) return;
+    final world = _worldChannel;
+    final session = _session;
+    if (world == null) {
+      setState(() {
+        _worldHintError = true;
+        _worldHint = '世界频道未启动，请确认已连接 Wi-Fi 或热点。';
+      });
+      return;
+    }
+    if (!_sharing || session == null) {
+      setState(() {
+        _worldHintError = true;
+        _worldHint = '请先开启「共享给附近设备」，再发到世界频道。';
+      });
+      return;
+    }
+    setState(() {
+      _worldPublishing = true;
+      _worldHint = null;
+    });
+    final result = world.publishRoom(
+      room: _room,
+      campusName: widget.campusName,
+      hostName: _resolvedHostName,
+      hostSummary: _hostSummary,
+      hostAddress: _localIpv4,
+      hostPort: _localIpv4 == null ? null : lanDiscoveryPort,
+      joinedCount: session.room.joinedCount,
+    );
+    if (!mounted) return;
+    if (result.ok) HapticFeedback.selectionClick();
+    setState(() {
+      _worldPublishing = false;
+      _worldHintError = !result.ok;
+      _worldHint = result.ok
+          ? '已发到世界频道：附近的人点房间卡片即可申请加入，需你同意。'
+          : (result.hint ?? '发布失败，请重试。');
+    });
   }
 
   Future<void> _shareInvite() async {
@@ -826,6 +917,12 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
 
     setState(() => _leaving = true);
     try {
+      if (member) _worldChannel?.releaseMembership(_room.code);
+      final hostSession = _session;
+      if (hostSession != null) {
+        _hostWorld?.detachHost(_room.code, session: hostSession);
+        _hostWorld = null;
+      }
       await widget.repository!.leave(_room.id);
       try {
         await _arrivalStore?.clear(_room.code);
@@ -1443,6 +1540,19 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                                     : 'room-invite-hint',
                               ),
                               isError: _inviteFailed,
+                            ),
+                          const IosInsetSeparator(),
+                          _RoomActionRow(
+                            key: const ValueKey('publish-world-room'),
+                            icon: CupertinoIcons.globe,
+                            label: _worldPublishing ? '发布中…' : '发到世界频道',
+                            onTap: _worldPublishing ? null : _publishWorldRoom,
+                          ),
+                          if (_worldHint != null)
+                            _ActionHint(
+                              text: _worldHint!,
+                              textKey: const ValueKey('world-publish-hint'),
+                              isError: _worldHintError,
                             ),
                           const IosInsetSeparator(),
                           _RoomActionRow(

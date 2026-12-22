@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -13,6 +15,8 @@ import '../../location/data/location_service.dart';
 import '../../room/data/default_room_repository.dart';
 import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
+import '../../room/data/world_channel_service.dart';
+import '../../room/presentation/world_channel_scope.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_list_page.dart';
 import '../../settings/presentation/settings_page.dart';
@@ -29,6 +33,7 @@ class HomeShell extends StatefulWidget {
     this.nearbyRoomFinder,
     this.bleRoomFinder,
     this.appearanceController,
+    this.worldChannel,
   });
 
   /// 测试 / 假数据注入；默认自建并负责释放。
@@ -40,6 +45,7 @@ class HomeShell extends StatefulWidget {
   final NearbyRoomFinder? nearbyRoomFinder;
   final NearbyRoomFinder? bleRoomFinder;
   final AppearanceController? appearanceController;
+  final WorldChannelService? worldChannel;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -65,6 +71,10 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _controller.ensureLoaded();
+    final world = widget.worldChannel;
+    if (world != null && !world.isRunning) {
+      unawaited(world.start());
+    }
   }
 
   @override
@@ -102,6 +112,7 @@ class _HomeShellState extends State<HomeShell> {
           roomRepository: _roomRepository,
           nearbyRoomFinder: widget.nearbyRoomFinder,
           bleRoomFinder: widget.bleRoomFinder,
+          worldChannel: widget.worldChannel,
         ),
       };
     });
@@ -109,7 +120,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    return GlassScaffold(
+    final scaffold = GlassScaffold(
       background: const AppWallpaper(),
       extendBody: true,
       bottomBarHeight: AppGlassDock.barHeight + AppGlassDock.bottomGap,
@@ -155,5 +166,8 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
     );
+    final world = widget.worldChannel;
+    if (world == null) return scaffold;
+    return WorldChannelScope(controller: world, child: scaffold);
   }
 }

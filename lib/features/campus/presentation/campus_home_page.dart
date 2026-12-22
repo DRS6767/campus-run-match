@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -12,6 +14,7 @@ import '../../location/data/location_service.dart';
 import '../../room/data/default_room_repository.dart';
 import '../../room/data/lan_room_finder.dart';
 import '../../room/data/room_repository.dart';
+import '../../room/data/world_channel_service.dart';
 import '../../room/domain/active_rooms.dart';
 import '../../room/domain/run_room.dart';
 import '../../room/presentation/active_rooms_section.dart';
@@ -20,6 +23,8 @@ import '../../room/presentation/join_room_page.dart';
 import '../../room/presentation/nearby_rooms_page.dart';
 import '../../room/presentation/quick_match_sheet.dart';
 import '../../room/presentation/room_detail_page.dart';
+import '../../room/presentation/world_channel_page.dart';
+import '../../room/presentation/world_channel_scope.dart';
 import '../../room/presentation/scan_room_qr_page.dart';
 import '../../run/application/run_list_controller.dart';
 import '../../run/presentation/run_tracking_page.dart';
@@ -47,6 +52,7 @@ class CampusHomePage extends StatefulWidget {
     this.bleRoomFinder,
     this.qrScannerBuilder,
     this.clock,
+    this.worldChannel,
   });
 
   final Campus campus;
@@ -74,14 +80,51 @@ class CampusHomePage extends StatefulWidget {
   /// 测试注入固定时钟（当前房间过期判断 / 详情时间）。
   final DateTime Function()? clock;
 
+  /// App 级世界频道服务（自动加入附近公共频道）；直接构造页面时可为 null。
+  final WorldChannelService? worldChannel;
+
   @override
   State<CampusHomePage> createState() => _CampusHomePageState();
 }
 
 class _CampusHomePageState extends State<CampusHomePage> {
   int _roomReloadToken = 0;
+  WorldChannelService? _fallbackWorld;
   late final RoomRepository _fallbackRoomRepository =
       createDefaultRoomRepository();
+
+  @override
+  void dispose() {
+    _fallbackWorld?.dispose();
+    _fallbackWorld = null;
+    super.dispose();
+  }
+
+  Future<void> _openWorldChannel(BuildContext context) async {
+    var world = widget.worldChannel ?? WorldChannelScope.maybeOf(context);
+    final created = world == null;
+    if (world == null) {
+      world = WorldChannelService();
+      _fallbackWorld = world;
+    }
+    if (!world.isRunning) unawaited(world.start());
+    final activeWorld = world;
+    await Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => WorldChannelPage(
+          worldChannel: activeWorld,
+          repository: _roomRepository,
+          campuses: widget.controller.campuses,
+          locationService: widget.locationService,
+          clock: widget.clock,
+        ),
+      ),
+    );
+    if (created) {
+      _fallbackWorld?.dispose();
+      _fallbackWorld = null;
+    }
+  }
 
   RoomRepository get _roomRepository =>
       widget.roomRepository ?? _fallbackRoomRepository;
@@ -332,32 +375,73 @@ class _CampusHomePageState extends State<CampusHomePage> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final campus = widget.campus;
-    return TabPageScaffold(
-      title: '约跑',
-      trailing: GlassPill(
-        padding: EdgeInsets.zero,
-        child: SizedBox(
-          height: AppSpacing.minTouch,
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            minimumSize: const Size(0, AppSpacing.minTouch),
-            onPressed: () => _openSwitcher(context),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '切换校区',
-                  style: AppText.caption.copyWith(
-                    color: c.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+    final world = widget.worldChannel ?? WorldChannelScope.maybeOf(context);
+    final switchCampusPill = GlassPill(
+      padding: EdgeInsets.zero,
+      child: SizedBox(
+        height: AppSpacing.minTouch,
+        child: CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(0, AppSpacing.minTouch),
+          onPressed: () => _openSwitcher(context),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '切换校区',
+                style: AppText.caption.copyWith(
+                  color: c.accent,
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(width: 2),
-                Icon(CupertinoIcons.chevron_forward, size: 14, color: c.accent),
-              ],
-            ),
+              ),
+              const SizedBox(width: 2),
+              Icon(CupertinoIcons.chevron_forward, size: 14, color: c.accent),
+            ],
           ),
         ),
+      ),
+    );
+    return TabPageScaffold(
+      title: '约跑',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (world != null) ...[
+            GlassPill(
+              padding: EdgeInsets.zero,
+              child: SizedBox(
+                height: AppSpacing.minTouch,
+                child: CupertinoButton(
+                  key: const ValueKey('world-channel-button'),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, AppSpacing.minTouch),
+                  onPressed: () => _openWorldChannel(context),
+                  child: ListenableBuilder(
+                    listenable: world,
+                    builder: (context, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.globe, size: 14, color: c.accent),
+                        const SizedBox(width: 4),
+                        Text(
+                          world.isRunning
+                              ? '世界频道 ${world.onlineCount}'
+                              : '世界频道',
+                          style: AppText.caption.copyWith(
+                            color: c.accent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          switchCampusPill,
+        ],
       ),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(

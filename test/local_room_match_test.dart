@@ -46,8 +46,7 @@ RunRoom _room({
   spotId: 'track',
   spotName: '田径场',
   startAt:
-      startAt ??
-      (matchUntil != null ? _now : DateTime.utc(2026, 12, 17, 12)),
+      startAt ?? (matchUntil != null ? _now : DateTime.utc(2026, 12, 17, 12)),
   distanceKm: 5,
   paceText: "5'30\"",
   maxMembers: maxMembers,
@@ -145,7 +144,11 @@ class _FakeLanNetwork {
     _byPort[transport.boundPort]?.remove(transport);
   }
 
-  void deliver({required List<int> bytes, required int fromPort, required int toPort}) {
+  void deliver({
+    required List<int> bytes,
+    required int fromPort,
+    required int toPort,
+  }) {
     final targets = _byPort[toPort];
     if (targets == null) return;
     for (final target in List.of(targets)) {
@@ -283,11 +286,31 @@ void main() {
       expect(leave, isA<LanLeave>());
 
       expect(
-        decodeLanMessage(utf8.encode(jsonEncode({'app': lanAppId, 'v': 1, 'type': 'join', 'code': '123456', 'token': 'bad'}))),
+        decodeLanMessage(
+          utf8.encode(
+            jsonEncode({
+              'app': lanAppId,
+              'v': 1,
+              'type': 'join',
+              'code': '123456',
+              'token': 'bad',
+            }),
+          ),
+        ),
         isNull,
       );
       expect(
-        decodeLanMessage(utf8.encode(jsonEncode({'app': lanAppId, 'v': 1, 'type': 'leave', 'code': '123456', 'token': ''}))),
+        decodeLanMessage(
+          utf8.encode(
+            jsonEncode({
+              'app': lanAppId,
+              'v': 1,
+              'type': 'leave',
+              'code': '123456',
+              'token': '',
+            }),
+          ),
+        ),
         isNull,
       );
     });
@@ -303,7 +326,9 @@ void main() {
         pMin: 300,
         pMax: 390,
       );
-      final offer = decodeLanMessage(encodeLanOffer(room: room, campusName: _campusName)) as LanOffer;
+      final offer = decodeLanMessage(
+        encodeLanOffer(room: room, campusName: _campusName),
+      ) as LanOffer;
       expect(offer.room.joinedCount, 3);
       expect(offer.room.maxMembers, 5);
       expect(offer.room.matchUntil, DateTime.utc(2026, 12, 17, 11));
@@ -328,7 +353,8 @@ void main() {
           'expires_at': '2026-12-18T09:00:00.000Z',
         },
       };
-      final decoded = decodeLanMessage(utf8.encode(jsonEncode(legacy))) as LanOffer;
+      final decoded =
+          decodeLanMessage(utf8.encode(jsonEncode(legacy))) as LanOffer;
       expect(decoded.room.joinedCount, 1);
       expect(decoded.room.matchUntil, isNull);
     });
@@ -424,6 +450,7 @@ void main() {
       final announcer = UdpLanRoomAnnouncer(
         session: session,
         transportFactory: network.bind,
+        clock: () => _now,
       );
       await announcer.start();
       addTearDown(() async {

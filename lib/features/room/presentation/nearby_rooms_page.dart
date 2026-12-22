@@ -143,6 +143,7 @@ class _NearbyRoomsPageState extends State<NearbyRoomsPage> {
     final sourceLabel = switch (item.source) {
       NearbyRoomSource.ble => '蓝牙 BLE（10–50 米）',
       NearbyRoomSource.mdns => 'Wi-Fi mDNS',
+      NearbyRoomSource.world => '世界频道',
       NearbyRoomSource.lan => 'Wi-Fi 局域网 UDP',
     };
     final noteText = item.room.note?.trim().isNotEmpty == true

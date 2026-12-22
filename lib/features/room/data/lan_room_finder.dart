@@ -5,7 +5,7 @@ import '../domain/lan_room_protocol.dart';
 import '../domain/run_room.dart';
 import 'lan_transport.dart';
 
-enum NearbyRoomSource { lan, mdns, ble }
+enum NearbyRoomSource { lan, mdns, ble, world }
 
 /// 附近发现的房间（附校区名、发现方式与回连端点，便于一键加入）。
 class LanRoom {

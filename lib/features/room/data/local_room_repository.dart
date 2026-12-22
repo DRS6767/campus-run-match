@@ -6,8 +6,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../profile/data/profile_store.dart';
+import '../domain/lan_room_protocol.dart';
 import '../domain/room_match.dart';
 import '../domain/run_room.dart';
+import '../domain/world_channel.dart';
 import 'ble_room_finder.dart';
 import 'composite_nearby_room_finder.dart';
 import 'lan_room_finder.dart';
@@ -31,7 +33,8 @@ class LocalRoomRepository
         RoomNearbyJoinable,
         RoomJoinApprovalAware,
         RoomJoinedSessionAware,
-        RoomMemberCountSync {
+        RoomMemberCountSync,
+        RoomWorldJoinStore {
   LocalRoomRepository({
     SharedPreferences? preferences,
     String Function()? idGenerator,
@@ -57,10 +60,7 @@ class LocalRoomRepository
         );
     _joiner =
         nearbyJoiner ??
-        CompositeNearbyRoomJoiner(
-          lan: LanRoomJoiner(),
-          ble: BleRoomJoiner(),
-        );
+        CompositeNearbyRoomJoiner(lan: LanRoomJoiner(), ble: BleRoomJoiner());
   }
 
   static const String roomsKey = 'rooms_v1';
@@ -217,10 +217,7 @@ class LocalRoomRepository
     final prefs = await _prefs();
     final rooms = await _readRooms(prefs);
     final joined = await _readJoined(prefs);
-    return <RunRoom>[
-      ...rooms,
-      for (final record in joined) record.room,
-    ];
+    return <RunRoom>[...rooms, for (final record in joined) record.room];
   }
 
   @override
@@ -255,6 +252,56 @@ class LocalRoomRepository
         await _writeJoined(prefs, joined);
       }
     }
+  }
+
+  /// 世界频道（多跳）房主同意后，保存成员记录并清掉同房间待审批残留。
+  @override
+  Future<RoomJoinOutcome> recordWorldJoin({
+    required WorldRoomInvite invite,
+    required String token,
+    required int joinedCount,
+  }) async {
+    if (!RoomCode.isValid(invite.code) || !isValidLanToken(token)) {
+      return const RoomJoinOutcome(ok: false, reason: 'invalid');
+    }
+    final prefs = await _prefs();
+    final joined = await _readJoined(prefs);
+    final pending = await _readPending(prefs);
+    final pendingChanged = pending.any((r) => r.room.code == invite.code);
+    if (pendingChanged) {
+      pending.removeWhere((r) => r.room.code == invite.code);
+      await _writePending(prefs, pending);
+    }
+    joined.removeWhere((r) => r.room.code == invite.code);
+    final count = joinedCount.clamp(1, invite.maxMembers);
+    final room = invite.toRoom(joinedCount: count);
+    final target = LanRoom(
+      room: room,
+      campusName: invite.campusName,
+      source: NearbyRoomSource.world,
+      hostAddress: invite.hostAddress == null
+          ? null
+          : InternetAddress.tryParse(invite.hostAddress!),
+      hostPort: invite.hostPort,
+      hostSummary: invite.hostSummary,
+    );
+    joined.add(
+      _JoinedRecord(
+        room: room,
+        campusName: invite.campusName,
+        source: NearbyRoomSource.world,
+        token: token,
+        hostAddress: target.hostAddress?.address,
+        hostPort: target.hostPort,
+        hostSummary: invite.hostSummary,
+      ),
+    );
+    await _writeJoined(prefs, joined);
+    return RoomJoinOutcome(
+      ok: true,
+      room: room,
+      hostSummary: invite.hostSummary,
+    );
   }
 
   @override
@@ -346,7 +393,8 @@ class LocalRoomRepository
       return RoomJoinOutcome(ok: false, reason: result.reason ?? 'unavailable');
     }
     final joinedCount =
-        result.joinedCount ?? (target.room.joinedCount + 1).clamp(1, target.room.maxMembers);
+        result.joinedCount ??
+        (target.room.joinedCount + 1).clamp(1, target.room.maxMembers);
     final room = target.room.copyWith(
       joinedCount: joinedCount.clamp(1, target.room.maxMembers),
     );
@@ -362,7 +410,11 @@ class LocalRoomRepository
     );
     joined.add(record);
     await _writeJoined(prefs, joined);
-    return RoomJoinOutcome(ok: true, room: room, hostSummary: target.hostSummary);
+    return RoomJoinOutcome(
+      ok: true,
+      room: room,
+      hostSummary: target.hostSummary,
+    );
   }
 
   Future<RoomJoinOutcome> _promotePending(
@@ -395,7 +447,11 @@ class LocalRoomRepository
     );
     joined.add(updated);
     await _writeJoined(prefs, joined);
-    return RoomJoinOutcome(ok: true, room: room, hostSummary: updated.hostSummary);
+    return RoomJoinOutcome(
+      ok: true,
+      room: room,
+      hostSummary: updated.hostSummary,
+    );
   }
 
   @override
@@ -433,7 +489,13 @@ class LocalRoomRepository
     }
     if (result.accepted) {
       final joined = await _readJoined(prefs);
-      final outcome = await _promotePending(prefs, record, result, target, joined);
+      final outcome = await _promotePending(
+        prefs,
+        record,
+        result,
+        target,
+        joined,
+      );
       return JoinPollResult(
         status: 'approved',
         room: outcome.room,
@@ -676,7 +738,10 @@ class LocalRoomRepository
     return true;
   }
 
-  Future<RunRoom> _createPoolRoom(RoomMatchRequest request, DateTime now) async {
+  Future<RunRoom> _createPoolRoom(
+    RoomMatchRequest request,
+    DateTime now,
+  ) async {
     final prefs = await _prefs();
     final rooms = await _readRooms(prefs);
     final code = await _nextCode(prefs, rooms);
@@ -852,7 +917,9 @@ class _JoinedRecord {
     room: room,
     campusName: campusName,
     source: source,
-    hostAddress: hostAddress == null ? null : InternetAddress.tryParse(hostAddress!),
+    hostAddress: hostAddress == null
+        ? null
+        : InternetAddress.tryParse(hostAddress!),
     hostPort: hostPort,
     blePeripheralId: bleId,
     hostSummary: hostSummary,
@@ -903,7 +970,12 @@ class _JoinedRecord {
       throw const FormatException('joined room 缺少 token');
     }
     final sourceRaw = json['source'];
-    final source = sourceRaw == 'ble' ? NearbyRoomSource.ble : NearbyRoomSource.lan;
+    final source = switch (sourceRaw) {
+      'ble' => NearbyRoomSource.ble,
+      'mdns' => NearbyRoomSource.mdns,
+      'world' => NearbyRoomSource.world,
+      _ => NearbyRoomSource.lan,
+    };
     final hostAddress = json['host_address'];
     final hostPort = json['host_port'];
     final bleId = json['ble_id'];

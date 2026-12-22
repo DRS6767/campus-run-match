@@ -335,6 +335,7 @@ void main() {
           clock: () => _now,
         ),
         transportFactory: network.bind,
+        clock: () => _now,
       );
       await announcer.start();
 
@@ -373,6 +374,7 @@ void main() {
           clock: () => _now,
         ),
         transportFactory: network.bind,
+        clock: () => _now,
       );
       final earlier = UdpLanRoomAnnouncer(
         session: LocalRoomHostSession(
@@ -385,6 +387,7 @@ void main() {
           clock: () => _now,
         ),
         transportFactory: network.bind,
+        clock: () => _now,
       );
       await later.start();
       await earlier.start();
